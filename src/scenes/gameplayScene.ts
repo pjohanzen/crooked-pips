@@ -127,15 +127,15 @@ export class GameplayScene implements Scene {
     if (run.phase === 'round_clear' && run.payout) {
       this.clear = { payout: run.payout, t: 1e6, ticks: 9 };
     } else if (!run.rolled && run.score === 0 && run.stats.handsPlayed === 0) {
-      this.seq.run(this.introduceRound(this.hexedId(run)));
+      this.seq.run(this.introduceRound(this.hexedIds(run)));
       if (fresh && game.profile.runs === 0) game.scenes.open(new HelpOverlay(game));
     } else if (!run.rolled && run.score === 0 && run.handsLeft === 4) {
-      this.seq.run(this.introduceRound(this.hexedId(run)));
+      this.seq.run(this.introduceRound(this.hexedIds(run)));
     }
   }
 
-  private hexedId(run: RunState): number | null {
-    return run.dice.find((d) => d.hexedFrom)?.id ?? null;
+  private hexedIds(run: RunState): number[] {
+    return run.dice.filter((d) => d.hexedFrom).map((d) => d.id);
   }
 
   // --- Frame -----------------------------------------------------------------------------------
@@ -384,7 +384,7 @@ export class GameplayScene implements Scene {
       case 'hand_started':
         this.view = this.run;
         this.syncDice();
-        if (event.cursedId !== null) yield* this.playCurse(event.cursedId);
+        for (const id of event.cursedIds) yield* this.playCurse(id);
         break;
       case 'heart_saved':
         yield* this.playHeart();
@@ -405,7 +405,7 @@ export class GameplayScene implements Scene {
 
   // --- Scripts ---------------------------------------------------------------------------------
 
-  private *introduceRound(cursedId: number | null): Script {
+  private *introduceRound(cursedIds: number[]): Script {
     const round = roundDef(this.run.round);
     const boss = round.boss ? BOSSES[round.boss] : null;
     this.banner = {
@@ -423,7 +423,7 @@ export class GameplayScene implements Scene {
     }
     yield boss ? 2100 : 950;
     this.banner = null;
-    if (cursedId !== null) yield* this.playCurse(cursedId);
+    for (const id of cursedIds) yield* this.playCurse(id);
   }
 
   private *playRoll(

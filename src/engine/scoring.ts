@@ -156,7 +156,8 @@ export function scoreHand(input: ScoreInput): ScoreResult {
         break;
       case 'cursed':
         if (special) resolveSkull(die);
-        else if (value >= 4) mulMult(source, CURSED_HIGH_MULT);
+        // A curse laid by the House only ever hurts. The bonus belongs to dice that are Cursed for good.
+        else if (value >= 4 && !die.hexedFrom) mulMult(source, CURSED_HIGH_MULT);
         break;
       case 'mint':
       case 'ivory':

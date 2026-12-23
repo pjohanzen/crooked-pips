@@ -610,7 +610,7 @@ export interface StakeDef {
   shopRerollCost: number;
   rerollPenalty: number;
   cursedDice: number;
-  /** Rounds in which The House curses a die at the start of every hand. */
+  /** Rounds in which two dice are cursed at the start of every hand. */
   curseRounds: readonly number[];
   /** Multiplies every Heat gain. */
   heatGain: number;
@@ -651,7 +651,7 @@ export const STAKES: Record<StakeId, StakeDef> = {
   },
   cursed: {
     name: 'Cursed Stake',
-    text: 'Goals ×1.95, -1 reroll, $4 shop, 1 Cursed die, R4/6/8 hex, +25% Heat.',
+    text: 'As Gold, goals ×1.95. A Cursed die, 2 curses in rounds 4, 6, 8, +25% Heat.',
     goalMult: 1.95,
     shopRerollCost: 4,
     rerollPenalty: 1,
@@ -689,7 +689,7 @@ export const BOSSES: Record<BossId, { name: string; text: string }> = {
   },
   the_house: {
     name: 'The House',
-    text: 'One die is cursed at the start of every hand.',
+    text: 'Every hand, one die is cursed. Its Skull hurts and joins no hand until rerolled.',
   },
 };
 

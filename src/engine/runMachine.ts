@@ -74,6 +74,7 @@ const TAX_HAVEN_SKIP_GOLD = 5;
 const VAULT_TAG_CAP = 25;
 const GLASS_FOUNDRY_PAYOUT = 8;
 const STEEL_PRESS_GROWTH = 0.15;
+const STAKE_CURSES = 2;
 
 const perHand = (value: number): Record<HandRank, number> =>
   Object.fromEntries(HAND_ORDER.map((rank) => [rank, value])) as Record<HandRank, number>;
@@ -97,7 +98,9 @@ export interface NewRunOptions {
 export function createRun({ seed, deck, stake, relicPool: pool }: NewRunOptions): RunState {
   const def = DECKS[deck];
   const materials = [...def.dice];
-  for (let i = 0; i < STAKES[stake].cursedDice; i++) {
+  // A deck that already carries a Cursed die gets no second one: that would be a gift.
+  const cursed = materials.filter((m) => m === 'cursed').length;
+  for (let i = cursed; i < STAKES[stake].cursedDice; i++) {
     const slot = materials.indexOf('ivory');
     if (slot >= 0) materials[slot] = 'cursed';
   }
@@ -223,6 +226,12 @@ function openStage(state: RunState, round: number): GameEvent[] {
   return [{ type: 'stage_opened', round }];
 }
 
+/** The House curses one die as a boss. A stake's own curse rounds are worse. */
+function cursesPerHand(state: RunState): number {
+  if (STAKES[state.stake].curseRounds.includes(state.round)) return STAKE_CURSES;
+  return roundDef(state.round).boss === 'the_house' ? 1 : 0;
+}
+
 function startHand(state: RunState): GameEvent[] {
   clearHandEffects(state);
   if (state.dice.length === 0) {
@@ -236,19 +245,15 @@ function startHand(state: RunState): GameEvent[] {
   state.rerollsLeft = rerollsPerHand(state) + state.bonusRerollsNext;
   state.bonusRerollsNext = 0;
 
-  let cursedId: number | null = null;
-  const shouldCurse =
-    roundDef(state.round).boss === 'the_house' ||
-    STAKES[state.stake].curseRounds.includes(state.round);
-  if (shouldCurse) {
-    const targets = state.dice.filter((d) => !d.sealed);
-    if (targets.length > 0) {
-      const die = withRng(state, 'boss', (rng) => rng.pick(targets));
-      hexDie(die);
-      cursedId = die.id;
-    }
+  const cursedIds: number[] = [];
+  for (let i = 0; i < cursesPerHand(state); i++) {
+    const targets = state.dice.filter((d) => !d.sealed && !d.hexedFrom);
+    if (targets.length === 0) break;
+    const die = withRng(state, 'boss', (rng) => rng.pick(targets));
+    hexDie(die);
+    cursedIds.push(die.id);
   }
-  return [{ type: 'hand_started', cursedId }];
+  return [{ type: 'hand_started', cursedIds }];
 }
 
 function startRound(state: RunState, round: number): GameEvent[] {
@@ -316,7 +321,7 @@ function skipRound(state: RunState): GameEvent[] {
       break;
     }
     case 'tag_forge':
-      state.forge = { free: 2 };
+      state.forge = { free: (state.forge?.free ?? 0) + 2 };
       break;
     case 'tag_playbook': {
       const anyPlayed = HAND_ORDER.some((r) => state.stats.handCounts[r] > 0);

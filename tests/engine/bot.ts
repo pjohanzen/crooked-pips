@@ -1,6 +1,6 @@
 import { pipValue } from '../../src/engine/catalog';
 import { rollSlot, showSlot } from '../../src/engine/dice';
-import { Rng } from '../../src/engine/rng';
+import { Rng, hashSeed } from '../../src/engine/rng';
 import { applyAction, createRun, rollBlocker } from '../../src/engine/runMachine';
 import { scoreHand } from '../../src/engine/scoring';
 import type { DeckId, Die, RelicId, RunAction, RunState, StakeId } from '../../src/types';
@@ -92,7 +92,7 @@ export interface PlayResult {
 }
 
 export function play(deck: DeckId, stake: StakeId, seed: string): PlayResult {
-  const rng = new Rng(seed.length * 7919 + seed.charCodeAt(seed.length - 1));
+  const rng = new Rng(hashSeed(`${seed}:bot`));
   let s = createRun({ seed, deck, stake });
   const act = (a: RunAction): boolean => {
     const r = applyAction(s, a);

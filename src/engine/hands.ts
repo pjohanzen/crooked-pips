@@ -6,6 +6,11 @@ export function isWild(die: Die): boolean {
   return faceMaterial(die) === 'ivory' && die.face === 'special';
 }
 
+/** The Skull of a curse the House laid is dead weight: it joins no hand. Reroll it, or live with it. */
+export function isDeadSkull(die: Die): boolean {
+  return die.hexedFrom !== null && die.face === 'special';
+}
+
 /** When two dice could fill the same straight slot, score the one with the better payoff. */
 const PAYOFF: Record<Material, number> = {
   glass: 5,
@@ -26,9 +31,13 @@ function better(a: Die, b: Die): Die {
 export function evaluateHand(dice: readonly Die[]): HandResult | null {
   if (dice.length === 0) return null;
 
-  const wilds = dice.filter(isWild);
+  const live = dice.filter((d) => !isDeadSkull(d));
+  // Nothing but dead weight still has to score as something.
+  if (live.length === 0) return { rank: 'high_die', scoringIds: [dice[0]!.id] };
+
+  const wilds = live.filter(isWild);
   const byValue: Die[][] = [[], [], [], [], [], [], []];
-  for (const die of dice) {
+  for (const die of live) {
     if (!isWild(die)) byValue[pipValue(die.face)]!.push(die);
   }
 
@@ -80,8 +89,8 @@ export function evaluateHand(dice: readonly Die[]): HandResult | null {
     return best;
   };
 
-  const specials = dice.filter((d) => d.face === 'special').length;
-  if (specials >= 3 || ofKind(6)) return make('house_break', dice);
+  const specials = live.filter((d) => d.face === 'special').length;
+  if (specials >= 3 || ofKind(6)) return make('house_break', live);
 
   const five = ofKind(5);
   if (five) return make('five_kind', five);
@@ -101,7 +110,7 @@ export function evaluateHand(dice: readonly Die[]): HandResult | null {
   const pair = ofKind(2);
   if (pair) return make('pair', pair);
 
-  const high = dice.reduce((a, b) => {
+  const high = live.reduce((a, b) => {
     const diff = pipValue(b.face) - pipValue(a.face);
     return diff > 0 ? b : diff < 0 ? a : better(a, b);
   });

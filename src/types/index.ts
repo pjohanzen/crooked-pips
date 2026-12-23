@@ -362,7 +362,7 @@ export type RunAction =
 export type GameEvent =
   | { type: 'denied'; reason: string }
   | { type: 'round_started'; round: number }
-  | { type: 'hand_started'; cursedId: number | null }
+  | { type: 'hand_started'; cursedIds: number[] }
   | { type: 'rolled'; dieIds: number[]; opening: boolean; jammedId: number | null; cost: number }
   | { type: 'locked'; dieId: number; magnet: boolean }
   | { type: 'unlocked'; dieId: number }

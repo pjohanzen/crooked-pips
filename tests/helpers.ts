@@ -35,9 +35,12 @@ export function relics(...specs: (RelicId | `${RelicId}:${Edition}`)[]): RelicIn
 
 export const relicIds = (state: RunState): RelicId[] => state.relics.map((r) => r.id);
 
+/** Round 1 of an Ivory run, past the play-or-skip stage and waiting for its opening roll. */
 export function run(patch: Partial<RunState> = {}): RunState {
   return {
     ...createRun({ seed: 'TESTSEED', deck: 'street_hustler', stake: 'ivory' }),
+    phase: 'playing',
+    stage: null,
     ...patch,
   };
 }

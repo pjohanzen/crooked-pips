@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { goalFor, roundDef } from '../src/engine/catalog';
+import { DECK_ORDER, goalFor, roundDef } from '../src/engine/catalog';
+import { hexDie, showSlot } from '../src/engine/dice';
+import { evaluateHand } from '../src/engine/hands';
 import {
   applyAction,
   computePayout,
@@ -10,14 +12,12 @@ import {
   rollCost,
   serializeRun,
 } from '../src/engine/runMachine';
-import type { DeckId, Die, RelicId, RunAction, RunState, StakeId } from '../src/types';
-import { dice, ivory, relicIds, relics, rolledRun as helperRolledRun, run } from './helpers';
+import type { DeckId, RelicId, RunAction, RunState, StakeId } from '../src/types';
+import { dice, ivory, relicIds, relics, rolledRun, run } from './helpers';
 
 const act = (state: RunState, action: RunAction) => applyAction(state, action);
 const start = (deck: DeckId = 'street_hustler', stake: StakeId = 'ivory', seed = 'SEED') =>
   act(createRun({ seed, deck, stake }), { type: 'PLAY_ROUND' }).state;
-const rolledRun = (tray: Die[], patch: Partial<RunState> = {}): RunState =>
-  helperRolledRun(tray, { phase: 'playing', ...patch });
 const materials = (s: RunState) => s.dice.map((d) => d.material);
 /** Same state moved to another round with a goal that cannot be met. */
 const atRound = (state: RunState, round: number): RunState => {
@@ -296,16 +296,47 @@ describe('boss rules', () => {
     expect(after.dice.filter((d) => d.material === 'cursed')).toHaveLength(1);
   });
 
+  it('a curse is never a gift: its Skull joins no hand and its high faces pay no bonus', () => {
+    const tray = dice('ivory:6', 'ivory:6', 'steel:S', 'gold:S', 'ivory:1');
+    const plain = evaluateHand(tray)!;
+    expect(plain.rank).toBe('four_kind');
+    hexDie(tray[4]!);
+    showSlot(tray[4]!, 5);
+    // A Skull of your own would be a fifth 6 and a third special. This one is dead weight.
+    expect(evaluateHand(tray)).toEqual(plain);
+    showSlot(tray[4]!, 4);
+
+    const hexed = dice('ivory:5', 'ivory:5');
+    hexDie(hexed[1]!);
+    showSlot(hexed[1]!, 4);
+    const scored = act(rolledRun(hexed), { type: 'KEEP' }).events[0];
+    expect(scored).toMatchObject({ type: 'scored', result: { rank: 'pair', mult: 1.5 } });
+  });
+
+  it('a tray of nothing but dead Skulls still scores as a High Die', () => {
+    const tray = dice('ivory:1');
+    hexDie(tray[0]!);
+    showSlot(tray[0]!, 5);
+    expect(evaluateHand(tray)).toEqual({ rank: 'high_die', scoringIds: [1] });
+  });
+
+  it('the cursed stake makes sure of one Cursed die, never a second', () => {
+    const count = (deck: DeckId, stake: StakeId): number =>
+      materials(start(deck, stake)).filter((m) => m === 'cursed').length;
+    for (const deck of DECK_ORDER) expect(count(deck, 'cursed')).toBe(1);
+    expect(count('street_hustler', 'gold')).toBe(0);
+  });
+
   it('The House cannot curse sealed dice', () => {
     const base = start();
     for (const die of base.dice) die.sealed = true;
     expect(atRound(base, 8).dice.some((d) => d.hexedFrom)).toBe(false);
   });
 
-  it('the cursed stake also curses rounds 4 and 6', () => {
+  it('the cursed stake curses two dice a hand in rounds 4, 6 and 8', () => {
     const hexes = (stake: StakeId, round: number) =>
       atRound(start('street_hustler', stake), round).dice.filter((d) => d.hexedFrom).length;
-    expect([4, 5, 6, 8].map((r) => hexes('cursed', r))).toEqual([1, 0, 1, 1]);
+    expect([4, 5, 6, 8].map((r) => hexes('cursed', r))).toEqual([2, 0, 2, 2]);
     expect([4, 5, 6, 8].map((r) => hexes('ivory', r))).toEqual([0, 0, 0, 1]);
   });
 });

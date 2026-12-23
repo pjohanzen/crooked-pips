@@ -321,13 +321,13 @@ describe('18 new relics', () => {
     });
     expect(onBoss.mult).toBeCloseTo(4.5 * 2.5 * 2 * 2.5);
 
-    // Active at heat 50; unfriendly skull stays ×0.65
+    // Active at heat 50; the unfriendly skull stays ×0.65 and so does Hot's own ×1.5
     const withSkull = score(dice('cursed:S', 'glass:5', 'ivory:5'), {
       relics: relics('croupiers_cut'),
       boss: false,
       heat: 50,
     });
-    expect(withSkull.mult).toBeCloseTo(1.5 * 0.65 * 2.5);
+    expect(withSkull.mult).toBeCloseTo(1.5 * 0.65 * 2.5 * 1.5);
   });
 
   it('chaos_die_charm spawns a random cheat at round start when a slot is free', () => {
