@@ -4,22 +4,33 @@ import {
   BAG_SIZE,
   BOSSES,
   CHEATS,
+  EDITIONS,
+  HANDS,
   MATERIALS,
+  MAX_HAND_LEVEL,
   RELICS,
   TOTAL_ROUNDS,
   goalFor,
+  handBase,
+  pipValue,
   roundDef,
 } from '../engine/catalog';
+import { FACE_SLOTS, isModifiedFace } from '../engine/dice';
+import { heatTier } from '../engine/heat';
 import { applyAction } from '../engine/runMachine';
+import { formatMult } from '../engine/scoring';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { VfxManager } from '../render/vfxManager';
-import type { RunAction, RunState } from '../types';
+import type { Die, FaceSlot, RunAction, RunState } from '../types';
 import type { Game } from './game';
-import { openRun } from './flow';
+import { type RunHost, openRun } from './flow';
+import { BagOverlay, ForgeOverlay } from './forgeModal';
 import { approach } from './gameplayScene';
+import { HandLevelsOverlay } from './handLevelsModal';
+import { HoldRestart } from './holdRestart';
 import { PauseOverlay } from './pauseOverlay';
 import {
   ACT_TILES,
@@ -29,23 +40,29 @@ import {
   drawBackground,
   drawCheat,
   drawCheatDock,
+  drawDieSide,
+  drawPlaybook,
   drawRelic,
+  editionText,
   materialText,
   relicTip,
 } from './pieces';
 import type { Scene } from './sceneManager';
 
 const OFFERS = { x: 89, y: 38, w: 222, h: 73 };
+const CARD_X0 = 98;
+const CARD_PITCH = 30;
 const QUIPS = {
   hello: ['Everything is slightly used.', 'No refunds. Half refunds.', 'The dice asked about you.'],
   sold: ['Pleasure cheating with you.', 'It fell off a table.', 'You never saw me.'],
   broke: ['Come back with gold.', 'I do not do credit.'],
   reroll: ['Fresh stock. Same prices.', 'Look again.'],
+  forged: ['Sharp work.', 'The table will never notice.', 'A little heavier now.'],
 };
 
 interface OfferCard {
   key: string;
-  label: string;
+  slot: number;
   price: number;
   sold: boolean;
   draw: (x: number, y: number) => void;
@@ -53,11 +70,19 @@ interface OfferCard {
   buy: () => void;
 }
 
+const OFFER_GROUPS: readonly { label: string; first: number; last: number }[] = [
+  { label: 'RELICS', first: 0, last: 1 },
+  { label: 'CHEATS', first: 2, last: 3 },
+  { label: 'DIE', first: 4, last: 4 },
+  { label: 'PLAYBOOKS', first: 5, last: 6 },
+];
+
 export class ShopScene implements Scene {
   readonly mood: Mood = 'shop';
   private readonly broker: Actor;
   private readonly vfx: VfxManager;
   private readonly relics: RelicTray;
+  private readonly restart: HoldRestart;
   private shownGold: number;
   private quip = pick(QUIPS.hello);
   private quipBad = false;
@@ -71,6 +96,7 @@ export class ShopScene implements Scene {
     this.broker = new Actor(game.assets, 'the_broker');
     this.vfx = new VfxManager(game.assets, game.font);
     this.relics = new RelicTray(game, true);
+    this.restart = new HoldRestart(game);
     this.shownGold = run.gold;
     game.ui.focusId = 'offer0';
   }
@@ -80,6 +106,7 @@ export class ShopScene implements Scene {
     this.vfx.shakeEnabled = this.game.settings.shake;
     this.vfx.update(dt);
     this.shownGold = approach(this.shownGold, this.run.gold, dt, 90);
+    this.restart.update(dt, this.run);
   }
 
   back(): void {
@@ -90,6 +117,11 @@ export class ShopScene implements Scene {
 
   draw(ui: Ui): void {
     const next = this.run.round + 1;
+    if (!this.swapping && this.relics.selected === null) {
+      if (ui.input.takeKey('h')) this.game.scenes.open(new HandLevelsOverlay(this.game, this.run));
+      else if (ui.input.takeKey('b')) this.game.scenes.open(new BagOverlay(this.game, this.run));
+      else if (ui.input.takeKey('f')) this.game.scenes.open(new ForgeOverlay(this.game, this.forgeHost()));
+    }
     drawBackground(ui, ACT_TILES[roundDef(this.run.round).act]);
     ui.g.save();
     ui.g.translate(this.vfx.offsetX, this.vfx.offsetY);
@@ -108,6 +140,14 @@ export class ShopScene implements Scene {
     } else if (action?.type === 'sell') {
       this.act({ type: 'SELL_RELIC', slot: action.slot });
     }
+    this.restart.draw(ui);
+  }
+
+  private forgeHost(): RunHost {
+    return {
+      run: () => this.run,
+      act: (action) => this.act(action),
+    };
   }
 
   // --- Engine bridge ---------------------------------------------------------------------------
@@ -130,6 +170,7 @@ export class ShopScene implements Scene {
       this.quip = pick(QUIPS.sold);
       this.vfx.play('vfx_coin_fountain', 43, 30);
       this.vfx.badge(event.free ? 'FREE!' : `-$${event.price}`, event.free ? 'good' : 'gold', 43, 74);
+      if (event.kind === 'playbook') this.vfx.badge('LEVEL UP', 'good', 200, 62);
     } else if (event?.type === 'sold') {
       this.sound('coin');
       this.quip = `Sold for $${event.price}.`;
@@ -137,10 +178,14 @@ export class ShopScene implements Scene {
     } else if (event?.type === 'shop_rerolled') {
       this.sound('rattle');
       this.quip = pick(QUIPS.reroll);
-      for (let i = 0; i < 5; i++) this.vfx.play('vfx_dust_land_puff', OFFERS.x + 26 + i * 43, 74);
+      for (let i = 0; i < 7; i++) this.vfx.play('vfx_dust_land_puff', CARD_X0 + i * CARD_PITCH, 65);
     } else if (event?.type === 'coupon') {
       this.sound('cheat');
       this.quip = event.armed ? 'Coupon out. Next item is free.' : 'Changed your mind?';
+    } else if (event?.type === 'forged') {
+      // ForgeOverlay plays its own forge sound.
+      this.quip = pick(QUIPS.forged);
+      if (event.cost > 0) this.vfx.badge(`-$${event.cost}`, 'gold', 43, 74);
     }
     return true;
   }
@@ -153,16 +198,31 @@ export class ShopScene implements Scene {
     ui.panel('panel_dark_9s', 7, 7, 72, 166);
     this.broker.draw(ui.g, 19, 10);
     ui.rule(14, 59, 58);
-    ui.text('GOLD', cx, 64, { color: C.slate100, align: 'center' });
-    ui.text(`$${Math.round(this.shownGold)}`, cx, 74, { color: C.goldHi, align: 'center' });
-    ui.rule(14, 85, 58);
+    const goldValue = Math.round(this.shownGold);
+    ui.text('GOLD', cx, 62, { color: C.slate100, align: 'center' });
+    ui.text(`$${goldValue > 9999 ? formatCompact(goldValue) : goldValue}`, cx, 71, {
+      color: C.goldHi,
+      align: 'center',
+    });
+    ui.rule(14, 80, 58);
 
     const round = roundDef(next);
-    ui.text('NEXT', cx, 90, { color: C.slate100, align: 'center' });
-    ui.text(`${next} / ${TOTAL_ROUNDS}`, cx, 100, { color: C.goldHi, align: 'center' });
-    ui.rule(14, 111, 58);
-    ui.text('GOAL', cx, 116, { color: C.slate100, align: 'center' });
-    ui.text(formatCompact(goalFor(next, run.stake)), cx, 126, { align: 'center' });
+    if (next > TOTAL_ROUNDS) {
+      ui.text('ENDLESS', cx, 83, { color: C.violetHi, align: 'center' });
+      ui.text(`${next}`, cx, 92, { color: C.goldHi, align: 'center' });
+    } else {
+      ui.text('NEXT', cx, 83, { color: C.slate100, align: 'center' });
+      ui.text(`${next} / ${TOTAL_ROUNDS}`, cx, 92, { color: C.goldHi, align: 'center' });
+    }
+    ui.rule(14, 101, 58);
+    ui.text('GOAL', cx, 104, { color: C.slate100, align: 'center' });
+    ui.text(formatCompact(goalFor(next, run.stake)), cx, 113, { align: 'center' });
+    ui.rule(14, 122, 58);
+
+    const tier = heatTier(run.heat.value);
+    const heatColor = tier === 'blazing' ? C.redHi : tier === 'hot' ? C.goldHi : C.slate300;
+    ui.text(`HEAT ${Math.round(run.heat.value)}%`, cx, 126, { color: heatColor, align: 'center' });
+
     if (round.boss) {
       const boss = BOSSES[round.boss];
       const rect = { x: 11, y: 138, w: 64, h: 31 };
@@ -192,36 +252,42 @@ export class ShopScene implements Scene {
   private offers(ui: Ui): OfferCard[] {
     const shop = this.run.shop;
     if (!shop) return [];
+    const priceTag = (price: number): string => (price === 0 ? 'FREE' : `$${price}`);
     const relics = shop.relics.map((o, index): OfferCard => ({
       key: `relic-${o.id}`,
-      label: 'RELIC',
+      slot: index,
       price: o.price,
       sold: o.sold,
       draw: (x, y) => drawRelic(this.game, o.id, o.edition, x, y),
-      tip: (rect) => relicTip(o, rect, { tag: `$${o.price}` }),
+      tip: (rect) => relicTip(o, rect, { tag: priceTag(o.price) }),
       buy: () => this.act({ type: 'BUY_RELIC', index }),
     }));
     const cheats = shop.cheats.map((o, index): OfferCard => ({
       key: `cheat-${o.id}`,
-      label: 'CHEAT',
+      slot: 2 + index,
       price: o.price,
       sold: o.sold,
       draw: (x, y) => drawCheat(ui, o.id, x, y),
-      tip: (rect) => cheatTip(o.id, rect, `$${o.price}`),
+      tip: (rect) => cheatTip(o.id, rect, priceTag(o.price)),
       buy: () => this.act({ type: 'BUY_CHEAT', index }),
     }));
     const { die } = shop;
     const dice: OfferCard = {
       key: `die-${die.id}`,
-      label: 'DIE',
+      slot: 4,
       price: die.price,
       sold: die.sold,
-      draw: (x, y) => this.game.dice.static(ui.g, die.id, 6, x, y),
+      draw: (x, y) => {
+        this.game.dice.static(ui.g, die.id, 6, x, y);
+        if (die.edition) {
+          this.game.editions.dieEdition(ui.g, `die_${die.id}_6`, die.edition, x, y, ui.time);
+        }
+      },
       tip: (anchor) => ({
         anchor,
         title: MATERIALS[die.id].name,
-        body: materialText(die.id),
-        tag: `$${die.price}`,
+        body: die.edition ? `${materialText(die.id)}\n${editionText(die.edition)}` : materialText(die.id),
+        tag: priceTag(die.price),
         titleColor: C.mintHi,
       }),
       buy: () => {
@@ -233,28 +299,63 @@ export class ShopScene implements Scene {
         ui.focusId = null;
       },
     };
-    return [...relics, ...cheats, dice];
+    const playbooks = shop.playbooks.map((o, index): OfferCard => ({
+      key: `playbook-${o.id}`,
+      slot: 5 + index,
+      price: o.price,
+      sold: o.sold,
+      draw: (x, y) => drawPlaybook(ui, o.id, x, y),
+      tip: (anchor) => {
+        const level = this.run.handLevels[o.id];
+        const nextLevel = Math.min(MAX_HAND_LEVEL, level + 1);
+        const cur = handBase(o.id, level);
+        const nxt = handBase(o.id, nextLevel);
+        return {
+          anchor,
+          title: HANDS[o.id].name,
+          body: `LV.${level} to LV.${nextLevel}\n^b${cur.pips}^0 × ^r${formatMult(cur.mult)}^0 to ^b${nxt.pips}^0 × ^r${formatMult(nxt.mult)}^0`,
+          tag: priceTag(o.price),
+        };
+      },
+      buy: () => this.act({ type: 'BUY_PLAYBOOK', index }),
+    }));
+    return [...relics, ...cheats, dice, ...playbooks];
   }
 
   private drawOffers(ui: Ui): void {
     ui.panel('table_tray_9slice', OFFERS.x, OFFERS.y, OFFERS.w, OFFERS.h);
-    const free = this.run.shop?.couponArmed ?? false;
+    const coupon = this.run.shop?.couponArmed ?? false;
+
+    for (const group of OFFER_GROUPS) {
+      const left = CARD_X0 + group.first * CARD_PITCH;
+      const right = CARD_X0 + group.last * CARD_PITCH + 24;
+      ui.text(group.label, Math.round((left + right) / 2), OFFERS.y + 5, {
+        color: C.slate300,
+        align: 'center',
+      });
+      if (group.first > 0) {
+        ui.g.fillStyle = C.slate700;
+        ui.g.fillRect(left - 3, OFFERS.y + 15, 1, 36);
+      }
+    }
+
     let hovered: string | null = null;
     this.offers(ui).forEach((offer, i) => {
-      const rect = { x: OFFERS.x + 5 + i * 43, y: OFFERS.y + 5, w: 40, h: 50 };
+      const slotX = CARD_X0 + offer.slot * CARD_PITCH;
+      const rect = { x: slotX - 2, y: OFFERS.y + 13, w: 28, h: 39 };
       const r = ui.region(`offer${i}`, rect, { disabled: offer.sold });
-      const cx = rect.x + 20;
-      ui.text(offer.label, cx, rect.y + 1, { color: C.slate300, align: 'center' });
-      const y = rect.y + 11 - (r.hot && !offer.sold ? 1 : 0);
-      ui.sprite(offer.sold ? 'panel_slot_locked' : r.hot ? 'panel_slot_active' : 'panel_slot_empty', cx - 12, y);
+      const cx = slotX + 12;
+      const y = OFFERS.y + 15 - (r.hot && !offer.sold ? 1 : 0);
+      ui.sprite(offer.sold ? 'panel_slot_locked' : r.hot ? 'panel_slot_active' : 'panel_slot_empty', slotX, y);
       if (offer.sold) {
-        ui.text('SOLD', cx, rect.y + 39, { color: C.slate500, align: 'center' });
+        ui.text('SOLD', cx, OFFERS.y + 42, { color: C.slate500, align: 'center' });
         return;
       }
-      offer.draw(cx - 12, y);
-      const affordable = free || this.run.gold >= offer.price;
-      ui.text(free ? 'FREE' : `$${offer.price}`, cx, rect.y + 39, {
-        color: free ? C.mintHi : affordable ? C.goldHi : C.slate500,
+      offer.draw(slotX, y);
+      const isFree = coupon || offer.price === 0;
+      const affordable = isFree || this.run.gold >= offer.price;
+      ui.text(isFree ? 'FREE' : `$${offer.price}`, cx, OFFERS.y + 42, {
+        color: isFree ? C.mintHi : affordable ? C.goldHi : C.slate500,
         align: 'center',
       });
       if (r.hot) {
@@ -265,8 +366,8 @@ export class ShopScene implements Scene {
     });
     if (hovered && hovered !== this.hovered) this.broker.play('offer');
     this.hovered = hovered;
-    ui.rule(OFFERS.x + 8, OFFERS.y + 57, OFFERS.w - 16);
-    ui.text(this.quip, OFFERS.x + OFFERS.w / 2, OFFERS.y + 61, {
+    ui.rule(OFFERS.x + 8, OFFERS.y + 55, OFFERS.w - 16);
+    ui.text(this.quip, OFFERS.x + OFFERS.w / 2, OFFERS.y + 59, {
       color: this.quipBad ? C.redHi : C.bone500,
       align: 'center',
     });
@@ -286,30 +387,42 @@ export class ShopScene implements Scene {
     this.run.dice.forEach((die, i) => {
       const x = 219 + 5 + i * 15;
       const rect = { x: x + 2, y: 119, w: i === this.run.dice.length - 1 ? 20 : 15, h: 24 };
-      const r = ui.region(`bag${i}`, rect, { disabled: true, nav: false });
-      this.game.dice.static(ui.g, die.material, 'special', x, 119 - (r.hot ? 1 : 0));
+      const r = ui.region(`bag${i}`, rect, { inspectable: true });
+      drawDieSide(this.game, die, bestSlot(die), x, 119 - (r.hot ? 1 : 0));
       if (die.sealed) {
         ui.g.fillStyle = C.ink;
         ui.g.fillRect(x + 4, 135, 6, 6);
         ui.g.fillStyle = C.red;
         ui.g.fillRect(x + 5, 136, 4, 4);
       }
-      ui.tip(r, dieTip(die, this.run.relics, rect));
+      const tip = dieTip(die, this.run.relics, rect);
+      ui.tip(r, { ...tip, body: `${tip.body}\n^dClick: Forge. Hold: inspect.^0` });
+      if (r.clicked) this.game.scenes.open(new ForgeOverlay(this.game, this.forgeHost(), die.id));
+      else if (r.inspected) this.game.scenes.open(new BagOverlay(this.game, this.run, die.id));
     });
   }
 
   private drawFooter(ui: Ui): void {
     const cost = this.run.shop?.rerollCost ?? 0;
-    const reroll = ui.button('reroll', `REROLL $${cost}`, 89, 154, 96, 'gold', {
+    const reroll = ui.button('reroll', `REROLL $${cost}`, 89, 154, 76, 'gold', {
       disabled: this.run.gold < cost,
     });
     ui.tip(reroll, {
-      anchor: { x: 89, y: 154, w: 96, h: 18 },
+      anchor: { x: 89, y: 154, w: 76, h: 18 },
       title: 'Reroll the shop',
       body: 'New stock in every slot. Each reroll costs $1 more this visit.',
     });
     if (reroll.clicked) this.act({ type: 'REROLL_SHOP' });
-    const go = ui.button('next', 'NEXT ROUND', 206, 154, 105, 'mint');
+
+    const forge = ui.button('forge', 'FORGE', 169, 154, 60, 'vermilion');
+    ui.tip(forge, {
+      anchor: { x: 169, y: 154, w: 60, h: 18 },
+      title: 'Dice Forge',
+      body: 'Carve, clone, stamp or weight faces on your dice.',
+    });
+    if (forge.clicked) this.game.scenes.open(new ForgeOverlay(this.game, this.forgeHost()));
+
+    const go = ui.button('next', 'NEXT ROUND', 233, 154, 78, 'mint');
     if (go.clicked && this.act({ type: 'NEXT_ROUND' })) {
       const run = this.run;
       this.game.scenes.go(() => openRun(this.game, run));
@@ -333,6 +446,9 @@ export class ShopScene implements Scene {
         align: 'center',
       });
       this.game.dice.static(ui.g, offer.id, 'special', 148, 52);
+      if (offer.edition) {
+        this.game.editions.dieEdition(ui.g, `die_${offer.id}_special`, offer.edition, 148, 52, ui.time);
+      }
       ui.text(MATERIALS[offer.id].name, 160, 77, { color: C.mintHi, align: 'center' });
 
       const slots = this.run.dice.length + (room ? 1 : 0);
@@ -343,8 +459,17 @@ export class ShopScene implements Scene {
         const same = die?.material === offer.id;
         const r = ui.region(`swap${i}`, rect, { disabled: same });
         if (die) {
-          this.game.dice.static(ui.g, die.material, 6, rect.x, rect.y - (r.hot && !same ? 1 : 0));
-          ui.tip(r, dieTip(die, this.run.relics, rect));
+          const y = rect.y - (r.hot && !same ? 1 : 0);
+          drawDieSide(this.game, die, bestSlot(die), rect.x, y);
+          if (die.sealed) {
+            ui.g.fillStyle = C.ink;
+            ui.g.fillRect(rect.x + 4, y + 16, 6, 6);
+            ui.g.fillStyle = C.red;
+            ui.g.fillRect(rect.x + 5, y + 17, 4, 4);
+          }
+          const tip = dieTip(die, this.run.relics, rect);
+          const warning = swapLossWarning(die);
+          ui.tip(r, warning ? { ...tip, body: `${tip.body}\n${warning}` } : tip);
           if (same) ui.sprite('icon_cross', rect.x + 6, rect.y + 6);
         } else {
           ui.sprite(r.hot ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y);
@@ -363,6 +488,29 @@ export class ShopScene implements Scene {
   private sound(name: SfxName): void {
     this.game.audio.play(name);
   }
+}
+
+function bestSlot(die: Die): FaceSlot {
+  const special = FACE_SLOTS.find((slot) => die.faces[slot].value === 'special');
+  if (special !== undefined) return special;
+  let best: FaceSlot = 5;
+  let bestPips = -1;
+  for (const slot of FACE_SLOTS) {
+    const pips = pipValue(die.faces[slot].value);
+    if (pips >= bestPips) {
+      bestPips = pips;
+      best = slot;
+    }
+  }
+  return best;
+}
+
+function swapLossWarning(die: Die): string | null {
+  const lost: string[] = [];
+  if (FACE_SLOTS.some((slot) => isModifiedFace(die, slot))) lost.push('sculpted faces');
+  if (die.sealed) lost.push('Wax Seal');
+  if (die.edition) lost.push(`${EDITIONS[die.edition].name} edition`);
+  return lost.length > 0 ? `^rLoses ${lost.join(', ')}.^0` : null;
 }
 
 function pick(lines: readonly string[]): string {

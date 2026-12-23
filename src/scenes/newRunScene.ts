@@ -11,7 +11,7 @@ import { cheatTip, drawBackground, drawCheat, drawFrameBands, drawRelic, relicTi
 import type { Scene } from './sceneManager';
 
 const CARD_W = 64;
-const CARD_Y = 23;
+const CARD_Y = 18;
 const cardX = (i: number): number => 20 + i * 72;
 
 export class NewRunScene implements Scene {
@@ -36,7 +36,7 @@ export class NewRunScene implements Scene {
     this.readSeed(ui);
     drawBackground(ui, 'bg_navy_diamond_tile');
     drawFrameBands(ui);
-    ui.text('NEW RUN', 160, 10, { align: 'center', color: C.goldHi });
+    ui.text('NEW RUN', 160, 7, { align: 'center', color: C.goldHi });
     DECK_ORDER.forEach((id, i) => this.drawCard(ui, id, cardX(i)));
     this.drawDeckPanel(ui);
     this.drawStakePanel(ui);
@@ -78,13 +78,13 @@ export class NewRunScene implements Scene {
 
   private drawDeckPanel(ui: Ui): void {
     const def = DECKS[this.deck];
-    ui.panel('panel_dark_9s', 20, 102, 136, 50);
-    ui.text(def.name, 27, 109, { color: C.goldHi });
-    this.game.font.wrap(def.text, 124).forEach((line, i) => {
-      ui.text(line, 27, 120 + i * 9, { color: C.bone500 });
+    ui.panel('panel_dark_9s', 20, 97, 124, 56);
+    ui.text(def.name, 27, 104, { color: C.goldHi });
+    this.game.font.wrap(def.text, 112).forEach((line, i) => {
+      ui.text(line, 27, 116 + i * 9, { color: C.bone500 });
     });
     // Name what the deck starts with, so the card icons never need decoding.
-    const rect = { x: 20, y: 102, w: 136, h: 50 };
+    const rect = { x: 20, y: 97, w: 124, h: 56 };
     const r = ui.region('deck-info', rect, { disabled: true, nav: false });
     const relic = def.relics[0];
     const cheat = def.cheats[0];
@@ -94,10 +94,10 @@ export class NewRunScene implements Scene {
 
   private drawStakePanel(ui: Ui): void {
     const def = STAKES[this.stake];
-    ui.panel('panel_dark_9s', 160, 102, 140, 50);
+    ui.panel('panel_dark_9s', 148, 97, 152, 56);
     const beaten = this.game.profile.cleared[this.deck];
     STAKE_ORDER.forEach((id, i) => {
-      const rect = { x: 214 + i * 20, y: 106, w: 18, h: 16 };
+      const rect = { x: 216 + i * 20, y: 100, w: 18, h: 16 };
       const r = ui.region(`stake-${id}`, rect);
       const active = this.stake === id;
       ui.sprite(`stake_${id}`, rect.x + 1, rect.y - (r.hot && !active ? 1 : 0));
@@ -106,9 +106,9 @@ export class NewRunScene implements Scene {
       if (r.clicked) this.stake = id;
       ui.tip(r, { anchor: rect, title: STAKES[id].name, body: STAKES[id].text });
     });
-    ui.text(def.name.split(' ')[0]!, 167, 110, { color: C.goldHi });
-    this.game.font.wrap(def.text, 128).forEach((line, i) => {
-      ui.text(line, 167, 124 + i * 9, { color: C.bone500 });
+    ui.text(def.name.split(' ')[0]!, 155, 104, { color: C.goldHi });
+    this.game.font.wrap(def.text, 140).forEach((line, i) => {
+      ui.text(line, 155, 118 + i * 8, { color: C.bone500 });
     });
   }
 
