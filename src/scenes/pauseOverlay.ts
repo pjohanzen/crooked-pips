@@ -2,6 +2,7 @@ import { DECKS, STAKES } from '../engine/catalog';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import type { HandRank, RunState } from '../types';
+import { quickRestart } from './flow';
 import type { Game } from './game';
 import { HandLevelsOverlay } from './handLevelsModal';
 import { HelpOverlay } from './helpOverlay';
@@ -11,12 +12,15 @@ import type { Overlay } from './sceneManager';
 
 export class PauseOverlay implements Overlay {
   private copied = 0;
+  private confirmRestart = false;
 
   constructor(
     private readonly game: Game,
     private readonly run: RunState,
     private readonly rank: HandRank | null = null,
-  ) {}
+  ) {
+    game.ui.focusId = 'resume';
+  }
 
   back(): void {
     this.game.scenes.close();
@@ -24,7 +28,7 @@ export class PauseOverlay implements Overlay {
 
   draw(ui: Ui): void {
     const { game, run } = this;
-    ui.panel('panel_highlight_9s', 60, 6, 200, 168);
+    ui.panel('panel_highlight_9s', 56, 6, 208, 168);
     ui.sprite('logo_crooked_pips_compact', 94, 11);
     ui.text(`${DECKS[run.deck].name} · ${STAKES[run.stake].name.split(' ')[0]}`, 160, 61, {
       align: 'center',
@@ -43,17 +47,29 @@ export class PauseOverlay implements Overlay {
       );
     }
 
-    if (ui.button('resume', 'RESUME', 116, 88, 88, 'mint').clicked) this.back();
-    if (ui.button('hands', 'HANDS', 71, 108, 87, 'slate').clicked) {
+    if (ui.button('resume', 'RESUME', 110, 88, 100, 'mint').clicked) this.back();
+    if (ui.button('hands', 'HANDS', 65, 108, 92, 'slate').clicked) {
+      this.confirmRestart = false;
       game.scenes.open(new HandLevelsOverlay(game, run, this.rank));
     }
-    if (ui.button('help', 'HELP', 162, 108, 87, 'slate').clicked) {
+    if (ui.button('help', 'HELP', 163, 108, 92, 'slate').clicked) {
+      this.confirmRestart = false;
       game.scenes.open(new HelpOverlay(game));
     }
-    if (ui.button('options', 'OPTIONS', 116, 128, 88, 'gold').clicked) {
+    if (ui.button('options', 'OPTIONS', 65, 128, 92, 'slate').clicked) {
+      this.confirmRestart = false;
       game.scenes.open(new OptionsOverlay(game));
     }
-    const quit = ui.button('menu', 'SAVE & QUIT', 116, 148, 88, 'dark');
+    const restartLabel = this.confirmRestart ? 'SURE?' : 'QUICK RESTART';
+    if (ui.button('quick-restart', restartLabel, 163, 128, 92, 'gold').clicked) {
+      if (this.confirmRestart) {
+        game.scenes.closeAll();
+        quickRestart(game, run);
+      } else {
+        this.confirmRestart = true;
+      }
+    }
+    const quit = ui.button('menu', 'SAVE & QUIT', 110, 148, 100, 'dark');
     if (quit.clicked) game.scenes.go(() => new MainMenuScene(game));
   }
 }
