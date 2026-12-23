@@ -20,7 +20,7 @@ export function handNextLine(rank: HandRank, maxWidth: number, measure: (s: stri
   return `${def.hint.toUpperCase()}. NEXT: ${delta}`;
 }
 
-/** What the table says left of a hand's numbers. Growing numbers shorten the name, then drop the level, then the name. */
+/** What the table says left of a hand's numbers. Growing numbers shorten the name, then drop the level, then the name: never the other way. */
 export function handLabel(
   rank: HandRank,
   level: number,
@@ -32,7 +32,9 @@ export function handLabel(
   const tag = `LV.${level}`;
   const tagged = names.find((n) => measure(n) + LABEL_GAP + measure(tag) <= room);
   if (tagged) return { name: tagged, tag };
-  return { name: names.find((n) => measure(n) <= room) ?? '', tag: '' };
+  // By now the shortest name was in use: a longer one again would look like a flicker.
+  const last = names.at(-1)!;
+  return { name: measure(last) <= room ? last : '', tag: '' };
 }
 
 /** The hand table, strongest first: level, upgraded base and times played. */

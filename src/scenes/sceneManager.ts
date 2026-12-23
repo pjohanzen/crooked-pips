@@ -47,11 +47,18 @@ export class SceneManager {
   open(overlay: Overlay): void {
     this.overlays.push({ overlay, focus: this.game.ui.focusId });
     this.game.ui.focusId = overlay.focus ?? null;
+    this.dropKeys();
   }
 
   close(): void {
     const closed = this.overlays.pop();
     if (closed) this.game.ui.focusId = closed.focus;
+    this.dropKeys();
+  }
+
+  /** Keys pressed in the very frame a layer opens or closes were not meant for the other layer. */
+  private dropKeys(): void {
+    this.game.input.keys = [];
   }
 
   closeAll(): void {
@@ -61,7 +68,7 @@ export class SceneManager {
   frame(dt: number): void {
     const { ui, input, host } = this.game;
     this.updateWipe(dt);
-    if (this.wiping === 'out') input.endFrame();
+    if (this.wiping === 'out') input.drop();
     if (!this.hasOverlay) this.scene?.update(dt);
 
     if (input.takeKey('Escape') || input.cancelled) {

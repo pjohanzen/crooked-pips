@@ -224,7 +224,7 @@ describe('Input and Ui.begin', () => {
     expect(f2.b.held).toBe(false);
   });
 
-  it.fails('DEFECT: tap on A then press on B in one frame drops both the tap and the held press', () => {
+  it('a tap on A and a press on B in one frame both count, one frame after the other', () => {
     const h = makeHarness();
     const draw = () => ({
       a: h.ui.region('a', BTN_A),
@@ -236,12 +236,37 @@ describe('Input and Ui.begin', () => {
     h.up(25, 20);
     h.down(90, 20);
     const f1 = h.frame(draw);
-    expect(f1.a.clicked).toBe(true);
-    expect(f1.b.held).toBe(true);
+    expect([f1.a.clicked, f1.b.held]).toEqual([true, false]);
+    const f2 = h.frame(draw);
+    expect([f2.a.clicked, f2.b.held]).toEqual([false, true]);
 
     h.up(90, 20);
-    const f2 = h.frame(draw);
-    expect(f2.b.clicked).toBe(true);
+    expect(h.frame(draw).b.clicked).toBe(true);
+  });
+
+  it('two whole taps in one frame click both, and none is left over', () => {
+    const h = makeHarness();
+    const draw = () => [h.ui.region('a', BTN_A).clicked, h.ui.region('b', BTN_B).clicked];
+    h.frame(draw);
+    h.down(25, 20);
+    h.up(25, 20);
+    h.down(90, 20);
+    h.up(90, 20);
+    expect([h.frame(draw), h.frame(draw), h.frame(draw)]).toEqual([[true, false], [false, true], [false, false]]);
+    expect(h.input.down).toBe(false);
+  });
+
+  it('a screen change drops the taps that were waiting', () => {
+    const h = makeHarness();
+    const draw = () => h.ui.region('a', BTN_A).clicked;
+    h.frame(draw);
+    for (let i = 0; i < 3; i++) {
+      h.down(25, 20);
+      h.up(25, 20);
+    }
+    h.input.drop();
+    expect([h.frame(draw), h.frame(draw), h.frame(draw)]).toEqual([false, false, false]);
+    expect(h.input.down).toBe(false);
   });
 
   it('right button held while left button is pressed and released in all 4 orders leaves nothing stuck', () => {
@@ -384,7 +409,7 @@ describe('Input and Ui.begin', () => {
     }
   });
 
-  it.fails('DEFECT: pointercancel while holding a button or slider leaves heldId stuck', () => {
+  it('a cancelled touch lets go of a button or slider', () => {
     const h = makeHarness();
     let sliderVal = 0.5;
     const draw = () => {
@@ -410,7 +435,7 @@ describe('Input and Ui.begin', () => {
     expect(sliderVal).toBe(before);
   });
 
-  it.fails('DEFECT: window blur while holding a button, slider, or un-dragged draggable leaves heldId stuck', () => {
+  it('a window that loses focus lets go of a draggable that has not moved yet', () => {
     const h = makeHarness();
     const draw = () => ({
       a: h.ui.region('a', BTN_A, { draggable: true }),
@@ -429,7 +454,7 @@ describe('Input and Ui.begin', () => {
     expect(after.drag).toBeNull();
   });
 
-  it.fails('DEFECT: quick click or quick drag on a slider within one frame is ignored', () => {
+  it('a click on a slider within one frame sets it', () => {
     const h = makeHarness();
     let val = 0.5;
     const draw = () => {
@@ -444,7 +469,7 @@ describe('Input and Ui.begin', () => {
     expect(val).toBe(1);
   });
 
-  it.fails('DEFECT: slider drag ignores movement on the release frame', () => {
+  it('a slider follows the pointer up to the release', () => {
     const h = makeHarness();
     let val = 0.5;
     const draw = () => {
@@ -497,7 +522,7 @@ describe('Input and Ui.begin', () => {
     expect(f2.r.inspected).toBe(false);
   });
 
-  it.fails('DEFECT: long press on a non-draggable inspectable region fires even after moving far off it', () => {
+  it('a long press does not fire after the finger slid off', () => {
     const h = makeHarness();
     const draw = () => h.ui.region('bag0', BTN_A, { inspectable: true });
     h.frame(draw);
@@ -512,7 +537,7 @@ describe('Input and Ui.begin', () => {
 });
 
 describe('handLabel monotonicity', () => {
-  it.fails('DEFECT: handLabel name grows longer again when LV tag drops at narrow room', () => {
+  it("the hand's name never gets longer as its room shrinks", () => {
     const measure = (s: string): number => s.length * 5;
     for (const rank of HAND_ORDER) {
       for (const level of [1, 9, 20, 99]) {
@@ -534,7 +559,7 @@ describe('handLabel monotonicity', () => {
 });
 
 describe('Overlay starting focus', () => {
-  it.fails('DEFECT: OptionsOverlay omits readonly focus, leaving ui.focusId null on open', () => {
+  it('every overlay starts the keyboard on one of its controls', () => {
     const h = makeHarness();
     const game = { ui: h.ui, input: h.input } as unknown as Game;
     const scenes = new SceneManager(game);

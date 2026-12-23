@@ -145,6 +145,13 @@ Small fixes were made by the orchestrator directly. QA proves each defect with a
 | 26 | QA re-check | minor | A right click during a drag did not put the relic back | fixed `5276f21` |
 | 27 | QA re-check | minor | The hand's name blinked out and back in during a cascade | fixed `5276f21` |
 | 28 | Orchestrator, from a flaky test of that suite | major | A quick flick on a relic or die was ignored, because a press was matched to where the pointer was one frame later. 8 of 8 loops failed before, 0 of 16 after | fixed `5276f21` |
+| 29 | QA re-check 2 | major | A click on an Options slider within one frame, or its last movement before the release, was ignored | fixed, see log |
+| 30 | QA re-check 2 | major | After a cancelled touch or a window that lost focus, a pressed button or slider stayed held and a drag could start by itself | fixed, see log |
+| 31 | QA re-check 2 | major | The hand's name could get longer again during a cascade | fixed, see log |
+| 32 | QA re-check 2 | major | A key pressed in the very frame an overlay opens or closes reached the other layer: H and Space together opened Hands and kept the hand | fixed, see log |
+| 33 | QA re-check 2 | minor | Two taps within one frame: both were lost. The second now waits one frame | fixed, see log |
+| 34 | QA re-check 2 | minor | A long press still fired after the finger had slid off | fixed, see log |
+| 35 | QA re-check 2 | minor | Options had no starting focus for the keyboard | fixed, see log |
 
 ## Quota log
 

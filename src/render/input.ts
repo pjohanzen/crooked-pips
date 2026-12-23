@@ -5,6 +5,12 @@ export interface KeyPress {
   shift: boolean;
 }
 
+interface PointerStep {
+  /** The left button or a finger goes down. */
+  press: boolean;
+  run: () => void;
+}
+
 /** Collects DOM events between frames. The frame loop reads them, then calls endFrame. */
 export class Input {
   x = -1;
@@ -24,7 +30,11 @@ export class Input {
   private left = false;
   private readonly heldKeys = new Set<string>();
 
+  /** What happened after a tap ended in this frame. A frame shows one tap, so the next one waits for its turn. */
+  private waiting: PointerStep[] = [];
+
   constructor(host: CanvasHost, onGesture: () => void) {
+    const { canvas } = host;
     const track = (e: PointerEvent): void => {
       const p = host.toLogical(e.clientX, e.clientY);
       if (Math.abs(p.x - this.x) + Math.abs(p.y - this.y) > 0.2) this.moved = true;
@@ -33,39 +43,40 @@ export class Input {
       this.away = false;
       this.left = false;
     };
-    const canvas = host.canvas;
-    const press = (e: PointerEvent): void => {
-      if (e.button === 2) this.cancelled = true;
-      if (e.button !== 0) return;
-      canvas.setPointerCapture(e.pointerId);
-      this.down = true;
-      this.pressed = true;
-      this.pressedAt = { x: this.x, y: this.y };
-    };
-    const release = (e: PointerEvent): void => {
-      if (e.button !== 0) return;
-      this.down = false;
-      this.released = true;
-      this.releasedAt = { x: this.x, y: this.y };
-    };
+    const press = (e: PointerEvent): void =>
+      this.step(e.button === 0, () => {
+        track(e);
+        if (e.button === 2) this.cancelled = true;
+        if (e.button !== 0) return;
+        this.down = true;
+        this.pressed = true;
+        this.pressedAt = { x: this.x, y: this.y };
+      });
+    const release = (e: PointerEvent): void =>
+      this.step(false, () => {
+        track(e);
+        if (e.button !== 0) return;
+        this.down = false;
+        this.released = true;
+        this.releasedAt = { x: this.x, y: this.y };
+      });
+    const letGo = (): void => this.step(false, () => (this.down = false));
+
     canvas.addEventListener('pointermove', (e) => {
-      track(e);
       // While one mouse button is down, browsers report the others as a move.
       if (e.button === 0) (e.buttons & 1 ? press : release)(e);
       else if (e.button === 2 && e.buttons & 2) press(e);
+      else this.step(false, () => track(e));
     });
     canvas.addEventListener('pointerdown', (e) => {
       onGesture();
-      track(e);
+      if (e.button === 0) canvas.setPointerCapture(e.pointerId);
       press(e);
     });
-    canvas.addEventListener('pointerup', (e) => {
-      track(e);
-      release(e);
-    });
-    canvas.addEventListener('pointercancel', () => (this.down = false));
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', letGo);
     // A lifted finger leaves in the same instant, before a frame has seen where the tap was.
-    canvas.addEventListener('pointerleave', () => (this.left = !this.down));
+    canvas.addEventListener('pointerleave', () => this.step(false, () => (this.left = !this.down)));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('keydown', (e) => {
@@ -86,9 +97,18 @@ export class Input {
     );
     window.addEventListener('paste', (e) => (this.pasted = e.clipboardData?.getData('text') ?? ''));
     window.addEventListener('blur', () => {
-      this.down = false;
+      letGo();
       this.heldKeys.clear();
     });
+  }
+
+  private step(press: boolean, run: () => void): void {
+    this.waiting.push({ press, run });
+    this.catchUp();
+  }
+
+  private catchUp(): void {
+    while (this.waiting.length > 0 && !(this.released && this.waiting[0]!.press)) this.waiting.shift()!.run();
   }
 
   hasKey(...names: string[]): boolean {
@@ -116,6 +136,12 @@ export class Input {
     this.keys = typed;
   }
 
+  /** Forgets this frame's input and everything waiting: the screen is changing. */
+  drop(): void {
+    this.waiting = [];
+    this.endFrame();
+  }
+
   endFrame(): void {
     if (this.left) {
       this.left = false;
@@ -129,5 +155,6 @@ export class Input {
     this.moved = false;
     this.keys = [];
     this.pasted = '';
+    this.catchUp();
   }
 }

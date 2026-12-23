@@ -78,6 +78,8 @@ export class Ui {
   private clickedId: string | null = null;
   private dragId: string | null = null;
   private droppedId: string | null = null;
+  /** Let go of in this frame, wherever the pointer was. */
+  private releasedId: string | null = null;
   private inspectedId: string | null = null;
   private pressedAt = 0;
   private lastHot: string | null = null;
@@ -101,6 +103,7 @@ export class Ui {
     this.tipsEnabled = true;
     this.clickedId = null;
     this.droppedId = null;
+    this.releasedId = null;
 
     const { input } = this;
     const top = this.topRegions();
@@ -112,11 +115,14 @@ export class Ui {
       this.heldId = at(input.pressedAt);
       this.pressedAt = this.time;
     }
+    // A cancelled touch or a window that lost focus: no release will come.
+    if (!input.down && !input.released) this.heldId = this.dragId = null;
     this.trackDrag(top);
     this.trackLongPress(top);
     if (input.released) {
       if (this.dragId !== null) this.droppedId = this.dragId;
       else if (this.heldId !== null && this.heldId === at(input.releasedAt)) this.clickedId = this.heldId;
+      this.releasedId = this.heldId;
       this.heldId = null;
       this.dragId = null;
     }
@@ -323,6 +329,7 @@ export class Ui {
     const r = this.region(id, { x: x - 4, y: y - 3, w: 72, h: 14 });
     let next = value;
     if (this.heldId === id) next = (this.input.x - x - 3) / 58;
+    else if (this.releasedId === id) next = (this.input.releasedAt.x - x - 3) / 58;
     else if (r.hot && this.focusVisible) {
       if (this.input.takeKey('ArrowLeft')) next -= 0.1;
       if (this.input.takeKey('ArrowRight')) next += 0.1;
@@ -377,7 +384,7 @@ export class Ui {
 
   private trackLongPress(top: readonly Region[]): void {
     if (this.heldId === null || this.dragId !== null || !this.input.down) return;
-    if (this.time - this.pressedAt < LONG_PRESS_MS) return;
+    if (this.time - this.pressedAt < LONG_PRESS_MS || this.hotId !== this.heldId) return;
     const held = top.find((r) => r.id === this.heldId && r.inspectable && !r.disabled);
     if (!held) return;
     this.inspectedId = held.id;
@@ -388,8 +395,8 @@ export class Ui {
     const { input } = this;
     if (this.heldId === null) return;
     const held = top.find((r) => r.id === this.heldId && r.draggable && !r.disabled);
-    // The window lost focus, or the widget was taken away mid-drag.
-    if (this.dragId !== null && (!held || (!input.down && !input.released))) {
+    // The widget was taken away mid-drag.
+    if (this.dragId !== null && !held) {
       this.cancelDrag();
       return;
     }

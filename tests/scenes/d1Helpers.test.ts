@@ -126,8 +126,7 @@ describe('handNextLine and tagToast', () => {
     expect(handLabel('three_kind', 5, 117, measure)).toEqual({ name: 'Three of a Kind', tag: 'LV.5' });
     expect(handLabel('three_kind', 5, 116, measure)).toEqual({ name: '3 of a Kind', tag: 'LV.5' });
     expect(handLabel('three_kind', 5, 92, measure)).toEqual({ name: '3 Alike', tag: 'LV.5' });
-    expect(handLabel('three_kind', 5, 68, measure)).toEqual({ name: '3 of a Kind', tag: '' });
-    expect(handLabel('three_kind', 5, 60, measure)).toEqual({ name: '3 Alike', tag: '' });
+    expect(handLabel('three_kind', 5, 68, measure)).toEqual({ name: '3 Alike', tag: '' });
     expect(handLabel('three_kind', 5, 40, measure)).toEqual({ name: '', tag: '' });
   });
 

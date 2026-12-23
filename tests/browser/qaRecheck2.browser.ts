@@ -135,9 +135,9 @@ async function keyboardOverlayTour(p: Player): Promise<void> {
   // Back in Pause (focus returned to HELP): Tab -> OPTIONS, open with Enter.
   await p.key('Tab', 100);
   await p.key('Enter', 150);
-  // Inside Options: Tab x4 (tab-audio -> tab-video -> tab-game -> slider-sfx), ArrowRight changes sfx volume, Escape back.
+  // Inside Options (starts on 'tab-audio'): Tab x3 -> VIDEO -> GAME -> slider-sfx, ArrowRight changes sfx volume, Escape back.
   const beforeSfx = await sfx(p);
-  for (let i = 0; i < 4; i++) await p.key('Tab', 80);
+  for (let i = 0; i < 3; i++) await p.key('Tab', 80);
   await p.key('ArrowRight', 100);
   expect(await sfx(p)).not.toBe(beforeSfx);
   await p.key('ArrowLeft', 100);
@@ -189,7 +189,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
   });
 
   if (!device.touch) {
-    it.fails('DEFECT: pressing H and Space in the same frame on the table opens Hands AND keeps the hand', () =>
+    it('H and Space in the same frame open Hands and do not keep the hand', () =>
       playTest(device, url, { run: qa.dragTable() }, async (p) => {
         await p.page.evaluate(() => {
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
@@ -200,7 +200,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       }),
     );
 
-    it.fails('DEFECT: pressing Escape and Space in the same frame closes Pause AND keeps the hand underneath', () =>
+    it('Escape and Space in the same frame close Pause and do not keep the hand', () =>
       playTest(device, url, { run: qa.dragTable() }, async (p) => {
         await p.key('Escape', 200);
         await p.page.evaluate(() => {
@@ -212,7 +212,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       }),
     );
 
-    it.fails('DEFECT: quick click on Options slider (press and release in one frame) is ignored', () =>
+    it('a click on an Options slider within one frame sets it', () =>
       playTest(device, url, { run: menus.shopFullSlots() }, async (p) => {
         await p.tap(TABLE.pause);
         await p.tap(PAUSE.options);
@@ -350,10 +350,9 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
   });
 
   if (!device.touch) {
-    it.fails('DEFECT: hand name above the dice grows longer again during a cascade when LV tag drops', () =>
+    it('the name above the dice never gets longer again during a cascade', () =>
       playTest(device, url, { run: qa.stageOf(1) }, async (p) => {
-        // Three of a Kind LV.99: starts as "3 of a Kind LV.99" / "3 Alike LV.99", then as pips/mult grow
-        // and LV.99 drops, handLabel() jumps back up to the longer name "3 of a Kind" or "Three of a Kind".
+        // As pips and mult grow, the short name stays short when the level next to it drops.
         const run = qa.handRankTable('three_kind', 99);
         run.round = 26;
         run.goal = 1e60;

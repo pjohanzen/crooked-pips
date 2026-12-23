@@ -10,6 +10,7 @@ const ROW_Y = (row: number): number => 61 + row * 18;
 
 /** Layout follows sprites/menu/mockups/options_modal_mockup_320x180.png. */
 export class OptionsOverlay implements Overlay {
+  readonly focus = 'tab-audio';
   private tab: Tab = 'audio';
 
   constructor(private readonly game: Game) {}
