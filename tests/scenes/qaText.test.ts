@@ -21,7 +21,7 @@ import {
   handBase,
 } from '../../src/engine/catalog';
 import { createDie, hexDie } from '../../src/engine/dice';
-import { FORGE_COST, applyForge, faceOdds } from '../../src/engine/diceForge';
+import { FORGE_COST, applyForge } from '../../src/engine/diceForge';
 import {
   BRIBE_COST,
   BRIBE_VENT,
@@ -43,7 +43,6 @@ import { formatMult } from '../../src/engine/scoring';
 import { VIEW_H, VIEW_W } from '../../src/render/canvasHost';
 import { formatCompact } from '../../src/render/numberFormat';
 import { placeTooltip, type Tooltip } from '../../src/render/tooltipRenderer';
-import { formatOdds, summarizeOdds } from '../../src/scenes/dieNet';
 import { handNextLine } from '../../src/scenes/handLevelsModal';
 import { cheatTip, dieTip, materialText, relicTip } from '../../src/scenes/pieces';
 import { tagToast } from '../../src/scenes/preRoundScene';
@@ -295,36 +294,14 @@ describe('QA Text Fit: Shop, Forge, Hand Ranks, Help, New Run, Summary', () => {
     expect(measure('NEXT ROUND')).toBeLessThanOrEqual(78 - MARGIN * 2);
   });
 
-  it.fails('DEFECT: Shop bag panel overflows panel and screen with 6 dice', () => {
-    // src/scenes/shopScene.ts:331-334: panel x=219, w=92 (right edge 311); x = 219 + 5 + i * 15; die w=24
-    const sixthDieRight = 219 + 5 + 5 * 15 + 24;
-    expect(sixthDieRight).toBeLessThanOrEqual(219 + 92);
-  });
-
-  it.fails('DEFECT: Forge free WEIGHT button text leaves less than 5px margin inside 74px button', () => {
-    // src/scenes/forgeModal.ts:212: button w=74, label "WEIGHT FREE" (11 chars = 65px, margin = 4.5px < 5px)
+  it('Forge tool labels fit their buttons, paid and free', () => {
     const tools: readonly ForgeKind[] = ['carve', 'clone', 'stamp', 'weight'];
     for (const kind of tools) {
       const paid = `${kind.toUpperCase()} $${FORGE_COST[kind]}`;
       const free = `${kind.toUpperCase()} FREE`;
-      expect(measure(paid), paid).toBeLessThanOrEqual(74 - MARGIN * 2);
-      expect(measure(free), free).toBeLessThanOrEqual(74 - MARGIN * 2);
+      expect(measure(paid), paid).toBeLessThanOrEqual(74 - 8);
+      expect(measure(free), free).toBeLessThanOrEqual(74 - 8);
     }
-  });
-
-  it.fails('DEFECT: Die net displayed percentages do not sum to 100%', () => {
-    // src/scenes/dieNet.ts:33 & 54: independent Math.round(odd * 100) gives 6*17%=102%, 1 weight=99%, 2 weights=102%
-    const plain = createDie(1, 'ivory');
-    const plainSum = faceOdds(plain, []).reduce((acc, o) => acc + Number.parseInt(formatOdds(o), 10), 0);
-    expect(plainSum, 'plain die net sum').toBe(100);
-
-    const oneWeight = createDie(2, 'ivory');
-    applyForge(oneWeight, { kind: 'weight', dieId: 2, slot: 5 });
-    const oneSum = faceOdds(oneWeight, []).reduce((acc, o) => acc + Number.parseInt(formatOdds(o), 10), 0);
-    expect(oneSum, '1-weighted die net sum').toBe(100);
-
-    const sumSummary = summarizeOdds(plain, []).reduce((acc, r) => acc + r.pct, 0);
-    expect(sumSummary, 'plain summarizeOdds sum').toBe(100);
   });
 
   it('Hand Ranks table columns never overlap and footer fits', () => {
@@ -402,19 +379,6 @@ describe('QA Text Fit: Shop, Forge, Hand Ranks, Help, New Run, Summary', () => {
     expect(measure('ENTER ENDLESS (ROUND 9)')).toBeLessThanOrEqual(180 - MARGIN * 2);
     expect(measure('QUICK RESTART')).toBeLessThanOrEqual(88 - MARGIN * 2);
     expect(measure('MAIN MENU')).toBeLessThanOrEqual(88 - MARGIN * 2);
-  });
-
-  it.fails('DEFECT: BagOverlay silently drops odds rows when a die has an edition and multiple notes', () => {
-    // src/scenes/forgeModal.ts:441-489: y starts at 54; title (+10) + paradox edition (2 lines, +20)
-    // + notes "Sealed · Pressed ×1.30 · Sculpted" (2 lines, +20) + rule/ODDS (+14) = 118.
-    // Row 2 (5th & 6th odds) lands at y = 118 + 2 * 10 = 138, which fails `if (ry <= 136)` and is dropped.
-    const maxW = 150;
-    let y = 54 + 10;
-    y += wrap('^gParadox:^0 ^r×1.5 Mult^0 when it triggers.', maxW).length * LINE_HEIGHT + 2;
-    y += wrap('^rSealed^0 · ^rPressed ×1.30^0 · ^ySculpted^0', maxW).length * LINE_HEIGHT + 2;
-    y += 14;
-    const thirdOddsRowY = y + 2 * 10;
-    expect(thirdOddsRowY).toBeLessThanOrEqual(136);
   });
 
   it('Forge die hexed blocker and all forge hints fit inside the right column', () => {

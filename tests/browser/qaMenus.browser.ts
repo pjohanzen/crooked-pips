@@ -3,7 +3,7 @@ import { DECK_ORDER, STAKE_ORDER } from '../../src/engine/catalog';
 import { FEAT_ORDER } from '../../src/engine/metaProfile';
 import type { RunState, SkipTagId } from '../../src/types';
 import { DEVICES, launch, playTest, quit, type Player, type Saves, type Spot } from './player';
-import { FORGE, MENU, PAUSE, SHOP, STAGE, START_RUN, TABLE, collectButton, face } from './spots';
+import { FORGE, MENU, PAUSE, SHOP, STAGE, START_RUN, TABLE, collectButton, die, face } from './spots';
 import * as qa from './qaMenusStates';
 import * as states from './states';
 
@@ -193,14 +193,12 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       expect((await p.run()).phase).toBe('shop');
     });
 
-    it.fails('DEFECT: pressing Escape mid-choice in Forge closes the modal instead of clearing the choice', () =>
+    it('Escape in the Forge drops the choice first and closes it second', () =>
       playTest(device, url, { run: qa.forgeEdgeCases() }, async (p) => {
         await p.tap(SHOP.forge, 350);
         await p.tap(FORGE_DIE(2), 150);
         await p.tap(face(0), 150);
         await p.tap(FORGE.value6, 150);
-        // Pressing Escape mid-choice should clear the choice and stay in Forge (like right-click does),
-        // but ForgeOverlay.back() only checks input.cancelled, so Escape closes Forge entirely.
         await p.key('Escape', 250);
         await p.tap(face(0), 150);
         await p.tap(FORGE.value6, 150);
@@ -428,13 +426,12 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       expect((await p.profile()).meta.unlockAll).toBe(true);
     });
 
-    it.fails('DEFECT: clicking Fullscreen in Options logs a user-gesture console error and leaks Main Menu tooltip', () =>
+    it('FULLSCREEN in Options does not also press the button of the main menu under it', () =>
       playTest(device, url, {}, async (p) => {
         await p.tap(MENU.options, 250);
         await p.tap(OPT.videoTab, 200);
         await p.tap(OPT.fullscreen, 350);
-        await p.shot('options_fullscreen_defect');
-        // playTest asserts zero console errors/warnings; requestFullscreen inside rAF logs a user-gesture error.
+        await p.shot('options_fullscreen');
       }));
 
     scenario('same seed in New Run gives the same first roll', {}, async (p) => {
@@ -549,7 +546,15 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       expect((await p.run()).round).toBe(1);
     });
 
-    it.fails('DEFECT: tapping outside Pause, Options and Help overlays does not dismiss them', () =>
+    scenario('the bag shows all odds of a die with every note', { run: qa.annotatedDieTable() }, async (p) => {
+      await p.inspect(die(0));
+      await p.shot('bag_annotated');
+      await p.tap(OUTSIDE);
+      await p.tap(die(1));
+      expect((await p.run()).dice[1]!.locked).toBe(true);
+    });
+
+    it('a tap outside closes Options', () =>
       playTest(device, url, {}, async (p) => {
         await p.tap(MENU.options, 250);
         await p.tap(OUTSIDE, 250);

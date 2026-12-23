@@ -69,6 +69,8 @@ export class Ui {
   private regions: Region[] = [];
   private previous: Region[] = [];
   private layer = 0;
+  /** The layer that takes input this frame: the topmost one drawn last frame. */
+  private liveLayer = 0;
   private hotId: string | null = null;
   private heldId: string | null = null;
   private clickedId: string | null = null;
@@ -146,6 +148,15 @@ export class Ui {
     draw();
   }
 
+  /** The frame of a pop-up. Returns true when the player tapped outside it to close it. */
+  popup(id: string, rect: Rect): boolean {
+    const outside = this.region(`${id}-outside`, { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false });
+    if (outside.clicked) return true;
+    this.region(`${id}-panel`, rect, { disabled: true, nav: false });
+    this.panel('panel_highlight_9s', rect.x, rect.y, rect.w, rect.h);
+    return false;
+  }
+
   /** Drops held state and focus when the screen underneath changes. */
   reset(focus: string | null = null): void {
     this.regions = [];
@@ -170,6 +181,8 @@ export class Ui {
       draggable: options.draggable ?? false,
       inspectable: options.inspectable ?? false,
     });
+    // A covered screen may use the same ids as what covers it. Only the top one answers.
+    if (this.layer !== this.liveLayer) return { hot: false, held: false, clicked: false, inspected: false };
     const clicked = this.clickedId === id;
     if (clicked) this.playSound(disabled ? 'denied' : 'click');
     return {
@@ -391,9 +404,8 @@ export class Ui {
   }
 
   private topRegions(): Region[] {
-    let top = 0;
-    for (const r of this.previous) top = Math.max(top, r.layer);
-    return this.previous.filter((r) => r.layer === top);
+    this.liveLayer = this.previous.reduce((top, r) => Math.max(top, r.layer), 0);
+    return this.previous.filter((r) => r.layer === this.liveLayer);
   }
 
   private navigate(regions: Region[]): void {

@@ -17,7 +17,6 @@ import { FACE_SLOTS, isModifiedFace } from '../engine/dice';
 import { heatTier } from '../engine/heat';
 import { applyAction } from '../engine/runMachine';
 import { formatMult } from '../engine/scoring';
-import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -433,11 +432,10 @@ export class ShopScene implements Scene {
     if (!offer) return;
     ui.modal(() => {
       ui.dim();
-      if (ui.region('swap-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
+      if (ui.popup('swap', { x: 50, y: 34, w: 220, h: 112 })) {
         this.swapping = false;
+        return;
       }
-      ui.region('swap-panel', { x: 50, y: 34, w: 220, h: 112 }, { disabled: true, nav: false });
-      ui.panel('panel_highlight_9s', 50, 34, 220, 112);
       const room = this.run.dice.length < BAG_SIZE;
       ui.text(room ? 'SWAP A DIE OR FILL THE GAP' : 'SWAP WHICH DIE?', 160, 42, {
         color: C.goldHi,

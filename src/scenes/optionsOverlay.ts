@@ -21,7 +21,10 @@ export class OptionsOverlay implements Overlay {
   draw(ui: Ui): void {
     const { settings, profile } = this.game;
     const before = JSON.stringify(settings);
-    ui.panel('panel_highlight_9s', 67, 18, 186, 144);
+    if (ui.popup('options', { x: 67, y: 18, w: 186, h: 144 })) {
+      this.back();
+      return;
+    }
     ui.text('OPTIONS', 160, 25, { color: C.goldHi, align: 'center' });
     TABS.forEach((tab, i) => {
       if (ui.tab(`tab-${tab}`, tab, this.tab === tab, 80 + i * 52, 37)) this.tab = tab;

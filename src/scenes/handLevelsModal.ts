@@ -1,6 +1,5 @@
 import { HANDS, HAND_ORDER, handBase } from '../engine/catalog';
 import { formatMult } from '../engine/scoring';
-import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -41,12 +40,10 @@ export class HandLevelsOverlay implements Overlay {
       this.back();
       return;
     }
-    if (ui.region('hands-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
+    if (ui.popup('hands', { x: 14, y: 8, w: 292, h: 164 })) {
       this.back();
       return;
     }
-    ui.region('hands-panel', { x: 14, y: 8, w: 292, h: 164 }, { disabled: true, nav: false });
-    ui.panel('panel_highlight_9s', 14, 8, 292, 164);
     ui.text('HAND RANKS', 160, 12, { color: C.goldHi, align: 'center' });
 
     ui.text('HAND', 22, 21, { color: C.slate300 });

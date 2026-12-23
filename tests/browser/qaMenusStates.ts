@@ -195,3 +195,11 @@ export function roundClearState(): RunState {
   });
   return applyAction(table, { type: 'KEEP' }).state;
 }
+
+/** A die that carries every note the bag can show, with six different sides. */
+export function annotatedDieTable(): RunState {
+  const [steel, ...rest] = dice('steel:1', 'ivory:2', 'ivory:3', 'ivory:4', 'ivory:5');
+  applyForge(steel!, { kind: 'weight', dieId: 1, slot: 0 });
+  applyForge(steel!, { kind: 'stamp', dieId: 1, slot: 4, material: 'mint' });
+  return rolledRun([{ ...steel!, edition: 'paradox', sealed: true, steelGrowth: 0.3, temp: true }, ...rest]);
+}

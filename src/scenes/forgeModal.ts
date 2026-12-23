@@ -1,7 +1,6 @@
 import { EDITIONS, MATERIALS, MATERIAL_ORDER } from '../engine/catalog';
 import { FACE_SLOTS, faceMaterial, isModifiedFace } from '../engine/dice';
 import { FORGE_COST, MAX_WEIGHTED_FACES, applyForge, faceOdds, forgeBlocker } from '../engine/diceForge';
-import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -103,7 +102,7 @@ export class ForgeOverlay implements Overlay {
       this.game.scenes.close();
       return;
     }
-    if (this.game.input.cancelled && this.hasChoice()) {
+    if (this.hasChoice()) {
       this.clearChoice();
       return;
     }
@@ -381,12 +380,10 @@ export class BagOverlay implements Overlay {
       this.back();
       return;
     }
-    if (ui.region('bag-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
+    if (ui.popup('bag', { x: 14, y: 8, w: 292, h: 164 })) {
       this.back();
       return;
     }
-    ui.region('bag-panel', { x: 14, y: 8, w: 292, h: 164 }, { disabled: true, nav: false });
-    ui.panel('panel_highlight_9s', 14, 8, 292, 164);
     ui.text('BAG', 22, 14, { color: C.goldHi });
 
     const dice = this.run.dice;
@@ -474,19 +471,21 @@ export class BagOverlay implements Overlay {
 
     ui.rule(x, y, maxW, C.slate500);
     y += 4;
-    ui.text('ODDS', x, y, { color: C.slate300 });
-    y += 10;
 
     const summary = summarizeOdds(die, this.run.relics);
+    const bottom = y + Math.ceil(summary.length / 2) * 10;
+    // A die with every kind of note needs this line for its odds.
+    if (bottom + 10 <= 146) {
+      ui.text('ODDS', x, y, { color: C.slate300 });
+      y += 10;
+    }
     const colW = 74;
     summary.forEach((row, i) => {
       const col = i % 2;
       const rowIdx = Math.floor(i / 2);
       const rx = x + col * colW;
       const ry = y + rowIdx * 10;
-      if (ry <= 136) {
-        ui.text(`${row.label}: ${row.pct}%`, rx, ry, { color: C.bone100 });
-      }
+      ui.text(`${row.label}: ${row.pct}%`, rx, ry, { color: C.bone100 });
     });
   }
 }

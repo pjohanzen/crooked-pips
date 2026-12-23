@@ -61,7 +61,10 @@ export class HelpOverlay implements Overlay {
   }
 
   draw(ui: Ui): void {
-    ui.panel('panel_highlight_9s', 24, 8, 272, 164);
+    if (ui.popup('help', { x: 24, y: 8, w: 272, h: 164 })) {
+      this.back();
+      return;
+    }
     ui.text(PAGE_TITLES[this.page]!, 160, 15, { color: C.goldHi, align: 'center' });
     ui.text(`${this.page + 1}/${PAGE_TITLES.length}`, 286, 15, {
       color: C.slate300,

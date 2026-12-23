@@ -28,7 +28,10 @@ export class PauseOverlay implements Overlay {
 
   draw(ui: Ui): void {
     const { game, run } = this;
-    ui.panel('panel_highlight_9s', 56, 6, 208, 168);
+    if (ui.popup('pause', { x: 56, y: 6, w: 208, h: 168 })) {
+      this.back();
+      return;
+    }
     ui.sprite('logo_crooked_pips_compact', 94, 11);
     ui.text(`${DECKS[run.deck].name} · ${STAKES[run.stake].name.split(' ')[0]}`, 160, 61, {
       align: 'center',

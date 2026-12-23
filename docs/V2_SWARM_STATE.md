@@ -59,3 +59,14 @@ Small fixes were made by the orchestrator directly. QA proves each defect with a
 | 7 | QA-Render | minor | A version 2 save with missing fields was accepted | fixed `4613746` |
 | 8 | QA-Render | minor | Four off-screen canvases did not switch smoothing off | fixed `4613746` |
 | 9 | QA-Render | rejected | `console.error` in `main.ts`: it runs only when the game cannot start at all, and is the only trace left then | kept on purpose |
+| 10 | QA-UI-Menus | major | FULLSCREEN in Options also pressed the main menu's button of the same id underneath: it toggled twice and logged a browser error. Now only the topmost layer answers | fixed, see log |
+| 11 | QA-UI-Menus | minor | Escape in the Forge closed it instead of dropping the unfinished choice | fixed |
+| 12 | QA-UI-Menus | minor | A tap outside closed Bag and Hands but not Pause, Options and Help | fixed |
+| 13 | QA-UI-Menus | minor | The bag left out odds rows for a die with an edition and many notes | fixed |
+| 14 | QA-UI-Menus | rejected | Six dice overflow the shop's bag panel: the bag holds five, so it cannot happen | - |
+| 15 | QA-UI-Menus | rejected | Shown odds add up to 102% (six times 17%): each side shows its own true chance, rounded | - |
+| 16 | QA-UI-Menus | rejected | WEIGHT FREE has 4.5 px of margin instead of 5: it fits | - |
+
+## Quota log
+
+- 2026-12-24 02:17: the Neon quota ran out during QA-UI-Menus, after its last green run and before its report. The orchestrator committed its files, read the findings from its tests and merged. Quota back around 05:46.
