@@ -17,14 +17,28 @@ export type SfxName =
   | 'heart'
   | 'clear'
   | 'bust'
-  | 'victory';
+  | 'victory'
+  | 'audit'
+  | 'unlock_feat'
+  | 'goal_break'
+  | 'tick'
+  | 'forge'
+  | 'heat'
+  | 'bribe'
+  | 'skip'
+  | 'stash';
+
+export type ChimeKind = 'pips' | 'mult' | 'xmult';
 
 export type Mood = 'menu' | 'table' | 'deep' | 'boss' | 'shop';
 
 /** Major pentatonic, in semitones. The scoring cascade climbs this. */
 const PENTATONIC = [0, 2, 4, 7, 9];
 const CHIME_ROOT = 72;
-const CHIME_STEPS = 18;
+/** Top index of the pentatonic ladder (MIDI 100 = E7); above this it climbs in semitones. */
+const CHIME_LADDER_TOP = 12;
+/** MIDI 107 (B7 = 3951 Hz), safely under 4 kHz. */
+const CHIME_MAX_MIDI = 107;
 
 interface Song {
   bpm: number;
@@ -168,13 +182,29 @@ export class SoundEngine {
   }
 
   /** One link in the scoring cascade: higher `index`, higher note. */
-  chime(index: number, bright = false): void {
-    const i = Math.min(index, CHIME_STEPS);
-    const note =
-      CHIME_ROOT + 12 * Math.floor(i / PENTATONIC.length) + PENTATONIC[i % PENTATONIC.length]!;
+  chime(index: number, kind: boolean | ChimeKind = false): void {
+    const step = Math.max(0, Math.floor(index));
+    const ladderNote =
+      step <= CHIME_LADDER_TOP
+        ? CHIME_ROOT + 12 * Math.floor(step / PENTATONIC.length) + PENTATONIC[step % PENTATONIC.length]!
+        : CHIME_ROOT +
+          12 * Math.floor(CHIME_LADDER_TOP / PENTATONIC.length) +
+          PENTATONIC[CHIME_LADDER_TOP % PENTATONIC.length]! +
+          (step - CHIME_LADDER_TOP);
+    const note = Math.min(ladderNote, CHIME_MAX_MIDI);
+    const resolved: ChimeKind = typeof kind === 'boolean' ? (kind ? 'mult' : 'pips') : kind;
+
     this.tone({ type: 'triangle', from: hz(note), length: 0.22, gain: 0.3 });
     this.tone({ type: 'square', from: hz(note), length: 0.07, gain: 0.07 });
-    if (bright) this.tone({ type: 'triangle', from: hz(note + 7), at: 0.04, length: 0.24, gain: 0.2 });
+    if (resolved === 'mult') {
+      const fifth = Math.min(note + 7, CHIME_MAX_MIDI);
+      this.tone({ type: 'triangle', from: hz(fifth), at: 0.04, length: 0.24, gain: 0.2 });
+    } else if (resolved === 'xmult') {
+      const punch = Math.min(0.85, 0.55 + step * 0.025);
+      const snap = Math.min(0.35, 0.18 + step * 0.01);
+      this.tone({ type: 'sine', from: 130, to: 40, length: 0.22, gain: punch });
+      this.hiss(900, 0.06, snap);
+    }
   }
 
   play(name: SfxName): void {
@@ -273,6 +303,54 @@ export class SoundEngine {
           this.tone({ type: 'square', from: hz(67 + n), at: i * 0.1, length: 0.24, gain: 0.1 });
           this.tone({ type: 'triangle', from: hz(55 + n), at: i * 0.1, length: 0.3, gain: 0.2 });
         });
+        break;
+      case 'audit':
+        this.tone({ type: 'sawtooth', from: 520, to: 260, length: 0.14, gain: 0.2 });
+        this.tone({ type: 'sawtooth', from: 520, to: 220, at: 0.16, length: 0.18, gain: 0.22 });
+        this.tone({ type: 'sine', from: 120, to: 42, at: 0.16, length: 0.26, gain: 0.65 });
+        break;
+      case 'unlock_feat':
+        [0, 4, 7, 11, 12, 16].forEach((n, i) => {
+          this.tone({ type: 'triangle', from: hz(72 + n), at: i * 0.065, length: 0.22, gain: 0.22 });
+          this.tone({ type: 'square', from: hz(72 + n), at: i * 0.065, length: 0.08, gain: 0.07 });
+        });
+        break;
+      case 'goal_break':
+        this.tone({ type: 'sine', from: 110, to: 55, length: 0.18, gain: 0.55 });
+        [0, 7, 12, 14, 19].forEach((n, i) =>
+          this.tone({ type: 'triangle', from: hz(67 + n), at: i * 0.06, length: 0.26, gain: 0.22 }),
+        );
+        this.hiss(3800, 0.16, 0.14, 0.12);
+        break;
+      case 'tick':
+        this.tone({ type: 'triangle', from: 1100, to: 800, length: 0.018, gain: 0.035 });
+        break;
+      case 'forge':
+        this.tone({ type: 'sine', from: 220, to: 80, length: 0.09, gain: 0.45 });
+        this.tone({ type: 'square', from: 1420, length: 0.14, gain: 0.14 });
+        this.tone({ type: 'triangle', from: 2180, length: 0.2, gain: 0.16 });
+        this.tone({ type: 'triangle', from: 3050, at: 0.01, length: 0.12, gain: 0.09 });
+        this.hiss(4800, 0.05, 0.2);
+        break;
+      case 'heat':
+        [1200, 2000, 3200, 4400].forEach((freq, i) => this.hiss(freq, 0.08, 0.16, i * 0.045));
+        this.tone({ type: 'sawtooth', from: 180, to: 420, length: 0.22, gain: 0.07 });
+        break;
+      case 'bribe':
+        this.play('coin');
+        this.tone({ type: 'triangle', from: 220, to: 130, at: 0.1, length: 0.22, gain: 0.24 });
+        break;
+      case 'skip':
+        this.hiss(900, 0.08, 0.18);
+        this.hiss(2400, 0.09, 0.16, 0.04);
+        this.tone({ type: 'triangle', from: 280, to: 640, length: 0.12, gain: 0.14 });
+        break;
+      case 'stash':
+        this.tone({ type: 'sine', from: 140, to: 48, length: 0.14, gain: 0.55 });
+        this.hiss(700, 0.05, 0.2);
+        [0, 7, 12, 16].forEach((n, i) =>
+          this.tone({ type: 'triangle', from: hz(76 + n), at: 0.12 + i * 0.055, length: 0.18, gain: 0.18 }),
+        );
         break;
     }
   }
