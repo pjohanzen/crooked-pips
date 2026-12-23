@@ -144,8 +144,9 @@ export class MainMenuScene implements Scene {
   }
 
   private quit(): void {
-    // Closes a desktop shell or a script-opened window. A normal tab ignores it.
-    window.close();
+    // A normal browser tab refuses to close itself and logs a warning, so only
+    // the desktop shell and script-opened windows are asked to.
+    if (window.opener || '__TAURI_INTERNALS__' in window) window.close();
     this.closed = true;
     this.game.audio.setMood('menu');
   }
