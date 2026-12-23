@@ -7,7 +7,7 @@ import { dice, ivory, rolledRun, run } from './helpers';
 const use = (state: RunState, dieId?: number, delta?: 1 | -1): StepResult =>
   applyAction(state, { type: 'USE_CHEAT', slot: 0, dieId, delta });
 const holding = (cheat: CheatId, tray = ivory(1, 2, 3, 4, 6), patch: Partial<RunState> = {}) =>
-  rolledRun(tray, { cheats: [cheat], ...patch });
+  rolledRun(tray, { phase: 'playing', cheats: [cheat], ...patch });
 const faces = (s: RunState) => s.dice.map((d) => d.face);
 
 describe('cheats', () => {
@@ -73,12 +73,19 @@ describe('cheats', () => {
   });
 
   it('coupon cashes in for $6 even before the roll', () => {
-    const { state } = use(run({ cheats: ['rigged_coupon'], gold: 1 }));
+    const { state } = use(run({ phase: 'playing', cheats: ['rigged_coupon'], gold: 1 }));
     expect(state.gold).toBe(7);
   });
 
   it('dice cheats wait for the opening roll', () => {
-    const state = run({ cheats: ['mercury_vial'] });
+    const state = run({ phase: 'playing', cheats: ['mercury_vial'] });
     expect(use(state, 1, 1).events[0]).toEqual({ type: 'denied', reason: 'Roll first' });
+  });
+
+  it('watched hands blocks all cheats during play including coupon cash-in', () => {
+    const watched = holding('rigged_coupon', ivory(1, 2, 3, 4, 6), {
+      heat: { value: 100, audit: 'watched_hands', bribed: false, sinkUsed: false, cheatsThisHand: 0 },
+    });
+    expect(use(watched).events[0]).toEqual({ type: 'denied', reason: 'The House is watching' });
   });
 });

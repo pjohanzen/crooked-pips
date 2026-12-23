@@ -34,6 +34,8 @@ describe('shop', () => {
       const shop = state.shop!;
       expect(shop.relics).toHaveLength(2);
       expect(shop.cheats).toHaveLength(2);
+      expect(shop.playbooks).toHaveLength(2);
+      expect(shop.playbooks[0]!.id).not.toBe(shop.playbooks[1]!.id);
       expect(shop.die.id).not.toBe('ivory');
       expect(shop.relics.map((r) => r.id)).not.toContain('clover');
       expect(shop.relics[0]!.id).not.toBe(shop.relics[1]!.id);

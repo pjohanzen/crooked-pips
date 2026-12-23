@@ -1,4 +1,5 @@
 import type {
+  CheatId,
   DeckId,
   Die,
   GameEvent,
@@ -14,6 +15,7 @@ import type {
 } from '../types';
 import {
   CHEATS,
+  CHEAT_ORDER,
   DECKS,
   HANDS,
   HANDS_PER_ROUND,
@@ -21,26 +23,57 @@ import {
   INTEREST_CAP,
   INTEREST_STEP,
   MATERIALS,
+  MAX_CHEATS,
+  MAX_HAND_LEVEL,
   PAYOUT_BASE,
   RELICS,
   RELIC_ORDER,
   REROLLS_PER_HAND,
   STAKES,
+  TAG_ORDER,
+  TAX_HAVEN_INTEREST_CAP,
   TOTAL_ROUNDS,
   goalFor,
   handBase,
   roundDef,
 } from './catalog';
 import { lockDie, resolveCheat } from './cheats';
-import { createDie, hexDie, liftHex, lowSlots, rollSlot, showSlot } from './dice';
+import { createDie, faceMaterial, hexDie, liftHex, lowSlots, rollSlot, showSlot } from './dice';
 import { evaluateHand } from './hands';
-import { createHeat } from './heat';
-import { createRelic, hasRelic } from './relics';
+import {
+  bribe,
+  claimStash,
+  createHeat,
+  endRoundHeat,
+  heatFromCheat,
+  heatFromHand,
+  heatTier,
+  startRoundHeat,
+} from './heat';
+import { activeRelic, createRelic, growRelic, hasRelic } from './relics';
 import { Rng, hashSeed } from './rng';
 import { scoreHand } from './scoring';
-import { buyCheat, buyDie, buyRelic, openShop, rerollShop, sellRelic } from './shop';
+import {
+  buyCheat,
+  buyDie,
+  buyPlaybook,
+  buyRelic,
+  forge,
+  openShop,
+  relicPool,
+  rerollShop,
+  sellRelic,
+} from './shop';
 
 export const SCHEMA_VERSION = 2;
+
+const SWEEP_BONUS = 3;
+const OVERKILL_BONUS = 4;
+const BLAZING_BONUS = 2;
+const TAX_HAVEN_SKIP_GOLD = 5;
+const VAULT_TAG_CAP = 25;
+const GLASS_FOUNDRY_PAYOUT = 8;
+const STEEL_PRESS_GROWTH = 0.15;
 
 const perHand = (value: number): Record<HandRank, number> =>
   Object.fromEntries(HAND_ORDER.map((rank) => [rank, value])) as Record<HandRank, number>;
@@ -61,7 +94,7 @@ export interface NewRunOptions {
   relicPool?: readonly RelicId[];
 }
 
-export function createRun({ seed, deck, stake, relicPool }: NewRunOptions): RunState {
+export function createRun({ seed, deck, stake, relicPool: pool }: NewRunOptions): RunState {
   const def = DECKS[deck];
   const materials = [...def.dice];
   for (let i = 0; i < STAKES[stake].cursedDice; i++) {
@@ -74,7 +107,7 @@ export function createRun({ seed, deck, stake, relicPool }: NewRunOptions): RunS
     seed,
     deck,
     stake,
-    phase: 'playing',
+    phase: 'stage',
     round: 1,
     goal: 0,
     score: 0,
@@ -87,7 +120,7 @@ export function createRun({ seed, deck, stake, relicPool }: NewRunOptions): RunS
     nextDieId: 1,
     relics: def.relics.map((id, i) => createRelic(i + 1, id)),
     nextRelicUid: def.relics.length + 1,
-    relicPool: [...(relicPool ?? RELIC_ORDER)],
+    relicPool: [...(pool ?? RELIC_ORDER)],
     cheats: [...def.cheats],
     handLevels: perHand(1),
     heat: createHeat(),
@@ -133,7 +166,7 @@ export function createRun({ seed, deck, stake, relicPool }: NewRunOptions): RunS
       state.dice.push(die);
     }
   });
-  startRound(state, 1);
+  openStage(state, 1);
   return state;
 }
 
@@ -172,6 +205,24 @@ function clearHandEffects(state: RunState): void {
   state.rerollsUsed = 0;
 }
 
+function openStage(state: RunState, round: number): GameEvent[] {
+  state.round = round;
+  state.goal = goalFor(round, state.stake);
+  state.score = 0;
+  state.handsLeft = HANDS_PER_ROUND;
+  state.rerollsLeft = rerollsPerHand(state);
+  state.rerollsUsed = 0;
+  state.rolled = false;
+  state.phase = 'stage';
+  state.shop = null;
+  state.payout = null;
+  state.stash = null;
+  const boss = roundDef(round).boss;
+  const tag = boss ? null : withRng(state, 'shop', (rng) => rng.pick(TAG_ORDER));
+  state.stage = { tag };
+  return [{ type: 'stage_opened', round }];
+}
+
 function startHand(state: RunState): GameEvent[] {
   clearHandEffects(state);
   if (state.dice.length === 0) {
@@ -186,7 +237,10 @@ function startHand(state: RunState): GameEvent[] {
   state.bonusRerollsNext = 0;
 
   let cursedId: number | null = null;
-  if (STAKES[state.stake].curseRounds.includes(state.round)) {
+  const shouldCurse =
+    roundDef(state.round).boss === 'the_house' ||
+    STAKES[state.stake].curseRounds.includes(state.round);
+  if (shouldCurse) {
     const targets = state.dice.filter((d) => !d.sealed);
     if (targets.length > 0) {
       const die = withRng(state, 'boss', (rng) => rng.pick(targets));
@@ -204,12 +258,100 @@ function startRound(state: RunState, round: number): GameEvent[] {
   state.handsLeft = HANDS_PER_ROUND;
   state.bonusRerollsNext = 0;
   state.phase = 'playing';
+  state.stage = null;
+  state.forge = null;
   state.shop = null;
   state.payout = null;
-  return [{ type: 'round_started', round }, ...startHand(state)];
+  state.stash = null;
+  startRoundHeat(state);
+
+  const events: GameEvent[] = [{ type: 'round_started', round }];
+  if (hasRelic(state.relics, 'chaos_die_charm') && state.cheats.length < MAX_CHEATS) {
+    const cheat = withRng(state, 'boss', (rng) => rng.pick(CHEAT_ORDER));
+    state.cheats.push(cheat);
+    events.push({ type: 'cheat_spawned', cheat });
+  }
+  events.push(...startHand(state));
+  return events;
 }
 
 const denied = (reason: string): GameEvent[] => [{ type: 'denied', reason }];
+
+function growIfActive(state: RunState, id: RelicId, times = 1): GameEvent[] {
+  const relic = activeRelic(state.relics, id);
+  if (!relic) return [];
+  const value = growRelic(relic, times);
+  if (value === null) return [];
+  return [{ type: 'relic_grew', uid: relic.uid, relic: id, value }];
+}
+
+function playRound(state: RunState): GameEvent[] {
+  if (state.phase !== 'stage') return denied('Not now');
+  return startRound(state, state.round);
+}
+
+function skipRound(state: RunState): GameEvent[] {
+  if (state.phase !== 'stage') return denied('Not now');
+  if (!state.stage || state.stage.tag === null) return denied('Bosses cannot be skipped');
+
+  const tag = state.stage.tag;
+  state.stats.roundsSkipped++;
+
+  let gold = 0;
+  if (hasRelic(state.relics, 'tax_haven')) {
+    state.gold += TAX_HAVEN_SKIP_GOLD;
+    state.stats.goldEarned += TAX_HAVEN_SKIP_GOLD;
+    gold += TAX_HAVEN_SKIP_GOLD;
+  }
+
+  const cheats: CheatId[] = [];
+  const ranks: HandRank[] = [];
+
+  switch (tag) {
+    case 'tag_vault': {
+      const bonus = Math.min(state.gold, VAULT_TAG_CAP);
+      state.gold += bonus;
+      state.stats.goldEarned += bonus;
+      gold += bonus;
+      break;
+    }
+    case 'tag_forge':
+      state.forge = { free: 2 };
+      break;
+    case 'tag_playbook': {
+      const anyPlayed = HAND_ORDER.some((r) => state.stats.handCounts[r] > 0);
+      const picked: HandRank[] = anyPlayed
+        ? [...HAND_ORDER]
+            .sort(
+              (a, b) =>
+                state.stats.handCounts[b] - state.stats.handCounts[a] ||
+                HAND_ORDER.indexOf(a) - HAND_ORDER.indexOf(b),
+            )
+            .slice(0, 2)
+        : ['pair', 'two_pair'];
+      for (const rank of picked) {
+        state.handLevels[rank] = Math.min(MAX_HAND_LEVEL, state.handLevels[rank] + 2);
+        ranks.push(rank);
+      }
+      break;
+    }
+    case 'tag_cooloff':
+      state.heat.value = 0;
+      for (let i = 0; i < 2 && state.cheats.length < MAX_CHEATS; i++) {
+        const cheat = withRng(state, 'shop', (rng) => rng.pick(CHEAT_ORDER));
+        state.cheats.push(cheat);
+        cheats.push(cheat);
+      }
+      break;
+    case 'tag_paradox':
+    case 'tag_clearance':
+      state.tags.push(tag);
+      break;
+  }
+
+  const stageEvents = openStage(state, state.round + 1);
+  return [{ type: 'tag_claimed', tag, gold, cheats, ranks }, ...stageEvents];
+}
 
 function roll(state: RunState): GameEvent[] {
   const blocked = rollBlocker(state);
@@ -226,6 +368,7 @@ function roll(state: RunState): GameEvent[] {
   });
 
   let jammedId: number | null = null;
+  const extra: GameEvent[] = [];
   if (opening) {
     state.rolled = true;
     if (roundDef(state.round).boss === 'loaded_house') {
@@ -242,8 +385,12 @@ function roll(state: RunState): GameEvent[] {
     state.rerollsLeft--;
     state.rerollsUsed++;
     state.stats.rerolls++;
+    extra.push(...growIfActive(state, 'lucky_penny'));
   }
-  return [{ type: 'rolled', dieIds: moving.map((d) => d.id), opening, jammedId, cost }];
+  return [
+    { type: 'rolled', dieIds: moving.map((d) => d.id), opening, jammedId, cost },
+    ...extra,
+  ];
 }
 
 function toggleLock(state: RunState, dieId: number): GameEvent[] {
@@ -280,36 +427,104 @@ function keep(state: RunState): GameEvent[] {
   if (state.phase !== 'playing') return denied('Not now');
   if (!state.rolled) return denied('Roll first');
 
+  const goalBefore = state.goal;
+  const tierAtKeep = heatTier(state.heat.value);
   const result = withRng(state, 'luck', (rng) => scoreInput(state, () => rng.next()));
   state.score += result.total;
   state.gold += result.gold;
   state.handsLeft--;
   state.bonusRerollsNext = result.bonusRerolls;
 
-  const permanent = result.shatteredIds.filter((id) => !state.dice.find((d) => d.id === id)?.temp);
+  const shatteredDice = state.dice.filter((d) => result.shatteredIds.includes(d.id));
+  const permanentShattered = shatteredDice.filter((d) => !d.temp);
+  const glassShatteredCount = shatteredDice.filter((d) => faceMaterial(d) === 'glass').length;
   state.dice = state.dice.filter((d) => !result.shatteredIds.includes(d.id));
 
+  const isStraight = result.rank === 'small_straight' || result.rank === 'large_straight';
   const stats = state.stats;
   stats.handsPlayed++;
   stats.totalScore += result.total;
   stats.goldEarned += result.gold;
-  stats.diceShattered += permanent.length;
+  stats.diceShattered += permanentShattered.length;
+  stats.glassShattered += glassShatteredCount;
+  stats.handCounts[result.rank]++;
+  if (isStraight) stats.straights++;
   if (result.total > stats.bestScore) {
     stats.bestScore = result.total;
     stats.bestRank = result.rank;
   }
 
+  // Decide cleared and overkill against the goal the hand was played against (before any audit).
+  const cleared = state.score >= goalBefore;
+  const overkill = result.total >= 2 * goalBefore;
+  const sweep = cleared && state.handsLeft === HANDS_PER_ROUND - 1;
+
   const events: GameEvent[] = [{ type: 'scored', result, score: state.score }];
 
-  if (state.score >= state.goal) {
+  if (result.shatteredIds.length > 0) {
+    events.push(...growIfActive(state, 'blood_ledger', result.shatteredIds.length));
+  }
+  if (isStraight) {
+    events.push(...growIfActive(state, 'straight_shooter'));
+  }
+  if (sweep) {
+    events.push(...growIfActive(state, 'double_down_coin'));
+  }
+
+  if (hasRelic(state.relics, 'glass_foundry') && permanentShattered.length > 0) {
+    withRng(state, 'roll', (rng) => {
+      for (let i = 0; i < permanentShattered.length; i++) {
+        state.gold += GLASS_FOUNDRY_PAYOUT;
+        state.stats.goldEarned += GLASS_FOUNDRY_PAYOUT;
+        const fresh = createDie(state.nextDieId++, 'ivory');
+        fresh.next = rollSlot(rng, fresh, state.relics);
+        state.dice.push(fresh);
+        events.push({ type: 'die_added', dieId: fresh.id });
+      }
+    });
+  }
+
+  events.push(
+    ...withRng(state, 'boss', (rng) =>
+      heatFromHand(
+        state,
+        {
+          modifiedFaces: result.modifiedFaces,
+          triggers: result.triggers,
+          overkill,
+          cleared,
+        },
+        rng,
+      ),
+    ),
+  );
+
+  if (cleared) {
+    if (hasRelic(state.relics, 'steel_press')) {
+      for (const die of state.dice) {
+        if (die.locked && !die.temp && faceMaterial(die) === 'steel') {
+          die.steelGrowth = Math.round((die.steelGrowth + STEEL_PRESS_GROWTH) * 100) / 100;
+        }
+      }
+    }
     clearHandEffects(state);
-    if (state.round >= TOTAL_ROUNDS) {
+    const payout = computePayout(state, {
+      sweep,
+      overkill,
+      blazing: tierAtKeep === 'blazing',
+    });
+    events.push(...withRng(state, 'boss', (rng) => endRoundHeat(state, relicPool(state), rng)));
+
+    if (state.round === TOTAL_ROUNDS && !state.won) {
+      state.won = true;
+      state.stash = null;
+      state.payout = payout;
       state.phase = 'victory';
       events.push({ type: 'victory' });
     } else {
-      state.payout = computePayout(state);
+      state.payout = payout;
       state.phase = 'round_clear';
-      events.push({ type: 'round_cleared', payout: state.payout });
+      events.push({ type: 'round_cleared', payout });
     }
     return events;
   }
@@ -331,27 +546,46 @@ function keep(state: RunState): GameEvent[] {
   return events;
 }
 
-export function computePayout(state: RunState): Payout {
-  const interest = Math.min(INTEREST_CAP, Math.floor(state.gold / INTEREST_STEP));
+export function computePayout(
+  state: RunState,
+  bonuses: { sweep?: boolean; overkill?: boolean; blazing?: boolean } = {},
+): Payout {
+  const cap = hasRelic(state.relics, 'tax_haven') ? TAX_HAVEN_INTEREST_CAP : INTEREST_CAP;
+  const interest = Math.min(cap, Math.floor(state.gold / INTEREST_STEP));
   const hands = state.handsLeft;
+  const sweep = bonuses.sweep ? SWEEP_BONUS : 0;
+  const overkill = bonuses.overkill ? OVERKILL_BONUS : 0;
+  const blazing = bonuses.blazing ? BLAZING_BONUS : 0;
   return {
     base: PAYOUT_BASE,
     hands,
     interest,
-    sweep: 0,
-    overkill: 0,
-    blazing: 0,
-    total: PAYOUT_BASE + hands + interest,
+    sweep,
+    overkill,
+    blazing,
+    total: PAYOUT_BASE + hands + interest + sweep + overkill + blazing,
   };
 }
 
 function collect(state: RunState): GameEvent[] {
   if (state.phase !== 'round_clear' || !state.payout) return denied('Not now');
+  if (state.stash) return denied('Claim the stash first');
   const gold = state.payout.total;
   state.gold += gold;
   state.stats.goldEarned += gold;
   state.phase = 'shop';
   state.payout = null;
+  state.shop = withRng(state, 'shop', (rng) => openShop(state, rng));
+  return [{ type: 'collected', gold }];
+}
+
+function enterEndless(state: RunState): GameEvent[] {
+  if (state.phase !== 'victory') return denied('Not now');
+  const gold = (state.payout ?? computePayout(state)).total;
+  state.gold += gold;
+  state.stats.goldEarned += gold;
+  state.payout = null;
+  state.phase = 'shop';
   state.shop = withRng(state, 'shop', (rng) => openShop(state, rng));
   return [{ type: 'collected', gold }];
 }
@@ -365,8 +599,22 @@ function moveRelic(state: RunState, slot: number, to: number): GameEvent[] {
   return [{ type: 'relic_moved' }];
 }
 
+function moveDie(state: RunState, dieId: number, to: number): GameEvent[] {
+  const { dice } = state;
+  const slot = dice.findIndex((d) => d.id === dieId);
+  if (slot < 0 || dice[to] === undefined || slot === to) {
+    return denied('No room to move');
+  }
+  dice.splice(to, 0, ...dice.splice(slot, 1));
+  return [{ type: 'die_moved' }];
+}
+
 function reduce(state: RunState, action: RunAction): GameEvent[] {
   switch (action.type) {
+    case 'PLAY_ROUND':
+      return playRound(state);
+    case 'SKIP_ROUND':
+      return skipRound(state);
     case 'ROLL':
       return roll(state);
     case 'TOGGLE_LOCK':
@@ -375,26 +623,44 @@ function reduce(state: RunState, action: RunAction): GameEvent[] {
       return keep(state);
     case 'COLLECT':
       return collect(state);
+    case 'ENTER_ENDLESS':
+      return enterEndless(state);
+    case 'BRIBE':
+      return bribe(state);
+    case 'CLAIM_STASH':
+      return claimStash(state, action.choice);
+    case 'FORGE':
+      return forge(state, action.op);
+    case 'FORGE_DONE':
+      if (!state.forge) return denied('Not now');
+      state.forge = null;
+      return [];
     case 'USE_CHEAT': {
       const die =
         action.dieId === undefined ? undefined : state.dice.find((d) => d.id === action.dieId);
-      return withRng(state, 'roll', (rng) =>
+      const events = withRng(state, 'roll', (rng) =>
         resolveCheat(state, action.slot, die, action.delta, rng),
       );
+      if (events[0]?.type === 'denied') return events;
+      events.push(...growIfActive(state, 'loaded_sleeve'));
+      events.push(...withRng(state, 'boss', (rng) => heatFromCheat(state, rng)));
+      return events;
     }
     case 'MOVE_RELIC':
       if (state.phase !== 'playing' && state.phase !== 'shop') return denied('Not now');
       return moveRelic(state, action.slot, action.to);
+    case 'MOVE_DIE':
+      if (state.phase !== 'playing' && state.phase !== 'shop') return denied('Not now');
+      return moveDie(state, action.dieId, action.to);
     case 'BUY_RELIC':
     case 'BUY_CHEAT':
     case 'BUY_DIE':
+    case 'BUY_PLAYBOOK':
     case 'SELL_RELIC':
     case 'TOGGLE_COUPON':
     case 'REROLL_SHOP':
     case 'NEXT_ROUND':
       return reduceShop(state, action);
-    default:
-      return denied('Not built');
   }
 }
 
@@ -405,6 +671,7 @@ type ShopAction = Extract<
       | 'BUY_RELIC'
       | 'BUY_CHEAT'
       | 'BUY_DIE'
+      | 'BUY_PLAYBOOK'
       | 'SELL_RELIC'
       | 'TOGGLE_COUPON'
       | 'REROLL_SHOP'
@@ -422,6 +689,8 @@ function reduceShop(state: RunState, action: ShopAction): GameEvent[] {
       return buyCheat(state, shop, action.index);
     case 'BUY_DIE':
       return withRng(state, 'roll', (rng) => buyDie(state, shop, action.dieId, rng));
+    case 'BUY_PLAYBOOK':
+      return buyPlaybook(state, shop, action.index);
     case 'SELL_RELIC':
       return sellRelic(state, action.slot);
     case 'TOGGLE_COUPON':
@@ -431,7 +700,8 @@ function reduceShop(state: RunState, action: ShopAction): GameEvent[] {
     case 'REROLL_SHOP':
       return withRng(state, 'shop', (rng) => rerollShop(state, shop, rng));
     case 'NEXT_ROUND':
-      return startRound(state, state.round + 1);
+      state.tags = state.tags.filter((t) => t !== 'tag_clearance');
+      return openStage(state, state.round + 1);
   }
 }
 
@@ -503,7 +773,11 @@ export function deserializeRun(text: string | null): RunState | null {
     return null;
   }
   if (!isRecord(raw) || raw.schemaVersion !== SCHEMA_VERSION) return null;
-  const resumable = raw.phase === 'playing' || raw.phase === 'round_clear' || raw.phase === 'shop';
+  const resumable =
+    raw.phase === 'stage' ||
+    raw.phase === 'playing' ||
+    raw.phase === 'round_clear' ||
+    raw.phase === 'shop';
   const valid =
     resumable &&
     typeof raw.seed === 'string' &&
@@ -512,8 +786,8 @@ export function deserializeRun(text: string | null): RunState | null {
     typeof raw.stake === 'string' &&
     raw.stake in STAKES &&
     isCount(raw.round) &&
+    Number.isInteger(raw.round) &&
     raw.round >= 1 &&
-    raw.round <= TOTAL_ROUNDS &&
     [raw.goal, raw.score, raw.gold, raw.handsLeft, raw.rerollsLeft, raw.nextDieId].every(isCount) &&
     Array.isArray(raw.dice) &&
     raw.dice.length > 0 &&
@@ -528,6 +802,7 @@ export function deserializeRun(text: string | null): RunState | null {
     isRecord(raw.handLevels) &&
     Array.isArray(raw.relicPool) &&
     Array.isArray(raw.tags) &&
+    (raw.phase !== 'stage' || isRecord(raw.stage)) &&
     (raw.phase !== 'shop' || isRecord(raw.shop)) &&
     (raw.phase !== 'round_clear' || isRecord(raw.payout));
   return valid ? (raw as unknown as RunState) : null;
