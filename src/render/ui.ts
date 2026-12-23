@@ -93,6 +93,11 @@ export class Ui {
     readonly input: Input,
   ) {}
 
+  /** Where the pointer counts this frame. After a release that is where it let go, not where it went next. */
+  get pointer(): { x: number; y: number } {
+    return this.input.released ? this.input.releasedAt : this.input;
+  }
+
   begin(g: Ctx, dt: number): void {
     this.g = g;
     this.time += dt;
@@ -328,8 +333,7 @@ export class Ui {
   slider(id: string, value: number, fill: string, x: number, y: number): number {
     const r = this.region(id, { x: x - 4, y: y - 3, w: 72, h: 14 });
     let next = value;
-    if (this.heldId === id) next = (this.input.x - x - 3) / 58;
-    else if (this.releasedId === id) next = (this.input.releasedAt.x - x - 3) / 58;
+    if (this.heldId === id || this.releasedId === id) next = (this.pointer.x - x - 3) / 58;
     else if (r.hot && this.focusVisible) {
       if (this.input.takeKey('ArrowLeft')) next -= 0.1;
       if (this.input.takeKey('ArrowRight')) next += 0.1;
@@ -400,7 +404,8 @@ export class Ui {
       this.cancelDrag();
       return;
     }
-    if (held && Math.hypot(input.x - input.pressedAt.x, input.y - input.pressedAt.y) > DRAG_SLOP) {
+    const { x, y } = this.pointer;
+    if (held && Math.hypot(x - input.pressedAt.x, y - input.pressedAt.y) > DRAG_SLOP) {
       this.dragId = held.id;
     }
   }

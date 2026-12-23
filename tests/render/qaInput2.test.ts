@@ -420,8 +420,8 @@ describe('1. Input pointer queue (src/render/input.ts)', () => {
 });
 
 describe('2. Ui held, drag, slider, and long press (src/render/ui.ts)', () => {
-  it.fails(
-    'DEFECT: clicking a draggable die and moving the mouse after release in the same frame loses the click and drops a phantom drag',
+  it(
+    'clicking a draggable die and moving the mouse away in the same frame is a click, not a drag',
     () => {
       const h = makeHarness();
       const draw = () => ({
@@ -441,8 +441,8 @@ describe('2. Ui held, drag, slider, and long press (src/render/ui.ts)', () => {
     },
   );
 
-  it.fails(
-    'DEFECT: holding a draggable die then releasing and moving the mouse in the release frame loses the click and drops a phantom drag',
+  it(
+    'holding a draggable die, then releasing it and moving away in one frame, is a click, not a drag',
     () => {
       const h = makeHarness();
       const draw = () => ({
@@ -465,6 +465,23 @@ describe('2. Ui held, drag, slider, and long press (src/render/ui.ts)', () => {
       expect(f2.drag).toBeNull();
     },
   );
+
+  it('drops what a relic was let go over, not where the pointer went next', () => {
+    const h = makeHarness();
+    const draw = () => {
+      h.ui.region('relic0', BTN_A, { draggable: true, inspectable: true });
+      return { drag: h.ui.drag('relic0'), x: h.ui.pointer.x };
+    };
+    h.frame(draw);
+    h.down(25, 20);
+    h.frame(draw);
+    h.move(90, 20, -1, 1);
+    expect(h.frame(draw)).toEqual({ drag: 'dragging', x: 90 });
+    h.up(100, 20);
+    h.move(200, 20, -1, 0);
+    expect(h.frame(draw)).toEqual({ drag: 'dropped', x: 100 });
+    expect(h.frame(draw)).toEqual({ drag: null, x: 200 });
+  });
 
   it('slider does not jump when pointer moves away after release or leaves on touch', () => {
     const h = makeHarness();
@@ -758,8 +775,8 @@ describe('3. SceneManager key dropping and scene transitions (src/scenes/sceneMa
     expect(baseSawKey).toBe(false);
   });
 
-  it.fails(
-    'DEFECT: a key or right-click arriving on the final frame of a scene wipe-out is not dropped and fires on the new scene',
+  it(
+    'a key arriving in the last frame of a wipe does not reach the new scene',
     () => {
       const h = makeHarness();
       const game = h.makeGame();

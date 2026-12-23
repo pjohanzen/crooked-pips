@@ -1102,7 +1102,7 @@ export class GameplayScene implements Scene {
     const interactive = !this.seq.busy && this.clear === null && this.run.phase === 'playing';
     const canDrag = interactive && this.targeting === null;
     const from = canDrag ? this.dice.findIndex((_, i) => ui.drag(`tray${i}`) !== null) : -1;
-    const to = from < 0 ? -1 : this.dieSlotUnder(ui.input.x, this.dice.length);
+    const to = from < 0 ? -1 : this.dieSlotUnder(ui.pointer.x, this.dice.length);
     this.dragFrom = from;
     this.dragTo = to;
 
@@ -1200,8 +1200,8 @@ export class GameplayScene implements Scene {
       const { die } = held;
       const material = faceMaterial(die);
       const weighted = die.faces[die.slot].weight > 1 && die.face === die.faces[die.slot].value;
-      const dx = Math.round(Math.max(TRAY.x + 2, Math.min(TRAY.x + TRAY.w - 26, ui.input.x - 12)));
-      const dy = Math.round(Math.max(TRAY.y + 4, Math.min(TRAY.y + TRAY.h - 28, ui.input.y - 12)));
+      const dx = Math.round(Math.max(TRAY.x + 2, Math.min(TRAY.x + TRAY.w - 26, ui.pointer.x - 12)));
+      const dy = Math.round(Math.max(TRAY.y + 4, Math.min(TRAY.y + TRAY.h - 28, ui.pointer.y - 12)));
       if (die.locked) {
         const lockT = ui.time + from * 90;
         sprites.drawLock(g, material, die.face, lockT, dx, dy);

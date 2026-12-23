@@ -276,7 +276,7 @@ export class RelicTray {
     const { relics } = run;
     this.slots = maxRelics(relics);
     const from = interactive ? relics.findIndex((_, slot) => ui.drag(`relic${slot}`) !== null) : -1;
-    const to = from < 0 ? -1 : this.slotUnder(ui.input.x, relics.length);
+    const to = from < 0 ? -1 : this.slotUnder(ui.pointer.x, relics.length);
     if (from < 0) this.lastTarget = null;
     else if (to !== this.lastTarget) {
       if (this.lastTarget !== null) this.game.audio.play('hover');
@@ -323,8 +323,8 @@ export class RelicTray {
 
     const held = relics[from];
     if (!held) return null;
-    const x = Math.round(ui.input.x - 12);
-    const y = Math.round(Math.max(3, Math.min(11, ui.input.y - 14)));
+    const x = Math.round(ui.pointer.x - 12);
+    const y = Math.round(Math.max(3, Math.min(11, ui.pointer.y - 14)));
     this.drawHeld(held, x, y);
     this.drawnX.set(held.uid, x);
     return ui.drag(`relic${from}`) === 'dropped' && to !== from ? { type: 'move', slot: from, to } : null;
