@@ -1,3 +1,4 @@
+import { expect } from 'vitest';
 import { chromium, type Browser, type BrowserContextOptions, type CDPSession, type Page } from 'playwright-core';
 import type { MetaProfile, RunState } from '../../src/types';
 
@@ -23,7 +24,7 @@ interface SavedProfile {
   wins: number;
   meta: MetaProfile;
 }
-interface Saves {
+export interface Saves {
   run?: RunState | object;
   profile?: { runs?: number; meta?: MetaProfile };
 }
@@ -208,5 +209,16 @@ export class Player {
 
   close(): Promise<void> {
     return this.page.context().close();
+  }
+}
+
+/** Plays one scenario and fails it on any console error, warning, crash or missing file. */
+export async function playTest(device: Device, url: string, saves: Saves, play: (p: Player) => Promise<void>): Promise<void> {
+  const player = await Player.open(device, url, saves);
+  try {
+    await play(player);
+    expect(player.problems).toEqual([]);
+  } finally {
+    await player.close();
   }
 }

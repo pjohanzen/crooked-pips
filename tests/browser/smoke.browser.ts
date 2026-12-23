@@ -1,30 +1,8 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { Payout, RunState } from '../../src/types';
-import { DEVICES, Player, launch, quit, type Spot } from './player';
+import type { RunState } from '../../src/types';
+import { DEVICES, launch, playTest, quit, type Player, type Saves } from './player';
+import { ENTER_ENDLESS, FORGE, MENU, OPTIONS, PAUSE, SHOP, STAGE, START_RUN, STASH_GOLD, TABLE, collectButton, die, face, relic } from './spots';
 import * as states from './states';
-
-/** Where things are on the 320x180 screen. */
-const STAGE = { play: [83, 146], skip: [237, 146] } satisfies Record<string, Spot>;
-const TABLE = { keep: [232, 163], bribe: [110, 141], pause: [310, 10], cheat: [154, 131], cheatUp: [140, 43], felt: [5, 90] } satisfies Record<string, Spot>;
-const SHOP = { playbook: [260, 65], forge: [199, 163], next: [272, 163] } satisfies Record<string, Spot>;
-const FORGE = { clone: [261, 61], stamp: [183, 81], weight: [261, 81], value6: [283, 106], mint: [258, 106], pay: [189, 155], done: [268, 155] } satisfies Record<string, Spot>;
-const PAUSE = { resume: [160, 97], hands: [111, 117], options: [111, 137], restart: [209, 137] } satisfies Record<string, Spot>;
-const MENU = { play: [160, 89], collection: [160, 127], options: [160, 146], quit: [160, 165] } satisfies Record<string, Spot>;
-const OPTIONS = { game: [208, 44], unlockAll: [214, 101], done: [160, 147] } satisfies Record<string, Spot>;
-const STASH_GOLD: Spot = [148, 125];
-const ENTER_ENDLESS: Spot = [160, 145];
-const START_RUN: Spot = [244, 165];
-const die = (i: number): Spot => [116 + 42 * i, 82];
-const relic = (i: number): Spot => [109 + 28 * i, 21];
-const face = (i: number): Spot => [34 + 28 * i, 100];
-
-/** The payout card grows with its rows, and its button sits at the bottom. */
-function collectButton(payout: Payout | null): Spot {
-  if (!payout) throw new Error('No payout to collect.');
-  const { total: _, ...rows } = payout;
-  const height = 68 + Object.values(rows).filter((gold) => gold > 0).length * 13;
-  return [200, Math.round((180 - height) / 2) + height - 15];
-}
 
 const diceIds = (run: RunState): number[] => run.dice.map((d) => d.id);
 const relicIds = (run: RunState): string[] => run.relics.map((r) => r.id);
@@ -39,18 +17,8 @@ beforeAll(() => launch().then(() => undefined));
 afterAll(quit);
 
 describe.concurrent.each(DEVICES)('$name', (device) => {
-  /** Plays a scenario and fails it on any console error, warning, crash or missing file. */
-  function scenario(name: string, saves: Parameters<typeof Player.open>[2], play: (p: Player) => Promise<void>): void {
-    it(name, async () => {
-      const p = await Player.open(device, url, saves);
-      try {
-        await play(p);
-        expect(p.problems).toEqual([]);
-      } finally {
-        await p.close();
-      }
-    });
-  }
+  const scenario = (name: string, saves: Saves, play: (p: Player) => Promise<void>): void =>
+    it(name, () => playTest(device, url, saves, play));
 
   describe('stage', () => {
     scenario('skipping a round claims the tag, playing opens the table', { run: states.stageOne() }, async (p) => {

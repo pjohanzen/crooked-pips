@@ -6,10 +6,10 @@ Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Op
 
 | Milestone | Status | Commit |
 |---|---|---|
-| M0 Branch, state file, frozen types | COMPLETED | this commit; types frozen in `43521f2` |
-| M1 Engine, render, audio | IN_PROGRESS: built and merged, independent QA outstanding | builds `7f3b302` (A), `bd73f0d` (B), `bfa66d0` (C) |
-| M2 Scenes | IN_PROGRESS: built and merged, independent QA outstanding | builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3) |
-| M3 Browser QA at 1280x720 and 412x915, polish | PENDING | |
+| M0 Branch, state file, frozen types | COMPLETED | `419f0b5`; types frozen in `43521f2` |
+| M1 Engine, render, audio | COMPLETED | `4613746`; builds `7f3b302` (A), `bd73f0d` (B), `bfa66d0` (C); QA `cea7c81`, `517361e` |
+| M2 Scenes | IN_PROGRESS: built and merged, independent QA running | builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3) |
+| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite in `tests/browser`, QA running | |
 
 ## Starting point
 
@@ -30,7 +30,32 @@ dist/index.html                  1.02 kB │ gzip:  0.60 kB
 dist/assets/index-C5TH9aYb.js  183.03 kB │ gzip: 62.73 kB
 ```
 
+### M1, `4613746`
+
+`npx tsc --noEmit && npm test && npm run build` exited 0:
+
+```
+ Test Files  21 passed (21)
+      Tests  330 passed (330)
+   Duration  10.34s
+✓ 58 modules transformed.
+dist/assets/index-7hJaIE8T.js  183.29 kB │ gzip: 62.93 kB
+```
+
+`npm run test:browser` (production build, headless Chromium): `Tests  42 passed (42)`, 21 scenarios at each of the two viewports.
+
 ## Defects
 
-| # | Found by | Defect | Attempts | Status |
+Small fixes were made by the orchestrator directly. QA proves each defect with a test, which stays in the suite.
+
+| # | Found by | Severity | Defect | Status |
 |---|---|---|---|---|
+| 1 | Browser suite | blocker | Beating an Endless boss (R11, R14, ...) froze the game: the skull host has no `lose` strip | fixed `e4bc019` |
+| 2 | QA-Engine | major | `FORGE` with an unknown face index threw instead of being refused | fixed `4613746` |
+| 3 | QA-Engine | minor | Of two Paradox tags in a row, the second was lost | fixed `4613746` |
+| 4 | QA-Render | major | Compact numbers rounded up, so 44,950 read as the 45.0K goal | fixed `4613746` |
+| 5 | QA-Render | minor | Sound effects were still scheduled while muted | fixed `4613746` |
+| 6 | QA-Render | minor | An unknown best hand in a damaged profile would crash the Collection | fixed `4613746` |
+| 7 | QA-Render | minor | A version 2 save with missing fields was accepted | fixed `4613746` |
+| 8 | QA-Render | minor | Four off-screen canvases did not switch smoothing off | fixed `4613746` |
+| 9 | QA-Render | rejected | `console.error` in `main.ts`: it runs only when the game cannot start at all, and is the only trace left then | kept on purpose |
