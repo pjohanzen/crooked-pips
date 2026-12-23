@@ -292,7 +292,7 @@ export class ShopScene implements Scene {
         ui.g.fillStyle = C.red;
         ui.g.fillRect(x + 5, 136, 4, 4);
       }
-      ui.tip(r, dieTip({ ...die, face: 6 }, this.run.relics, rect));
+      ui.tip(r, dieTip(die, this.run.relics, rect));
     });
   }
 
@@ -342,7 +342,7 @@ export class ShopScene implements Scene {
         const r = ui.region(`swap${i}`, rect, { disabled: same });
         if (die) {
           this.game.dice.static(ui.g, die.material, 6, rect.x, rect.y - (r.hot && !same ? 1 : 0));
-          ui.tip(r, dieTip({ ...die, face: 6 }, this.run.relics, rect));
+          ui.tip(r, dieTip(die, this.run.relics, rect));
           if (same) ui.sprite('icon_cross', rect.x + 6, rect.y + 6);
         } else {
           ui.sprite(r.hot ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y);

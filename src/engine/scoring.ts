@@ -1,4 +1,14 @@
-import type { CheatId, Die, RelicId, ScoreEffect, ScoreResult, ScoreSource, ScoreStep } from '../types';
+import type {
+  CheatId,
+  Die,
+  HandRank,
+  RelicId,
+  RelicInstance,
+  ScoreEffect,
+  ScoreResult,
+  ScoreSource,
+  ScoreStep,
+} from '../types';
 import {
   CLOVER_LUCK,
   CLOVER_SHATTER_GUARD,
@@ -7,15 +17,27 @@ import {
   HANDS,
   MINT_RETRIGGER_ODDS,
   PIP_VALUE,
+  handBase,
   pipValue,
 } from './catalog';
+import { faceMaterial, isModifiedFace } from './dice';
 import { evaluateHand } from './hands';
+import { hasRelic } from './relics';
 
 export interface ScoreInput {
   dice: readonly Die[];
-  relics: readonly RelicId[];
+  relics: readonly RelicInstance[];
+  handLevels: Readonly<Record<HandRank, number>>;
   rerollsLeft: number;
   paradoxMult: number;
+  /** Gold held before the hand scores. */
+  gold: number;
+  /** Heat when Keep was pressed. */
+  heat: number;
+  /** The round has a boss. */
+  boss: boolean;
+  /** A bribe was paid this round. */
+  bribed: boolean;
   /** Uniform [0,1). Pass `() => 1` to rule luck out. */
   random: () => number;
 }
@@ -26,14 +48,14 @@ export function formatMult(mult: number): string {
 }
 
 /** A skull pays out instead of hurting when you own the token or the die is sealed. */
-export function skullIsFriendly(die: Die, relics: readonly RelicId[]): boolean {
-  return die.sealed || relics.includes('skull_token');
+export function skullIsFriendly(die: Die, relics: readonly RelicInstance[]): boolean {
+  return die.sealed || hasRelic(relics, 'skull_token');
 }
 
-export function shatterOdds(die: Die, relics: readonly RelicId[]): number {
-  if (die.material !== 'glass' || die.sealed) return 0;
+export function shatterOdds(die: Die, relics: readonly RelicInstance[]): number {
+  if (faceMaterial(die) !== 'glass' || die.sealed) return 0;
   const base = die.face === 'special' ? GLASS_CRACK_SHATTER_ODDS : GLASS_SHATTER_ODDS;
-  return Math.max(0, base - (relics.includes('clover') ? CLOVER_SHATTER_GUARD : 0));
+  return Math.max(0, base - (hasRelic(relics, 'clover') ? CLOVER_SHATTER_GUARD : 0));
 }
 
 /** Resolves one hand into an ordered list of steps the renderer can play back verbatim. */
@@ -43,12 +65,14 @@ export function scoreHand(input: ScoreInput): ScoreResult {
   if (!hand) throw new Error('Cannot score an empty tray');
 
   const def = HANDS[hand.rank];
-  const has = (id: RelicId): boolean => relics.includes(id);
+  const base = handBase(hand.rank, input.handLevels[hand.rank]);
+  const has = (id: RelicId): boolean => hasRelic(relics, id);
   const steps: ScoreStep[] = [];
   let pips = 0;
   let mult = 0;
   let gold = 0;
   let bonusRerolls = 0;
+  let triggers = 0;
 
   const push = (source: ScoreSource, effect: ScoreEffect, label: string, earned = 0): void => {
     gold += earned;
@@ -81,17 +105,19 @@ export function scoreHand(input: ScoreInput): ScoreResult {
 
   const triggerDie = (die: Die): void => {
     const source: ScoreSource = { kind: 'die', dieId: die.id };
+    const material = faceMaterial(die);
     const special = die.face === 'special';
     const value = pipValue(die.face);
+    triggers++;
 
     let amount = value * PIP_VALUE;
-    if (die.material === 'mint') amount += 15;
-    if (die.material === 'gold' && special) amount += 20;
+    if (material === 'mint') amount += 15;
+    if (material === 'gold' && special) amount += 20;
     if (die.sealed) amount += 15;
     if (die.clamped) amount *= 2;
     addPips(source, amount);
 
-    switch (die.material) {
+    switch (material) {
       case 'steel':
         if (die.locked) addMult(source, 0.5);
         if (special) mulMult(source, 1.5);
@@ -113,13 +139,14 @@ export function scoreHand(input: ScoreInput): ScoreResult {
         break;
     }
 
-    if (has('gold_coin') && (value === 6 || die.material === 'gold')) {
-      push({ kind: 'relic', relic: 'gold_coin', dieId: die.id }, 'gold', '+$1', 1);
+    const coin = relics.find((r) => r.id === 'gold_coin' && !r.confiscated);
+    if (coin && (value === 6 || material === 'gold')) {
+      push({ kind: 'relic', relic: 'gold_coin', uid: coin.uid, dieId: die.id }, 'gold', '+$1', 1);
     }
   };
 
-  pips = def.pips;
-  mult = def.mult;
+  pips = base.pips;
+  mult = base.mult;
   push({ kind: 'hand' }, 'base', def.name);
 
   if (input.paradoxMult > 0) {
@@ -131,7 +158,7 @@ export function scoreHand(input: ScoreInput): ScoreResult {
   for (const die of dice) {
     if (scoring.has(die.id)) {
       triggerDie(die);
-      if (die.material === 'mint') {
+      if (faceMaterial(die) === 'mint') {
         if (die.face === 'special') {
           bonusRerolls += 1;
           push({ kind: 'die', dieId: die.id }, 'bonus_roll', '+1 ROLL');
@@ -142,17 +169,18 @@ export function scoreHand(input: ScoreInput): ScoreResult {
           triggerDie(die);
         }
       }
-    } else if (die.material === 'steel' && die.locked) {
+    } else if (faceMaterial(die) === 'steel' && die.locked) {
       addMult({ kind: 'die', dieId: die.id }, 0.5);
-    } else if (die.material === 'cursed' && die.face === 'special') {
+    } else if (faceMaterial(die) === 'cursed' && die.face === 'special') {
       resolveSkull(die);
     }
   }
 
   const scoringDice = dice.filter((d) => scoring.has(d.id));
   for (const relic of relics) {
-    const source: ScoreSource = { kind: 'relic', relic };
-    switch (relic) {
+    if (relic.confiscated) continue;
+    const source: ScoreSource = { kind: 'relic', relic: relic.id, uid: relic.uid };
+    switch (relic.id) {
       case 'hourglass':
         if (input.rerollsLeft > 0) addPips(source, input.rerollsLeft * 15);
         break;
@@ -174,7 +202,7 @@ export function scoreHand(input: ScoreInput): ScoreResult {
       case 'lightning_charm':
         if (hand.rank === 'small_straight' || hand.rank === 'large_straight') {
           const top = scoringDice.reduce((a, b) => (pipValue(b.face) > pipValue(a.face) ? b : a));
-          push({ kind: 'relic', relic, dieId: top.id }, 'retrigger', 'AGAIN!');
+          push({ ...source, dieId: top.id }, 'retrigger', 'AGAIN!');
           triggerDie(top);
         }
         break;
@@ -188,6 +216,7 @@ export function scoreHand(input: ScoreInput): ScoreResult {
       case 'loaded_heart':
       case 'eye_amulet':
       case 'skull_token':
+      default:
         break;
     }
   }
@@ -212,6 +241,8 @@ export function scoreHand(input: ScoreInput): ScoreResult {
     gold,
     shatteredIds,
     bonusRerolls,
+    triggers,
+    modifiedFaces: scoringDice.filter((d) => isModifiedFace(d, d.slot)).length,
   };
 }
 

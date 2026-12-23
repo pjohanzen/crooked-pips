@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { scalesBalance, scoreHand, shatterOdds } from '../src/engine/scoring';
-import type { Die, RelicId, ScoreResult } from '../src/types';
-import { dice, ivory } from './helpers';
+import type { Die, HandRank, RelicId, ScoreResult } from '../src/types';
+import { HAND_ORDER } from '../src/engine/catalog';
+import { dice, ivory, relics } from './helpers';
 
 interface Opts {
   relics?: RelicId[];
@@ -9,14 +10,21 @@ interface Opts {
   paradoxMult?: number;
   random?: () => number;
 }
+const LEVEL_ONE = Object.fromEntries(HAND_ORDER.map((r) => [r, 1])) as Record<HandRank, number>;
+
 /** Defaults to no luck: nothing retriggers and nothing shatters. */
 const score = (tray: Die[], o: Opts = {}): ScoreResult =>
   scoreHand({
     dice: tray,
-    relics: o.relics ?? [],
+    relics: relics(...(o.relics ?? [])),
+    handLevels: LEVEL_ONE,
     rerollsLeft: o.rerollsLeft ?? 0,
     paradoxMult: o.paradoxMult ?? 0,
     random: o.random ?? (() => 1),
+    gold: 0,
+    heat: 0,
+    boss: false,
+    bribed: false,
   });
 
 describe('base formula', () => {
@@ -112,8 +120,8 @@ describe('relics', () => {
     const lucky = { relics: ['clover'] as RelicId[], random: () => 0.44 };
     expect(score(dice('mint:5', 'ivory:5'), lucky).pips).toBe(25 + 80 + 25);
     const [glass, crack] = dice('glass:5', 'glass:S') as [Die, Die];
-    expect(shatterOdds(glass, ['clover'])).toBeCloseTo(0.1);
-    expect(shatterOdds(crack, ['clover'])).toBeCloseTo(0.35);
+    expect(shatterOdds(glass, relics('clover'))).toBeCloseTo(0.1);
+    expect(shatterOdds(crack, relics('clover'))).toBeCloseTo(0.35);
   });
   it('crown doubles four of a kind and better', () => {
     expect(score(ivory(5, 5, 5, 5), { relics: ['crown'] }).mult).toBe(9);

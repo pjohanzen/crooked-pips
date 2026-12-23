@@ -1,11 +1,14 @@
 import type {
+  AuditKind,
   BossId,
   CheatId,
   DeckId,
+  Edition,
   Face,
   HandRank,
   Material,
   RelicId,
+  SkipTagId,
   StakeId,
 } from '../types';
 
@@ -29,10 +32,7 @@ export const SHOP_REROLL_COST = 3;
 export const COUPON_GOLD = 6;
 export const RELIC_REFUND = 0.5;
 
-/** Chance that any roll lands on the seventh, special face. */
-export const SPECIAL_ODDS = 0.07;
-export const CURSED_SPECIAL_ODDS = 0.14;
-/** Lucky Clover: flat bonus on chances that help, relative bonus on special faces. */
+/** Lucky Clover: flat bonus on chances that help, relative bonus on the weight of special faces. */
 export const CLOVER_LUCK = 0.2;
 export const CLOVER_SHATTER_GUARD = 0.15;
 
@@ -46,6 +46,10 @@ export interface HandDef {
   pips: number;
   mult: number;
   hint: string;
+  /** Added per Playbook level above the first. */
+  levelPips: number;
+  levelMult: number;
+  playbookPrice: number;
 }
 
 /** Ordered weakest to strongest. */
@@ -63,17 +67,108 @@ export const HAND_ORDER: readonly HandRank[] = [
 ];
 
 export const HANDS: Record<HandRank, HandDef> = {
-  high_die: { name: 'High Die', pips: 10, mult: 1, hint: 'Nothing matches' },
-  pair: { name: 'Pair', pips: 25, mult: 1.5, hint: '2 alike' },
-  two_pair: { name: 'Two Pair', pips: 45, mult: 2, hint: '2 + 2 alike' },
-  three_kind: { name: 'Three of a Kind', pips: 60, mult: 2.5, hint: '3 alike' },
-  small_straight: { name: 'Small Straight', pips: 80, mult: 3, hint: '4 in a row' },
-  full_house: { name: 'Full House', pips: 100, mult: 3.5, hint: '3 + 2 alike' },
-  large_straight: { name: 'Large Straight', pips: 130, mult: 4, hint: '5 in a row' },
-  four_kind: { name: 'Four of a Kind', pips: 160, mult: 4.5, hint: '4 alike' },
-  five_kind: { name: 'Crooked Flush', pips: 240, mult: 6, hint: '5 alike' },
-  house_break: { name: 'House Break', pips: 400, mult: 8, hint: '6 alike or 3 specials' },
+  high_die: {
+    name: 'High Die',
+    pips: 10,
+    mult: 1,
+    hint: 'Nothing matches',
+    levelPips: 15,
+    levelMult: 1,
+    playbookPrice: 3,
+  },
+  pair: {
+    name: 'Pair',
+    pips: 25,
+    mult: 1.5,
+    hint: '2 alike',
+    levelPips: 15,
+    levelMult: 1,
+    playbookPrice: 3,
+  },
+  two_pair: {
+    name: 'Two Pair',
+    pips: 45,
+    mult: 2,
+    hint: '2 + 2 alike',
+    levelPips: 20,
+    levelMult: 1.5,
+    playbookPrice: 3,
+  },
+  three_kind: {
+    name: 'Three of a Kind',
+    pips: 60,
+    mult: 2.5,
+    hint: '3 alike',
+    levelPips: 20,
+    levelMult: 1.5,
+    playbookPrice: 3,
+  },
+  small_straight: {
+    name: 'Small Straight',
+    pips: 80,
+    mult: 3,
+    hint: '4 in a row',
+    levelPips: 30,
+    levelMult: 2,
+    playbookPrice: 3,
+  },
+  full_house: {
+    name: 'Full House',
+    pips: 100,
+    mult: 3.5,
+    hint: '3 + 2 alike',
+    levelPips: 30,
+    levelMult: 2,
+    playbookPrice: 3,
+  },
+  large_straight: {
+    name: 'Large Straight',
+    pips: 130,
+    mult: 4,
+    hint: '5 in a row',
+    levelPips: 30,
+    levelMult: 2,
+    playbookPrice: 4,
+  },
+  four_kind: {
+    name: 'Four of a Kind',
+    pips: 160,
+    mult: 4.5,
+    hint: '4 alike',
+    levelPips: 45,
+    levelMult: 3,
+    playbookPrice: 4,
+  },
+  five_kind: {
+    name: 'Crooked Flush',
+    pips: 240,
+    mult: 6,
+    hint: '5 alike',
+    levelPips: 45,
+    levelMult: 3,
+    playbookPrice: 4,
+  },
+  house_break: {
+    name: 'House Break',
+    pips: 400,
+    mult: 8,
+    hint: '6 alike or 3 specials',
+    levelPips: 45,
+    levelMult: 3,
+    playbookPrice: 4,
+  },
 };
+
+export const MAX_HAND_LEVEL = 99;
+
+/** What a hand is worth before any die or relic, at a Playbook level (1 is the start). */
+export function handBase(rank: HandRank, level: number): { pips: number; mult: number } {
+  const def = HANDS[rank];
+  return {
+    pips: def.pips + def.levelPips * (level - 1),
+    mult: def.mult + def.levelMult * (level - 1),
+  };
+}
 
 export interface MaterialDef {
   name: string;
@@ -138,10 +233,15 @@ export const MATERIALS: Record<Material, MaterialDef> = {
   },
 };
 
+/** What a relic's permanent `value` means, and so how its tooltip shows it. */
+export type RelicScale = 'pips' | 'mult' | 'xmult';
+
 export interface RelicDef {
   name: string;
   text: string;
   price: number;
+  /** Set for relics that grow. */
+  scale?: { kind: RelicScale; start: number; step: number };
 }
 
 export const RELIC_ORDER: readonly RelicId[] = [
@@ -157,6 +257,24 @@ export const RELIC_ORDER: readonly RelicId[] = [
   'eye_amulet',
   'skull_token',
   'scales',
+  'blood_ledger',
+  'loaded_sleeve',
+  'compound_interest',
+  'echo_chamber',
+  'double_down_coin',
+  'heat_sink',
+  'rigged_magnet',
+  'pair_engine',
+  'straight_shooter',
+  'boxcars_bell',
+  'snake_eyes_charm',
+  'bribe_pouch',
+  'glass_foundry',
+  'steel_press',
+  'lucky_penny',
+  'tax_haven',
+  'croupiers_cut',
+  'chaos_die_charm',
 ];
 
 export const RELICS: Record<RelicId, RelicDef> = {
@@ -220,6 +338,146 @@ export const RELICS: Record<RelicId, RelicDef> = {
     text: '^r×2 Mult^0 if evens equal odds in your roll. Specials do not count.',
     price: 6,
   },
+  blood_ledger: {
+    name: 'Blood Ledger',
+    text: 'Gains ^r+×0.35 Mult^0 for good whenever a die is destroyed.',
+    price: 7,
+    scale: { kind: 'xmult', start: 1, step: 0.35 },
+  },
+  loaded_sleeve: {
+    name: 'Loaded Sleeve',
+    text: 'Gains ^r+3 Mult^0 for good every time you use a Cheat.',
+    price: 6,
+    scale: { kind: 'mult', start: 0, step: 3 },
+  },
+  compound_interest: {
+    name: 'Compound Interest',
+    text: '^b+12 Pips^0 for every ^y$1^0 you hold.',
+    price: 6,
+  },
+  echo_chamber: {
+    name: 'Echo Chamber',
+    text: 'Copies the relic on its ^yleft^0 and triggers it again.',
+    price: 9,
+  },
+  double_down_coin: {
+    name: 'Double Down',
+    text: 'Gains ^r+4 Mult^0 for good when you clear a round on Hand 1.',
+    price: 6,
+    scale: { kind: 'mult', start: 0, step: 4 },
+  },
+  heat_sink: {
+    name: 'Heat Sink',
+    text: '^r+1.5 Mult^0 per 10% Heat. Once a round, absorbs an Audit and vents Heat to 60%.',
+    price: 7,
+  },
+  rigged_magnet: {
+    name: 'Rigged Magnet',
+    text: 'Each scored die showing a sculpted or weighted face gives ^b+35 Pips^0 and ^r+2 Mult^0.',
+    price: 7,
+  },
+  pair_engine: {
+    name: 'Pair Engine',
+    text: 'Pair and Two Pair score all their dice ^yagain^0.',
+    price: 6,
+  },
+  straight_shooter: {
+    name: 'Straight Shooter',
+    text: 'Gains ^r+×0.5 Mult^0 for good each time you score a Straight.',
+    price: 7,
+    scale: { kind: 'xmult', start: 1.5, step: 0.5 },
+  },
+  boxcars_bell: {
+    name: 'Boxcars Bell',
+    text: 'Each 6 scored gives ^b+25 Pips^0 and ^r+3 Mult^0. Two or more: ^r×1.5 Mult^0.',
+    price: 7,
+  },
+  snake_eyes_charm: {
+    name: 'Snake Eyes',
+    text: 'Each 1 scored gives ^b+45 Pips^0 and ^r+5 Mult^0.',
+    price: 6,
+  },
+  bribe_pouch: {
+    name: 'Bribe Pouch',
+    text: 'Bribes cost ^y$1^0 and give ^r+6 Mult^0 for the rest of the round.',
+    price: 5,
+  },
+  glass_foundry: {
+    name: 'Glass Foundry',
+    text: 'Glass gives ^r×2.5^0. A shattered one pays ^y$8^0 and leaves a fresh Ivory die.',
+    price: 7,
+  },
+  steel_press: {
+    name: 'Steel Press',
+    text: 'Locked Steel triggers twice, and gains ^r+×0.15 Mult^0 each round it ends locked.',
+    price: 7,
+  },
+  lucky_penny: {
+    name: 'Lucky Penny',
+    text: 'Gains ^b+10 Pips^0 for good every time you reroll.',
+    price: 5,
+    scale: { kind: 'pips', start: 0, step: 10 },
+  },
+  tax_haven: {
+    name: 'Tax Haven',
+    text: 'Interest can reach ^y$15^0. Skipping a round pays ^y$5^0.',
+    price: 6,
+  },
+  croupiers_cut: {
+    name: "Croupier's Cut",
+    text: 'In Boss rounds or at 50% Heat, every ×Mult gets ^r+×0.5^0 more.',
+    price: 8,
+  },
+  chaos_die_charm: {
+    name: 'Chaos Charm',
+    text: 'Each round starts with a random Cheat if a slot is free.',
+    price: 6,
+  },
+};
+
+export interface EditionDef {
+  name: string;
+  text: string;
+  /** Chance that a shop offer carries it. Dice never roll Smuggled. */
+  odds: number;
+}
+
+export const EDITION_ORDER: readonly Edition[] = ['brass', 'gilded', 'paradox', 'smuggled'];
+
+export const EDITIONS: Record<Edition, EditionDef> = {
+  brass: { name: 'Brass', text: '^b+40 Pips^0 when it triggers.', odds: 0.06 },
+  gilded: { name: 'Gilded', text: '^r+8 Mult^0 when it triggers.', odds: 0.04 },
+  paradox: { name: 'Paradox', text: '^r×1.5 Mult^0 when it triggers.', odds: 0.025 },
+  smuggled: { name: 'Smuggled', text: 'Brings its own relic slot.', odds: 0.025 },
+};
+export const BRASS_PIPS = 40;
+export const GILDED_MULT = 8;
+export const PARADOX_MULT = 1.5;
+
+export const AUDIT_ORDER: readonly AuditKind[] = ['audited_goal', 'confiscated_relic', 'watched_hands'];
+
+export const AUDITS: Record<AuditKind, { name: string; text: string }> = {
+  audited_goal: { name: 'Audited Goal', text: 'The goal is 25% higher this round.' },
+  confiscated_relic: { name: 'Confiscated', text: 'One relic does nothing until the round ends.' },
+  watched_hands: { name: 'Watched Hands', text: 'No Cheats for the rest of the round.' },
+};
+
+export const TAG_ORDER: readonly SkipTagId[] = [
+  'tag_paradox',
+  'tag_vault',
+  'tag_forge',
+  'tag_clearance',
+  'tag_playbook',
+  'tag_cooloff',
+];
+
+export const TAGS: Record<SkipTagId, { name: string; text: string }> = {
+  tag_paradox: { name: 'Paradox Tag', text: 'The next shop has a ^gfree^0 Paradox relic.' },
+  tag_vault: { name: 'Vault Tag', text: 'Doubles your gold, up to ^y+$25^0.' },
+  tag_forge: { name: 'Forge Tag', text: 'Two ^gfree^0 Forge actions, right now.' },
+  tag_clearance: { name: 'Clearance Tag', text: 'Everything in the next shop costs ^y$1^0.' },
+  tag_playbook: { name: 'Playbook Tag', text: 'Your two most played hands gain ^g2 levels^0.' },
+  tag_cooloff: { name: 'Cool-Off Tag', text: 'Heat drops to 0% and you get ^v2 Cheats^0.' },
 };
 
 export type CheatTarget = 'die' | 'none';
@@ -352,6 +610,8 @@ export interface StakeDef {
   cursedDice: number;
   /** Rounds in which The House curses a die at the start of every hand. */
   curseRounds: readonly number[];
+  /** Multiplies every Heat gain. */
+  heatGain: number;
 }
 
 export const STAKE_ORDER: readonly StakeId[] = ['ivory', 'mint', 'gold', 'cursed'];
@@ -365,6 +625,7 @@ export const STAKES: Record<StakeId, StakeDef> = {
     rerollPenalty: 0,
     cursedDice: 0,
     curseRounds: [8],
+    heatGain: 1,
   },
   mint: {
     name: 'Mint Stake',
@@ -374,6 +635,7 @@ export const STAKES: Record<StakeId, StakeDef> = {
     rerollPenalty: 0,
     cursedDice: 0,
     curseRounds: [8],
+    heatGain: 1,
   },
   gold: {
     name: 'Gold Stake',
@@ -383,6 +645,7 @@ export const STAKES: Record<StakeId, StakeDef> = {
     rerollPenalty: 1,
     cursedDice: 0,
     curseRounds: [8],
+    heatGain: 1,
   },
   cursed: {
     name: 'Cursed Stake',
@@ -392,6 +655,7 @@ export const STAKES: Record<StakeId, StakeDef> = {
     rerollPenalty: 0,
     cursedDice: 1,
     curseRounds: [4, 6, 8],
+    heatGain: 1.25,
   },
 };
 

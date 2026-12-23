@@ -7,6 +7,7 @@ import {
   RELICS,
   pipValue,
 } from '../engine/catalog';
+import { faceMaterial } from '../engine/dice';
 import { skullIsFriendly } from '../engine/scoring';
 import { relicRefund } from '../engine/shop';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
@@ -14,7 +15,7 @@ import { C } from '../render/palette';
 import type { Tooltip } from '../render/tooltipRenderer';
 import type { Rect } from '../render/tooltipRenderer';
 import type { Response, Ui } from '../render/ui';
-import type { CheatId, Die, Face, Material, RelicId } from '../types';
+import type { CheatId, Die, Face, Material, RelicId, RelicInstance } from '../types';
 import type { Game } from './game';
 
 export type Tile =
@@ -88,14 +89,15 @@ export function materialText(material: Material): string {
   return `${def.text}\n^y${def.specialName}:^0 ${def.specialText}`;
 }
 
-export function dieTip(die: Die, relics: readonly RelicId[], anchor: Rect): Tooltip {
-  const def = MATERIALS[die.material];
+export function dieTip(die: Die, relics: readonly RelicInstance[], anchor: Rect): Tooltip {
+  const material = faceMaterial(die);
+  const def = MATERIALS[material];
   const special = die.face === 'special';
   const lines = [special ? `^y${def.specialName}:^0 ${def.specialText}` : def.text];
-  if (die.material === 'cursed' && special && skullIsFriendly(die, relics)) {
+  if (material === 'cursed' && special && skullIsFriendly(die, relics)) {
     lines[0] = '^ySkull:^0 ^b+50 Pips^0 and ^r×2 Mult^0.';
   }
-  if (die.hexedFrom) lines.push(`^vCursed this hand.^0 Really ${MATERIALS[die.hexedFrom].name}.`);
+  if (die.hexedFrom) lines.push(`^vCursed this hand.^0 Really ${MATERIALS[die.hexedFrom.material].name}.`);
   if (die.jammed) lines.push('^rJammed:^0 cannot be unlocked this hand.');
   if (die.clamped) lines.push('^bClamped:^0 pips count double.');
   if (die.sealed) lines.push('^rSealed:^0 +15 Pips, no shatter, no curse.');
@@ -144,9 +146,9 @@ export type RelicAction = { type: 'move'; slot: number; to: number } | { type: '
 /** The five relic slots plus the popup for reordering and, in the shop, selling. */
 export class RelicTray {
   selected: number | null = null;
-  private readonly pulses = new Map<RelicId, number>();
+  private readonly pulses = new Map<number, number>();
   /** Where each relic is drawn, so it slides to its slot instead of jumping. */
-  private readonly drawnX = new Map<RelicId, number>();
+  private readonly drawnX = new Map<number, number>();
   private drawnAt = 0;
   private lastTarget: number | null = null;
 
@@ -159,12 +161,12 @@ export class RelicTray {
     return { x: 97 + slot * 28, y: 9, w: 24, h: 24 };
   }
 
-  pulse(id: RelicId): void {
-    this.pulses.set(id, this.game.ui.time);
+  pulse(uid: number): void {
+    this.pulses.set(uid, this.game.ui.time);
   }
 
   /** Click a relic to select it. Drag one to reorder: the row parts to show where it will land. */
-  draw(ui: Ui, relics: readonly RelicId[], interactive: boolean): RelicAction | null {
+  draw(ui: Ui, relics: readonly RelicInstance[], interactive: boolean): RelicAction | null {
     const from = interactive ? relics.findIndex((_, slot) => ui.drag(`relic${slot}`) !== null) : -1;
     const to = from < 0 ? -1 : this.slotUnder(ui.input.x, relics.length);
     if (from < 0) this.lastTarget = null;
@@ -190,17 +192,17 @@ export class RelicTray {
       });
     }
 
-    relics.forEach((id, slot) => {
+    relics.forEach(({ uid, id }, slot) => {
       const rect = RelicTray.slotRect(slot);
       const r = ui.region(`relic${slot}`, rect, { disabled: !interactive, draggable: true });
       if (slot === from) return;
       // Everything between the gap it left and the slot it is over moves along by one.
       const shift = from < 0 ? 0 : slot > from && slot <= to ? -1 : slot < from && slot >= to ? 1 : 0;
       const home = RelicTray.slotRect(slot + shift).x;
-      const drawn = home + ((this.drawnX.get(id) ?? home) - home) * ease;
-      this.drawnX.set(id, drawn);
+      const drawn = home + ((this.drawnX.get(uid) ?? home) - home) * ease;
+      this.drawnX.set(uid, drawn);
 
-      const since = ui.time - (this.pulses.get(id) ?? -1e9);
+      const since = ui.time - (this.pulses.get(uid) ?? -1e9);
       const lift = since < 90 ? 3 : since < 180 ? 2 : r.hot ? 1 : 0;
       const lit = since < 320 || r.hot || this.selected === slot;
       const x = Math.round(drawn);
@@ -214,8 +216,8 @@ export class RelicTray {
     if (!held) return null;
     const x = Math.round(ui.input.x - 12);
     const y = Math.round(Math.max(3, Math.min(11, ui.input.y - 14)));
-    drawRelic(ui, held, x, y);
-    this.drawnX.set(held, x);
+    drawRelic(ui, held.id, x, y);
+    this.drawnX.set(held.uid, x);
     return ui.drag(`relic${from}`) === 'dropped' && to !== from ? { type: 'move', slot: from, to } : null;
   }
 
@@ -227,10 +229,10 @@ export class RelicTray {
   }
 
   /** Call last: the popup is a modal layer. */
-  drawPopup(ui: Ui, relics: readonly RelicId[]): RelicAction | null {
+  drawPopup(ui: Ui, relics: readonly RelicInstance[]): RelicAction | null {
     const slot = this.selected;
     if (slot === null) return null;
-    const id = relics[slot];
+    const id = relics[slot]?.id;
     if (!id) {
       this.selected = null;
       return null;

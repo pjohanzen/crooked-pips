@@ -3,6 +3,22 @@
 export type Material = 'ivory' | 'steel' | 'gold' | 'glass' | 'mint' | 'cursed';
 export type PipFace = 1 | 2 | 3 | 4 | 5 | 6;
 export type Face = PipFace | 'special';
+/** The brief's name for a material a face can be stamped with. */
+export type DieMaterial = Material;
+
+/** One side of a die. Sculpting edits these; rolling draws one of the six by weight. */
+export interface DieFace {
+  value: Face;
+  /** Set by stamping: this side looks and scores as another material. */
+  materialOverride?: DieMaterial;
+  /** 2 doubles the chance of landing on this side. */
+  weight: 1 | 2;
+}
+export type FaceSlot = 0 | 1 | 2 | 3 | 4 | 5;
+export type DieFaces = [DieFace, DieFace, DieFace, DieFace, DieFace, DieFace];
+
+export type Edition = 'brass' | 'gilded' | 'paradox' | 'smuggled';
+export type DieEdition = Exclude<Edition, 'smuggled'>;
 
 export type RelicId =
   | 'magnet'
@@ -16,7 +32,36 @@ export type RelicId =
   | 'lightning_charm'
   | 'eye_amulet'
   | 'skull_token'
-  | 'scales';
+  | 'scales'
+  | 'blood_ledger'
+  | 'loaded_sleeve'
+  | 'compound_interest'
+  | 'echo_chamber'
+  | 'double_down_coin'
+  | 'heat_sink'
+  | 'rigged_magnet'
+  | 'pair_engine'
+  | 'straight_shooter'
+  | 'boxcars_bell'
+  | 'snake_eyes_charm'
+  | 'bribe_pouch'
+  | 'glass_foundry'
+  | 'steel_press'
+  | 'lucky_penny'
+  | 'tax_haven'
+  | 'croupiers_cut'
+  | 'chaos_die_charm';
+
+export interface RelicInstance {
+  /** Unique within the run, so animations can follow a relic as it moves. */
+  uid: number;
+  id: RelicId;
+  edition: Edition | null;
+  /** Permanent growth. Meaning depends on the relic: see RELICS[id].scale. */
+  value: number;
+  /** Locked by a House Audit until the round ends: does nothing at all. */
+  confiscated: boolean;
+}
 
 export type CheatId =
   | 'mercury_vial'
@@ -45,9 +90,17 @@ export type HandRank =
 export interface Die {
   id: number;
   material: Material;
+  edition: DieEdition | null;
+  /** The net. Permanent: only the Forge edits it. */
+  faces: DieFaces;
+  /** Side of the net facing up. Decides the material the die scores as. */
+  slot: FaceSlot;
+  /** What is showing. Equals faces[slot].value until a cheat or a boss bends it for the hand. */
   face: Face;
-  /** Pre-rolled face the die will land on next. This is what the Eye Amulet reveals. */
-  next: Face;
+  /** Pre-rolled side the die will land on next. This is what the Eye Amulet reveals. */
+  next: FaceSlot;
+  /** Steel Press: extra ×Mult this die has earned, as the part above ×1. */
+  steelGrowth: number;
   locked: boolean;
   /** Boss force-lock: cannot be unlocked by hand this hand. */
   jammed: boolean;
@@ -57,8 +110,8 @@ export interface Die {
   sealed: boolean;
   /** Splitter clone: leaves the tray when the hand ends. */
   temp: boolean;
-  /** Material to restore once a boss curse wears off, or null when not hexed. */
-  hexedFrom: Material | null;
+  /** What to restore once a boss curse wears off, or null when not hexed. */
+  hexedFrom: { material: Material; faces: DieFaces } | null;
 }
 
 export interface HandResult {
@@ -70,8 +123,9 @@ export interface HandResult {
 export type ScoreSource =
   | { kind: 'hand' }
   | { kind: 'die'; dieId: number }
-  | { kind: 'relic'; relic: RelicId; dieId?: number }
-  | { kind: 'cheat'; cheat: CheatId };
+  | { kind: 'relic'; relic: RelicId; uid: number; dieId?: number }
+  | { kind: 'cheat'; cheat: CheatId }
+  | { kind: 'heat' };
 
 export type ScoreEffect =
   | 'base'
@@ -106,6 +160,10 @@ export interface ScoreResult {
   gold: number;
   shatteredIds: number[];
   bonusRerolls: number;
+  /** How often any die triggered, retriggers included. */
+  triggers: number;
+  /** Scoring dice whose upward side was sculpted or weighted. */
+  modifiedFaces: number;
 }
 
 export interface ShopOffer<T extends string> {
@@ -114,10 +172,18 @@ export interface ShopOffer<T extends string> {
   sold: boolean;
 }
 
+export interface RelicOffer extends ShopOffer<RelicId> {
+  edition: Edition | null;
+}
+export interface DieOffer extends ShopOffer<Material> {
+  edition: DieEdition | null;
+}
+
 export interface ShopState {
-  relics: ShopOffer<RelicId>[];
+  relics: RelicOffer[];
   cheats: ShopOffer<CheatId>[];
-  die: ShopOffer<Material>;
+  die: DieOffer;
+  playbooks: ShopOffer<HandRank>[];
   rerollCost: number;
   couponArmed: boolean;
 }
@@ -126,7 +192,72 @@ export interface Payout {
   base: number;
   hands: number;
   interest: number;
+  /** Goal reached on the first hand of the round. */
+  sweep: number;
+  /** One hand scored at least twice the goal. */
+  overkill: number;
+  /** Cleared while Blazing. */
+  blazing: number;
   total: number;
+}
+
+export type HeatTier = 'cool' | 'hot' | 'blazing';
+export type AuditKind = 'audited_goal' | 'confiscated_relic' | 'watched_hands';
+
+export interface HeatState {
+  /** 0 to 100. */
+  value: number;
+  /** Active complication, for the rest of the round. */
+  audit: AuditKind | null;
+  /** A bribe was paid this round. */
+  bribed: boolean;
+  /** Heat Sink has already absorbed an audit this round. */
+  sinkUsed: boolean;
+  /** Cheats played during the current hand. Zero is part of an honest hand. */
+  cheatsThisHand: number;
+}
+
+export type SkipTagId =
+  | 'tag_paradox'
+  | 'tag_vault'
+  | 'tag_forge'
+  | 'tag_clearance'
+  | 'tag_playbook'
+  | 'tag_cooloff';
+
+/** Reward for clearing a round under an audit: gold, or this relic when there is one. */
+export interface StashState {
+  relic: { id: RelicId; edition: Edition } | null;
+}
+
+export type ForgeOp =
+  | { kind: 'carve'; dieId: number; slot: FaceSlot; value: PipFace }
+  | { kind: 'clone'; dieId: number; from: FaceSlot; to: FaceSlot }
+  | { kind: 'stamp'; dieId: number; slot: FaceSlot; material: DieMaterial }
+  | { kind: 'weight'; dieId: number; slot: FaceSlot };
+export type ForgeKind = ForgeOp['kind'];
+
+export type FeatId =
+  | 'big_hand'
+  | 'glass_breaker'
+  | 'audit_survivor'
+  | 'hand_master'
+  | 'four_faces'
+  | 'first_hand'
+  | 'win_mint'
+  | 'win_gold'
+  | 'win_cursed'
+  | 'endless_ten'
+  | 'card_sharp'
+  | 'full_house_relics'
+  | 'straight_run'
+  | 'high_roller';
+
+/** Persistent across runs. Lives in the player's profile, never in RunState. */
+export interface MetaProfile {
+  feats: FeatId[];
+  /** Options toggle: every relic is available whatever the feats say. */
+  unlockAll: boolean;
 }
 
 export interface RunStats {
@@ -139,9 +270,16 @@ export interface RunStats {
   diceShattered: number;
   cheatsUsed: number;
   relicsBought: number;
+  glassShattered: number;
+  straights: number;
+  auditsSurvived: number;
+  roundsSkipped: number;
+  /** Times each hand was kept. */
+  handCounts: Record<HandRank, number>;
 }
 
-export type RunPhase = 'playing' | 'round_clear' | 'shop' | 'victory' | 'bust';
+/** `stage` is the play-or-skip screen before a round. */
+export type RunPhase = 'stage' | 'playing' | 'round_clear' | 'shop' | 'victory' | 'bust';
 
 export interface RngStreams {
   roll: number;
@@ -151,7 +289,7 @@ export interface RngStreams {
 }
 
 export interface RunState {
-  version: number;
+  schemaVersion: 2;
   seed: string;
   deck: DeckId;
   stake: StakeId;
@@ -167,8 +305,23 @@ export interface RunState {
   gold: number;
   dice: Die[];
   nextDieId: number;
-  relics: RelicId[];
+  relics: RelicInstance[];
+  nextRelicUid: number;
+  /** Relics this run may offer. Fixed at the start, so a seed replays the same way. */
+  relicPool: RelicId[];
   cheats: CheatId[];
+  handLevels: Record<HandRank, number>;
+  heat: HeatState;
+  /** Claimed tags still waiting for the next shop. */
+  tags: SkipTagId[];
+  /** Only in phase `stage`. A null tag means the round cannot be skipped. */
+  stage: { tag: SkipTagId | null } | null;
+  /** Free Forge session from a tag, with the actions left in it. */
+  forge: { free: number } | null;
+  /** Unclaimed High-Roller Stash. Only in phase `round_clear`. */
+  stash: StashState | null;
+  /** Round 8 has been beaten. Stays true through Endless. */
+  won: boolean;
   magnetUsed: boolean;
   paradoxMult: number;
   bonusRerollsNext: number;
@@ -194,7 +347,17 @@ export type RunAction =
   | { type: 'MOVE_RELIC'; slot: number; to: number }
   | { type: 'TOGGLE_COUPON' }
   | { type: 'REROLL_SHOP' }
-  | { type: 'NEXT_ROUND' };
+  | { type: 'NEXT_ROUND' }
+  | { type: 'PLAY_ROUND' }
+  | { type: 'SKIP_ROUND' }
+  | { type: 'BUY_PLAYBOOK'; index: number }
+  /** Paid in the shop, free while state.forge is open. */
+  | { type: 'FORGE'; op: ForgeOp }
+  | { type: 'FORGE_DONE' }
+  | { type: 'BRIBE' }
+  | { type: 'MOVE_DIE'; dieId: number; to: number }
+  | { type: 'CLAIM_STASH'; choice: 'gold' | 'relic' }
+  | { type: 'ENTER_ENDLESS' };
 
 export type GameEvent =
   | { type: 'denied'; reason: string }
@@ -210,11 +373,26 @@ export type GameEvent =
   | { type: 'victory' }
   | { type: 'bust' }
   | { type: 'collected'; gold: number }
-  | { type: 'bought'; kind: 'relic' | 'cheat' | 'die'; id: string; price: number; free: boolean }
+  | { type: 'bought'; kind: 'relic' | 'cheat' | 'die' | 'playbook'; id: string; price: number; free: boolean }
   | { type: 'sold'; relic: RelicId; price: number }
   | { type: 'relic_moved' }
   | { type: 'coupon'; armed: boolean }
-  | { type: 'shop_rerolled'; cost: number };
+  | { type: 'shop_rerolled'; cost: number }
+  | { type: 'stage_opened'; round: number }
+  | { type: 'tag_claimed'; tag: SkipTagId; gold: number; cheats: CheatId[]; ranks: HandRank[] }
+  | { type: 'die_moved' }
+  | { type: 'forged'; kind: ForgeKind; dieId: number; cost: number }
+  | { type: 'heat'; from: number; to: number; reason: HeatReason }
+  | { type: 'audit'; kind: AuditKind; relicUid: number | null }
+  | { type: 'audit_absorbed' }
+  | { type: 'bribed'; cost: number }
+  | { type: 'stash_opened' }
+  | { type: 'stash_claimed'; choice: 'gold' | 'relic' }
+  | { type: 'cheat_spawned'; cheat: CheatId }
+  | { type: 'relic_grew'; uid: number; relic: RelicId; value: number }
+  | { type: 'die_added'; dieId: number };
+
+export type HeatReason = 'cheat' | 'score' | 'honest' | 'bribe' | 'absorbed' | 'reset' | 'tag';
 
 export interface StepResult {
   state: RunState;

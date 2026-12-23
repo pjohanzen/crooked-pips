@@ -2,18 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { RELICS } from '../src/engine/catalog';
 import { applyAction, createRun } from '../src/engine/runMachine';
 import type { RunState, ShopState } from '../src/types';
-import { dice, ivory, run } from './helpers';
+import { dice, ivory, relicIds, relics, run } from './helpers';
 
+const PAYOUT = { base: 4, hands: 0, interest: 0, sweep: 0, overkill: 0, blazing: 0, total: 4 };
 const stock = (patch: Partial<ShopState> = {}): ShopState => ({
   relics: [
-    { id: 'magnet', price: 5, sold: false },
-    { id: 'scales', price: 6, sold: false },
+    { id: 'magnet', price: 5, sold: false, edition: null },
+    { id: 'scales', price: 6, sold: false, edition: null },
   ],
   cheats: [
     { id: 'wax_seal', price: 5, sold: false },
     { id: 'mercury_vial', price: 3, sold: false },
   ],
-  die: { id: 'glass', price: 6, sold: false },
+  die: { id: 'glass', price: 6, sold: false, edition: null },
+  playbooks: [],
   rerollCost: 3,
   couponArmed: false,
   ...patch,
@@ -26,7 +28,7 @@ describe('shop', () => {
     for (let i = 0; i < 60; i++) {
       const base = createRun({ seed: `SHOP${i}`, deck: 'glass_cannon', stake: 'ivory' });
       const state = applyAction(
-        { ...base, phase: 'round_clear', payout: { base: 4, hands: 0, interest: 0, total: 4 } },
+        { ...base, phase: 'round_clear', payout: PAYOUT },
         { type: 'COLLECT' },
       ).state;
       const shop = state.shop!;
@@ -40,7 +42,7 @@ describe('shop', () => {
 
   it('sells a relic once and charges for it', () => {
     const { state } = applyAction(shopRun(), { type: 'BUY_RELIC', index: 0 });
-    expect(state.relics).toEqual(['magnet']);
+    expect(relicIds(state)).toEqual(['magnet']);
     expect(state.gold).toBe(15);
     expect(applyAction(state, { type: 'BUY_RELIC', index: 0 }).events[0]).toMatchObject({
       reason: 'Sold out',
@@ -50,7 +52,7 @@ describe('shop', () => {
   it('refuses when broke or full', () => {
     const broke = applyAction(shopRun({ gold: 4 }), { type: 'BUY_RELIC', index: 0 });
     expect(broke.events[0]).toMatchObject({ reason: 'Not enough gold' });
-    const full = shopRun({ relics: ['clover', 'crown', 'padlock', 'gold_coin', 'hourglass'] });
+    const full = shopRun({ relics: relics('clover', 'crown', 'padlock', 'gold_coin', 'hourglass') });
     expect(applyAction(full, { type: 'BUY_RELIC', index: 0 }).events[0]).toMatchObject({
       reason: 'Relic slots full',
     });
@@ -61,7 +63,7 @@ describe('shop', () => {
   });
 
   it('refunds half a relic', () => {
-    const { state, events } = applyAction(shopRun({ relics: ['crown'] }), {
+    const { state, events } = applyAction(shopRun({ relics: relics('crown') }), {
       type: 'SELL_RELIC',
       slot: 0,
     });

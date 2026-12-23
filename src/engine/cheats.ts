@@ -1,6 +1,7 @@
 import type { CheatId, Die, GameEvent, RunState } from '../types';
 import { CHEATS, COUPON_GOLD, MAX_DICE } from './catalog';
-import { flipParity, rollFace, shiftFace } from './dice';
+import { flipParity, liftHex, rollSlot, shiftFace } from './dice';
+import { hasRelic } from './relics';
 import type { Rng } from './rng';
 
 /** Why a cheat cannot be used right now, or null when it can. */
@@ -21,7 +22,7 @@ export function cheatBlocker(state: RunState, cheat: CheatId, die?: Die): string
  */
 export function lockDie(state: RunState, die: Die): boolean {
   die.locked = true;
-  if (state.magnetUsed || !state.relics.includes('magnet')) return false;
+  if (state.magnetUsed || !hasRelic(state.relics, 'magnet')) return false;
   state.magnetUsed = true;
   if (die.face === 'special' || die.face === 6) return false;
   die.face = shiftFace(die.face, 1);
@@ -60,7 +61,7 @@ export function resolveCheat(
       const clone: Die = {
         ...die!,
         id: state.nextDieId++,
-        next: rollFace(rng, die!.material, state.relics),
+        next: rollSlot(rng, die!, state.relics),
         jammed: false,
         temp: true,
       };
@@ -85,11 +86,8 @@ export function resolveCheat(
       break;
     case 'wax_seal':
       die!.sealed = true;
-      if (die!.hexedFrom) {
-        // Sealing a hexed die breaks the curse on the spot.
-        die!.material = die!.hexedFrom;
-        die!.hexedFrom = null;
-      }
+      // Sealing a hexed die breaks the curse on the spot.
+      liftHex(die!);
       break;
     case 'rigged_coupon':
       state.gold += COUPON_GOLD;

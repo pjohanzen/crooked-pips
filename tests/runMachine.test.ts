@@ -10,7 +10,7 @@ import {
   serializeRun,
 } from '../src/engine/runMachine';
 import type { DeckId, RelicId, RunAction, RunState, StakeId } from '../src/types';
-import { dice, ivory, rolledRun, run } from './helpers';
+import { dice, ivory, relicIds, relics, rolledRun, run } from './helpers';
 
 const act = (state: RunState, action: RunAction) => applyAction(state, action);
 const start = (deck: DeckId = 'street_hustler', stake: StakeId = 'ivory', seed = 'SEED') =>
@@ -25,15 +25,17 @@ const atRound = (state: RunState, round: number): RunState => {
 describe('new runs', () => {
   it('set up the four decks', () => {
     expect(start('street_hustler')).toMatchObject({ gold: 6, cheats: ['mercury_vial'], relics: [] });
-    expect(start('heavy_metal')).toMatchObject({ gold: 4, relics: ['padlock'] });
+    expect(relicIds(start('heavy_metal'))).toEqual(['padlock']);
+    expect(start('heavy_metal')).toMatchObject({ gold: 4, cheats: [] });
     expect(materials(start('heavy_metal'))).toEqual(['ivory', 'ivory', 'ivory', 'steel', 'steel']);
-    expect(start('glass_cannon')).toMatchObject({ gold: 5, relics: ['clover'] });
+    expect(start('glass_cannon')).toMatchObject({ gold: 5, cheats: [] });
+    expect(relicIds(start('glass_cannon'))).toEqual(['clover']);
     expect(materials(start('glass_cannon'))).toEqual(['ivory', 'ivory', 'ivory', 'glass', 'glass']);
     expect(start('house_cursed')).toMatchObject({
       gold: 4,
-      relics: ['skull_token'],
       cheats: ['paradox_chip'],
     });
+    expect(relicIds(start('house_cursed'))).toEqual(['skull_token']);
     expect(materials(start('house_cursed'))).toEqual(['ivory', 'ivory', 'ivory', 'gold', 'cursed']);
   });
 
@@ -52,7 +54,7 @@ describe('new runs', () => {
   it('apply stake rules', () => {
     expect(start('street_hustler', 'gold').rerollsLeft).toBe(2);
     expect(materials(start('street_hustler', 'cursed')).filter((m) => m === 'cursed')).toHaveLength(1);
-    const clear = { base: 4, hands: 0, interest: 0, total: 4 };
+    const clear = { base: 4, hands: 0, interest: 0, sweep: 0, overkill: 0, blazing: 0, total: 4 };
     const shopCost = (stake: StakeId) =>
       act({ ...start('street_hustler', stake), phase: 'round_clear', payout: clear }, { type: 'COLLECT' })
         .state.shop!.rerollCost;
@@ -89,7 +91,7 @@ describe('rolling and locking', () => {
 
   it('lands every unlocked die on the face the eye amulet showed', () => {
     const before = act(start(), { type: 'ROLL' }).state;
-    const promised = before.dice.map((d) => d.next);
+    const promised = before.dice.map((d) => d.faces[d.next].value);
     const held = act(before, { type: 'TOGGLE_LOCK', dieId: before.dice[0]!.id }).state;
     const after = act(held, { type: 'ROLL' }).state;
     expect(after.dice[0]!.face).toBe(before.dice[0]!.face);
@@ -111,34 +113,34 @@ describe('rolling and locking', () => {
   });
 
   it('magnet shifts only the first die locked each hand', () => {
-    let s = rolledRun(ivory(3, 3, 6), { relics: ['magnet'], goal: 1e9 });
+    let s = rolledRun(ivory(3, 3, 6), { relics: relics('magnet'), goal: 1e9 });
     s = act(s, { type: 'TOGGLE_LOCK', dieId: 1 }).state;
     s = act(s, { type: 'TOGGLE_LOCK', dieId: 2 }).state;
     expect(s.dice.map((d) => d.face)).toEqual([4, 3, 6]);
     expect(act(s, { type: 'KEEP' }).state.magnetUsed).toBe(false);
-    const six = act(rolledRun(ivory(6), { relics: ['magnet'] }), { type: 'TOGGLE_LOCK', dieId: 1 });
+    const six = act(rolledRun(ivory(6), { relics: relics('magnet') }), { type: 'TOGGLE_LOCK', dieId: 1 });
     expect(six.state.dice[0]!.face).toBe(6);
   });
 
   it('hourglass adds a reroll per hand', () => {
-    expect(rerollsPerHand(run({ relics: ['hourglass'] }))).toBe(4);
+    expect(rerollsPerHand(run({ relics: relics('hourglass') }))).toBe(4);
   });
 });
 
 describe('reordering relics', () => {
-  const relics: RelicId[] = ['magnet', 'hourglass', 'gold_coin', 'eye_amulet'];
+  const owned: RelicId[] = ['magnet', 'hourglass', 'gold_coin', 'eye_amulet'];
   const move = (slot: number, to: number, patch: Partial<RunState> = {}) =>
-    act(rolledRun(ivory(1, 2), { relics, ...patch }), { type: 'MOVE_RELIC', slot, to });
+    act(rolledRun(ivory(1, 2), { relics: relics(...owned), ...patch }), { type: 'MOVE_RELIC', slot, to });
 
   it('drops a relic into any slot and closes the gap behind it', () => {
-    expect(move(0, 2).state.relics).toEqual(['hourglass', 'gold_coin', 'magnet', 'eye_amulet']);
-    expect(move(3, 0).state.relics).toEqual(['eye_amulet', 'magnet', 'hourglass', 'gold_coin']);
-    expect(move(1, 2).state.relics).toEqual(['magnet', 'gold_coin', 'hourglass', 'eye_amulet']);
+    expect(relicIds(move(0, 2).state)).toEqual(['hourglass', 'gold_coin', 'magnet', 'eye_amulet']);
+    expect(relicIds(move(3, 0).state)).toEqual(['eye_amulet', 'magnet', 'hourglass', 'gold_coin']);
+    expect(relicIds(move(1, 2).state)).toEqual(['magnet', 'gold_coin', 'hourglass', 'eye_amulet']);
     expect(move(1, 2).events).toEqual([{ type: 'relic_moved' }]);
   });
 
   it('works in the shop too', () => {
-    expect(move(0, 1, { phase: 'shop' }).state.relics[1]).toBe('magnet');
+    expect(move(0, 1, { phase: 'shop' }).state.relics[1]!.id).toBe('magnet');
   });
 
   it.each([[0, 4], [0, -1], [4, 0], [-1, 0], [1, 1], [0, 0.5], [Number.NaN, 0]])(
@@ -146,7 +148,7 @@ describe('reordering relics', () => {
     (slot, to) => {
       const result = move(slot, to);
       expect(result.events[0]).toMatchObject({ type: 'denied' });
-      expect(result.state.relics).toEqual(relics);
+      expect(relicIds(result.state)).toEqual(owned);
     },
   );
 
@@ -166,10 +168,10 @@ describe('keeping a hand', () => {
   it('previews the hand itself but never what the relics will make of it', () => {
     const tray = ivory(5, 5, 5, 5, 2);
     const plain = previewHand(rolledRun(tray));
-    const stacked = previewHand(rolledRun(tray, { relics: ['crown', 'scales'] }));
+    const stacked = previewHand(rolledRun(tray, { relics: relics('crown', 'scales') }));
     expect(plain).toMatchObject({ rank: 'four_kind', name: 'Four of a Kind' });
     expect(stacked).toEqual(plain);
-    expect(Object.keys(plain!).sort()).toEqual(['mult', 'name', 'pips', 'rank', 'scoringIds']);
+    expect(Object.keys(plain!).sort()).toEqual(['level', 'mult', 'name', 'pips', 'rank', 'scoringIds']);
   });
 
   it('carries mint clover rerolls into the next hand', () => {
@@ -212,6 +214,9 @@ describe('round flow', () => {
       base: 4,
       hands: 2,
       interest: 2,
+      sweep: 0,
+      overkill: 0,
+      blazing: 0,
       total: 8,
     });
     expect(computePayout(run({ gold: 99, handsLeft: 0 })).interest).toBe(5);
@@ -233,10 +238,11 @@ describe('round flow', () => {
   });
 
   it('loaded heart saves exactly one bust', () => {
-    const doomed = rolledRun(ivory(1, 2), { handsLeft: 1, relics: ['loaded_heart', 'scales'], goal: 1e9 });
+    const doomed = rolledRun(ivory(1, 2), { handsLeft: 1, relics: relics('loaded_heart', 'scales'), goal: 1e9 });
     const saved = act(doomed, { type: 'KEEP' }).state;
-    expect(saved).toMatchObject({ phase: 'playing', handsLeft: 1, rerollsLeft: 3, relics: ['scales'] });
-    const again = act({ ...saved, rolled: true, relics: ['loaded_heart'] }, { type: 'KEEP' }).state;
+    expect(saved).toMatchObject({ phase: 'playing', handsLeft: 1, rerollsLeft: 3 });
+    expect(relicIds(saved)).toEqual(['scales']);
+    const again = act({ ...saved, rolled: true, relics: relics('loaded_heart') }, { type: 'KEEP' }).state;
     expect(again.phase).toBe('bust');
   });
 
@@ -274,7 +280,8 @@ describe('boss rules', () => {
     const s = atRound(start(), 8);
     const hexed = s.dice.filter((d) => d.hexedFrom);
     expect(hexed).toHaveLength(1);
-    expect(hexed[0]).toMatchObject({ material: 'cursed', hexedFrom: 'ivory', next: 'special' });
+    expect(hexed[0]).toMatchObject({ material: 'cursed', hexedFrom: { material: 'ivory' }, next: 5 });
+    expect(hexed[0]!.faces[5].value).toBe('special');
     const after = act(act(s, { type: 'ROLL' }).state, { type: 'KEEP' }).state;
     expect(after.dice.filter((d) => d.material === 'cursed')).toHaveLength(1);
   });
@@ -307,9 +314,9 @@ describe('saves', () => {
     expect(deserializeRun(null)).toBeNull();
     expect(deserializeRun('{oops')).toBeNull();
     expect(deserializeRun('[]')).toBeNull();
-    expect(deserializeRun(JSON.stringify({ ...start(), version: 0 }))).toBeNull();
+    expect(deserializeRun(JSON.stringify({ ...start(), schemaVersion: 1 }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), phase: 'bust' }))).toBeNull();
-    expect(deserializeRun(JSON.stringify({ ...start(), relics: ['nope'] }))).toBeNull();
+    expect(deserializeRun(JSON.stringify({ ...start(), relics: [{ id: 'nope' }] }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), dice: [] }))).toBeNull();
   });
 });

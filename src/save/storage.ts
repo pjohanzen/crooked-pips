@@ -6,7 +6,17 @@ import {
   STAKE_ORDER,
 } from '../engine/catalog';
 import { deserializeRun, serializeRun } from '../engine/runMachine';
-import type { CheatId, DeckId, HandRank, Material, RelicId, RunState, StakeId } from '../types';
+import { defaultMeta, parseMeta } from '../engine/metaProfile';
+import type {
+  CheatId,
+  DeckId,
+  HandRank,
+  Material,
+  MetaProfile,
+  RelicId,
+  RunState,
+  StakeId,
+} from '../types';
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -35,6 +45,7 @@ export interface Profile {
   bestRank: HandRank | null;
   /** Stakes beaten with each deck. */
   cleared: Record<DeckId, StakeId[]>;
+  meta: MetaProfile;
 }
 
 const RUN_KEY = 'crooked-pips.run';
@@ -61,6 +72,7 @@ export const defaultProfile = (): Profile => ({
   bestScore: 0,
   bestRank: null,
   cleared: { street_hustler: [], heavy_metal: [], glass_cannon: [], house_cursed: [] },
+  meta: defaultMeta(),
 });
 
 const known = <T extends string>(value: unknown, all: readonly T[]): T[] =>
@@ -129,6 +141,7 @@ export class SaveStore {
       bestRound: count(raw.bestRound),
       bestScore: count(raw.bestScore),
       bestRank: typeof raw.bestRank === 'string' ? (raw.bestRank as HandRank) : null,
+      meta: parseMeta(raw.meta),
     };
   }
 
@@ -171,7 +184,7 @@ const addNew = <T>(list: T[], items: readonly T[]): boolean => {
 /** Marks everything the player can currently see as discovered. Returns true when it changed. */
 export function discover(profile: Profile, run: RunState): boolean {
   const dice = run.dice.map((d) => d.material);
-  const relics = [...run.relics];
+  const relics = run.relics.map((r) => r.id);
   const cheats = [...run.cheats];
   if (run.shop) {
     dice.push(run.shop.die.id);
@@ -188,7 +201,8 @@ export function discover(profile: Profile, run: RunState): boolean {
 
 export function recordResult(profile: Profile, run: RunState): void {
   const won = run.phase === 'victory';
-  profile.runs++;
+  // A win already counted the run. Endless only extends it.
+  if (won || !run.won) profile.runs++;
   if (won) profile.wins++;
   profile.bestRound = Math.max(profile.bestRound, run.round);
   if (run.stats.bestScore > profile.bestScore) {

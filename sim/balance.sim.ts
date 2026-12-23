@@ -4,7 +4,7 @@
  */
 import { expect, it } from 'vitest';
 import { DECK_ORDER, RELICS, STAKE_ORDER, pipValue } from '../src/engine/catalog';
-import { rollFace } from '../src/engine/dice';
+import { rollSlot, showSlot } from '../src/engine/dice';
 import { Rng } from '../src/engine/rng';
 import { applyAction, createRun, rollBlocker } from '../src/engine/runMachine';
 import { scoreHand } from '../src/engine/scoring';
@@ -22,7 +22,8 @@ const TASTE: RelicId[] = [
 
 const value = (s: RunState, dice: Die[]): number =>
   scoreHand({
-    dice, relics: s.relics, rerollsLeft: 0, paradoxMult: s.paradoxMult, random: () => 1,
+    dice, relics: s.relics, handLevels: s.handLevels, rerollsLeft: 0, paradoxMult: s.paradoxMult,
+    gold: s.gold, heat: s.heat.value, boss: false, bribed: s.heat.bribed, random: () => 1,
   }).total;
 
 /** Picks the lock set with the best sampled score one reroll ahead. */
@@ -34,11 +35,12 @@ function bestLocks(s: RunState, rng: Rng): Set<number> | null {
     if (s.dice.some((d, i) => d.jammed && !(mask & (1 << i)))) continue;
     let sum = 0;
     for (let k = 0; k < SAMPLES; k++) {
-      const next = s.dice.map((d, i) =>
-        mask & (1 << i)
-          ? { ...d, locked: true }
-          : { ...d, face: rollFace(rng, d.material, s.relics), locked: false },
-      );
+      const next = s.dice.map((d, i) => {
+        const held = (mask & (1 << i)) !== 0;
+        const die = { ...d, locked: held };
+        if (!held) showSlot(die, rollSlot(rng, die, s.relics));
+        return die;
+      });
       sum += Math.max(value(s, next), 0);
     }
     const ev = sum / SAMPLES;

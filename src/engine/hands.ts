@@ -1,8 +1,9 @@
 import type { Die, HandRank, HandResult, Material } from '../types';
 import { pipValue } from './catalog';
+import { faceMaterial } from './dice';
 
 export function isWild(die: Die): boolean {
-  return die.material === 'ivory' && die.face === 'special';
+  return faceMaterial(die) === 'ivory' && die.face === 'special';
 }
 
 /** When two dice could fill the same straight slot, score the one with the better payoff. */
@@ -17,7 +18,7 @@ const PAYOFF: Record<Material, number> = {
 
 function better(a: Die, b: Die): Die {
   const score = (d: Die): number =>
-    PAYOFF[d.material] * 10 + (d.clamped ? 5 : 0) + (d.sealed ? 3 : 0) + (d.locked ? 1 : 0);
+    PAYOFF[faceMaterial(d)] * 10 + (d.clamped ? 5 : 0) + (d.sealed ? 3 : 0) + (d.locked ? 1 : 0);
   return score(b) > score(a) ? b : a;
 }
 

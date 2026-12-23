@@ -12,7 +12,8 @@ import {
   roundDef,
 } from '../engine/catalog';
 import { cheatBlocker } from '../engine/cheats';
-import { shiftFace } from '../engine/dice';
+import { faceMaterial, shiftFace, slotMaterial } from '../engine/dice';
+import { activeRelic, hasRelic } from '../engine/relics';
 import {
   type HandPreview,
   applyAction,
@@ -25,7 +26,7 @@ import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { VfxManager } from '../render/vfxManager';
-import type { CheatId, Die, GameEvent, Payout, RunAction, RunState, ScoreStep } from '../types';
+import type { CheatId, Die, GameEvent, Payout, RelicId, RunAction, RunState, ScoreStep } from '../types';
 import { type Game, formatNumber, formatShort } from './game';
 import { HandsOverlay, HelpOverlay } from './helpOverlay';
 import { PauseOverlay } from './pauseOverlay';
@@ -347,7 +348,7 @@ export class GameplayScene implements Scene {
     this.sound('lock');
     this.vfx.play('vfx_lock_snap_ring', view.x + 12, DIE_Y + 12);
     if (event.magnet) {
-      this.relics.pulse('magnet');
+      this.pulseRelic('magnet');
       this.pop(view);
       this.vfx.badge('+1 PIP', 'good', view.x + 12, BADGE_Y);
       this.sound('relic');
@@ -565,8 +566,8 @@ export class GameplayScene implements Scene {
     let x = TRAY.x + TRAY.w / 2;
     let y = BADGE_Y;
     if (source.kind === 'relic') {
-      this.relics.pulse(source.relic);
-      const slot = this.view.relics.indexOf(source.relic);
+      this.relics.pulse(source.uid);
+      const slot = this.view.relics.findIndex((r) => r.uid === source.uid);
       const rect = RelicTray.slotRect(Math.max(0, slot));
       x = rect.x + 12;
       y = rect.y + 24;
@@ -621,7 +622,7 @@ export class GameplayScene implements Scene {
           this.vfx.play('vfx_curse_smoke', view.x + 12, DIE_Y + 8);
           this.vfx.play('vfx_sparkle_burst', view.x + 12, DIE_Y + 12, { delay: 120 });
         }
-        this.relics.pulse('skull_token');
+        this.pulseRelic('skull_token');
         this.vfx.badge(label, 'good', x, y);
         this.game.audio.chime(link, true);
         this.vfx.hitstop(45);
@@ -649,9 +650,9 @@ export class GameplayScene implements Scene {
   }
 
   private *playHeart(): Script {
-    const slot = Math.max(0, this.view.relics.indexOf('loaded_heart'));
+    const slot = Math.max(0, this.view.relics.findIndex((r) => r.id === 'loaded_heart'));
     const rect = RelicTray.slotRect(slot);
-    this.relics.pulse('loaded_heart');
+    this.pulseRelic('loaded_heart');
     this.sound('heart');
     this.vfx.play('vfx_sparkle_burst', rect.x + 12, rect.y + 12);
     this.say('Loaded Heart saves you!');
@@ -773,7 +774,7 @@ export class GameplayScene implements Scene {
     const { g } = ui;
     const sprites = this.game.dice;
     const scoring = this.cascade ? [] : (this.preview?.scoringIds ?? []);
-    const showNext = this.view.relics.includes('eye_amulet') && !this.cascade;
+    const showNext = hasRelic(this.view.relics, 'eye_amulet') && !this.cascade;
     this.dice.forEach((view, i) => {
       const { die, mode, t } = view;
       const x = Math.round(view.x);
@@ -789,7 +790,8 @@ export class GameplayScene implements Scene {
       }
 
       let y = DIE_Y;
-      const { material, face } = die;
+      const { face } = die;
+      const material = faceMaterial(die);
       if (mode === 'shatter') {
         const def = ui.assets.anim('die_glass_shatter');
         if (t < animDuration(def)) drawAnim(g, def, t, x, y);
@@ -813,7 +815,7 @@ export class GameplayScene implements Scene {
       if (mode === 'gone' || mode === 'shatter' || mode === 'roll') return;
       this.drawMarks(ui, die, x, y);
 
-      if (showNext && !die.locked) drawMiniDie(ui, die.material, die.next, x + 8, DIE_Y - 9);
+      if (showNext && !die.locked) drawMiniDie(ui, slotMaterial(die, die.next), die.faces[die.next].value, x + 8, DIE_Y - 9);
       if (aimed && r.hot) ui.focusMark(x + 1, y + 1, 22, 22);
       else if (aimed) ui.sprite('icon_arrow_down', x + 6, DIE_Y - 12 + Math.round(Math.sin(ui.time / 120)));
 
@@ -1168,11 +1170,16 @@ export class GameplayScene implements Scene {
           align: 'center',
           color: delta < 0 ? C.redHi : C.mintHi,
         });
-        this.game.dice.static(ui.g, view.die.material, face, rect.x + 1, rect.y + 11 - (r.hot ? 1 : 0));
+        this.game.dice.static(ui.g, faceMaterial(view.die), face, rect.x + 1, rect.y + 11 - (r.hot ? 1 : 0));
         if (r.hot) ui.focusMark(rect.x + 3, rect.y + 13, 20, 20);
         if (r.clicked) this.bend(delta);
       }
     });
+  }
+
+  private pulseRelic(id: RelicId): void {
+    const relic = activeRelic(this.view.relics, id);
+    if (relic) this.relics.pulse(relic.uid);
   }
 
   // --- Small helpers ---------------------------------------------------------------------------

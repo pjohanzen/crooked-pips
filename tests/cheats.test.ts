@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../src/engine/runMachine';
+import { hexDie } from '../src/engine/dice';
 import type { CheatId, RunState, StepResult } from '../src/types';
 import { dice, ivory, rolledRun, run } from './helpers';
 
@@ -64,7 +65,7 @@ describe('cheats', () => {
 
   it('wax seal is permanent and breaks a curse on the die', () => {
     const tray = ivory(1, 2, 3, 4, 6);
-    Object.assign(tray[0]!, { material: 'cursed', hexedFrom: 'ivory' });
+    hexDie(tray[0]!);
     const sealed = use(holding('wax_seal', tray, { goal: 1e9 }), 1).state;
     expect(sealed.dice[0]).toMatchObject({ sealed: true, material: 'ivory', hexedFrom: null });
     const next = applyAction(sealed, { type: 'KEEP' }).state;

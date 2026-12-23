@@ -1,6 +1,7 @@
-import { createDie } from '../src/engine/dice';
+import { FACE_SLOTS, createDie } from '../src/engine/dice';
+import { createRelic } from '../src/engine/relics';
 import { createRun } from '../src/engine/runMachine';
-import type { Die, Face, Material, RunState } from '../src/types';
+import type { Die, Edition, Face, Material, RelicId, RelicInstance, RunState } from '../src/types';
 
 const SPECIAL: Record<string, Face> = { S: 'special' };
 
@@ -8,14 +9,31 @@ const SPECIAL: Record<string, Face> = { S: 'special' };
 export function dice(...specs: string[]): Die[] {
   return specs.map((spec, i) => {
     const locked = spec.endsWith('!');
-    const [material, face] = spec.replace('!', '').split(':') as [Material, string];
-    const die = createDie(i + 1, material, SPECIAL[face] ?? (Number(face) as Face), 1);
+    const [material, name] = spec.replace('!', '').split(':') as [Material, string];
+    const face = SPECIAL[name] ?? (Number(name) as Face);
+    const die = createDie(i + 1, material);
+    // Ivory has no special of its own, so a Star is there because someone stamped it.
+    if (face === 'special' && material === 'ivory') die.faces[5] = { value: 'special', weight: 1 };
+    // A 6 on a die that has none is a bent face: any unsculpted side will do.
+    die.slot = FACE_SLOTS.find((slot) => die.faces[slot].value === face) ?? 0;
+    die.face = face;
+    die.next = 0;
     die.locked = locked;
     return die;
   });
 }
 
 export const ivory = (...faces: (number | 'S')[]): Die[] => dice(...faces.map((f) => `ivory:${f}`));
+
+/** relics('crown', 'scales:gilded') builds owned relics with uids 1..n. */
+export function relics(...specs: (RelicId | `${RelicId}:${Edition}`)[]): RelicInstance[] {
+  return specs.map((spec, i) => {
+    const [id, edition] = spec.split(':') as [RelicId, Edition | undefined];
+    return createRelic(i + 1, id, edition ?? null);
+  });
+}
+
+export const relicIds = (state: RunState): RelicId[] => state.relics.map((r) => r.id);
 
 export function run(patch: Partial<RunState> = {}): RunState {
   return {

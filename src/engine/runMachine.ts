@@ -2,9 +2,10 @@ import type {
   DeckId,
   Die,
   GameEvent,
+  HandRank,
   HandResult,
   Payout,
-  PipFace,
+  RelicId,
   RunAction,
   RunState,
   ScoreResult,
@@ -16,25 +17,33 @@ import {
   DECKS,
   HANDS,
   HANDS_PER_ROUND,
+  HAND_ORDER,
   INTEREST_CAP,
   INTEREST_STEP,
   MATERIALS,
   PAYOUT_BASE,
   RELICS,
+  RELIC_ORDER,
   REROLLS_PER_HAND,
   STAKES,
   TOTAL_ROUNDS,
   goalFor,
+  handBase,
   roundDef,
 } from './catalog';
 import { lockDie, resolveCheat } from './cheats';
-import { createDie, rollFace } from './dice';
+import { createDie, hexDie, liftHex, lowSlots, rollSlot, showSlot } from './dice';
 import { evaluateHand } from './hands';
+import { createHeat } from './heat';
+import { createRelic, hasRelic } from './relics';
 import { Rng, hashSeed } from './rng';
 import { scoreHand } from './scoring';
 import { buyCheat, buyDie, buyRelic, openShop, rerollShop, sellRelic } from './shop';
 
-export const SAVE_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+const perHand = (value: number): Record<HandRank, number> =>
+  Object.fromEntries(HAND_ORDER.map((rank) => [rank, value])) as Record<HandRank, number>;
 
 /** Runs `use` with a stream from the state and writes the advanced state back. */
 function withRng<T>(state: RunState, stream: keyof RunState['rng'], use: (rng: Rng) => T): T {
@@ -48,9 +57,11 @@ export interface NewRunOptions {
   seed: string;
   deck: DeckId;
   stake: StakeId;
+  /** Relics the player has unlocked. Defaults to all of them. */
+  relicPool?: readonly RelicId[];
 }
 
-export function createRun({ seed, deck, stake }: NewRunOptions): RunState {
+export function createRun({ seed, deck, stake, relicPool }: NewRunOptions): RunState {
   const def = DECKS[deck];
   const materials = [...def.dice];
   for (let i = 0; i < STAKES[stake].cursedDice; i++) {
@@ -59,7 +70,7 @@ export function createRun({ seed, deck, stake }: NewRunOptions): RunState {
   }
 
   const state: RunState = {
-    version: SAVE_VERSION,
+    schemaVersion: SCHEMA_VERSION,
     seed,
     deck,
     stake,
@@ -74,8 +85,17 @@ export function createRun({ seed, deck, stake }: NewRunOptions): RunState {
     gold: def.gold,
     dice: [],
     nextDieId: 1,
-    relics: [...def.relics],
+    relics: def.relics.map((id, i) => createRelic(i + 1, id)),
+    nextRelicUid: def.relics.length + 1,
+    relicPool: [...(relicPool ?? RELIC_ORDER)],
     cheats: [...def.cheats],
+    handLevels: perHand(1),
+    heat: createHeat(),
+    tags: [],
+    stage: null,
+    forge: null,
+    stash: null,
+    won: false,
     magnetUsed: false,
     paradoxMult: 0,
     bonusRerollsNext: 0,
@@ -98,13 +118,19 @@ export function createRun({ seed, deck, stake }: NewRunOptions): RunState {
       diceShattered: 0,
       cheatsUsed: 0,
       relicsBought: 0,
+      glassShattered: 0,
+      straights: 0,
+      auditsSurvived: 0,
+      roundsSkipped: 0,
+      handCounts: perHand(0),
     },
   };
 
   withRng(state, 'roll', (rng) => {
     for (const material of materials) {
-      const next = rollFace(rng, material, state.relics);
-      state.dice.push(createDie(state.nextDieId++, material, 6, next));
+      const die = createDie(state.nextDieId++, material);
+      die.next = rollSlot(rng, die, state.relics);
+      state.dice.push(die);
     }
   });
   startRound(state, 1);
@@ -112,7 +138,7 @@ export function createRun({ seed, deck, stake }: NewRunOptions): RunState {
 }
 
 export function rerollsPerHand(state: RunState): number {
-  const hourglass = state.relics.includes('hourglass') ? 1 : 0;
+  const hourglass = hasRelic(state.relics, 'hourglass') ? 1 : 0;
   return Math.max(0, REROLLS_PER_HAND + hourglass - STAKES[state.stake].rerollPenalty);
 }
 
@@ -138,10 +164,7 @@ function clearHandEffects(state: RunState): void {
     die.locked = false;
     die.jammed = false;
     die.clamped = false;
-    if (die.hexedFrom) {
-      die.material = die.hexedFrom;
-      die.hexedFrom = null;
-    }
+    liftHex(die);
   }
   state.magnetUsed = false;
   state.paradoxMult = 0;
@@ -154,8 +177,9 @@ function startHand(state: RunState): GameEvent[] {
   if (state.dice.length === 0) {
     // Every die shattered. The House lends one so the run can still be played out.
     withRng(state, 'roll', (rng) => {
-      const next = rollFace(rng, 'ivory', state.relics);
-      state.dice.push(createDie(state.nextDieId++, 'ivory', 6, next));
+      const die = createDie(state.nextDieId++, 'ivory');
+      die.next = rollSlot(rng, die, state.relics);
+      state.dice.push(die);
     });
   }
   state.rerollsLeft = rerollsPerHand(state) + state.bonusRerollsNext;
@@ -166,9 +190,7 @@ function startHand(state: RunState): GameEvent[] {
     const targets = state.dice.filter((d) => !d.sealed);
     if (targets.length > 0) {
       const die = withRng(state, 'boss', (rng) => rng.pick(targets));
-      die.hexedFrom = die.material;
-      die.material = 'cursed';
-      die.next = 'special';
+      hexDie(die);
       cursedId = die.id;
     }
   }
@@ -198,8 +220,8 @@ function roll(state: RunState): GameEvent[] {
   const moving = state.dice.filter((d) => !d.locked);
   withRng(state, 'roll', (rng) => {
     for (const die of moving) {
-      die.face = die.next;
-      die.next = rollFace(rng, die.material, state.relics);
+      showSlot(die, die.next);
+      die.next = rollSlot(rng, die, state.relics);
     }
   });
 
@@ -209,7 +231,7 @@ function roll(state: RunState): GameEvent[] {
     if (roundDef(state.round).boss === 'loaded_house') {
       jammedId = withRng(state, 'boss', (rng) => {
         const die = rng.pick(state.dice);
-        die.face = (rng.int(2) + 1) as PipFace;
+        showSlot(die, lowSlots(die)[rng.int(2)]!);
         die.locked = true;
         die.jammed = true;
         return die.id;
@@ -243,8 +265,13 @@ function scoreInput(state: RunState, random: () => number): ScoreResult {
   return scoreHand({
     dice: state.dice,
     relics: state.relics,
+    handLevels: state.handLevels,
     rerollsLeft: state.rerollsLeft,
     paradoxMult: state.paradoxMult,
+    gold: state.gold,
+    heat: state.heat.value,
+    boss: roundDef(state.round).boss !== null,
+    bribed: state.heat.bribed,
     random,
   });
 }
@@ -288,7 +315,7 @@ function keep(state: RunState): GameEvent[] {
   }
 
   if (state.handsLeft <= 0) {
-    const heart = state.relics.indexOf('loaded_heart');
+    const heart = state.relics.findIndex((r) => r.id === 'loaded_heart' && !r.confiscated);
     if (heart < 0 || state.heartUsed) {
       clearHandEffects(state);
       state.phase = 'bust';
@@ -307,7 +334,15 @@ function keep(state: RunState): GameEvent[] {
 export function computePayout(state: RunState): Payout {
   const interest = Math.min(INTEREST_CAP, Math.floor(state.gold / INTEREST_STEP));
   const hands = state.handsLeft;
-  return { base: PAYOUT_BASE, hands, interest, total: PAYOUT_BASE + hands + interest };
+  return {
+    base: PAYOUT_BASE,
+    hands,
+    interest,
+    sweep: 0,
+    overkill: 0,
+    blazing: 0,
+    total: PAYOUT_BASE + hands + interest,
+  };
 }
 
 function collect(state: RunState): GameEvent[] {
@@ -358,6 +393,8 @@ function reduce(state: RunState, action: RunAction): GameEvent[] {
     case 'REROLL_SHOP':
     case 'NEXT_ROUND':
       return reduceShop(state, action);
+    default:
+      return denied('Not built');
   }
 }
 
@@ -409,6 +446,7 @@ export function applyAction(state: RunState, action: RunAction): StepResult {
 /** What the table says about the dice. The final score stays hidden until the hand is kept. */
 export interface HandPreview extends HandResult {
   name: string;
+  level: number;
   pips: number;
   mult: number;
 }
@@ -418,7 +456,8 @@ export function previewHand(state: RunState): HandPreview | null {
   const hand = evaluateHand(state.dice);
   if (!hand) return null;
   const def = HANDS[hand.rank];
-  return { ...hand, name: def.name, pips: def.pips, mult: def.mult };
+  const level = state.handLevels[hand.rank];
+  return { ...hand, name: def.name, level, ...handBase(hand.rank, level) };
 }
 
 // --- Serialisation -------------------------------------------------------------------------------
@@ -435,12 +474,22 @@ function isDie(value: unknown): value is Die {
   if (!isRecord(value)) return false;
   const face = (f: unknown): boolean =>
     f === 'special' || (typeof f === 'number' && Number.isInteger(f) && f >= 1 && f <= 6);
+  const slot = (n: unknown): boolean => isCount(n) && Number.isInteger(n) && n <= 5;
+  const side = (f: unknown): boolean =>
+    isRecord(f) &&
+    face(f.value) &&
+    (f.weight === 1 || f.weight === 2) &&
+    (f.materialOverride === undefined || String(f.materialOverride) in MATERIALS);
   return (
     isCount(value.id) &&
     typeof value.material === 'string' &&
     value.material in MATERIALS &&
     face(value.face) &&
-    face(value.next)
+    slot(value.slot) &&
+    slot(value.next) &&
+    Array.isArray(value.faces) &&
+    value.faces.length === 6 &&
+    value.faces.every(side)
   );
 }
 
@@ -453,7 +502,7 @@ export function deserializeRun(text: string | null): RunState | null {
   } catch {
     return null;
   }
-  if (!isRecord(raw) || raw.version !== SAVE_VERSION) return null;
+  if (!isRecord(raw) || raw.schemaVersion !== SCHEMA_VERSION) return null;
   const resumable = raw.phase === 'playing' || raw.phase === 'round_clear' || raw.phase === 'shop';
   const valid =
     resumable &&
@@ -470,11 +519,15 @@ export function deserializeRun(text: string | null): RunState | null {
     raw.dice.length > 0 &&
     raw.dice.every(isDie) &&
     Array.isArray(raw.relics) &&
-    raw.relics.every((r) => typeof r === 'string' && r in RELICS) &&
+    raw.relics.every((r) => isRecord(r) && typeof r.id === 'string' && r.id in RELICS) &&
     Array.isArray(raw.cheats) &&
     raw.cheats.every((c) => typeof c === 'string' && c in CHEATS) &&
     isRecord(raw.rng) &&
     isRecord(raw.stats) &&
+    isRecord(raw.heat) &&
+    isRecord(raw.handLevels) &&
+    Array.isArray(raw.relicPool) &&
+    Array.isArray(raw.tags) &&
     (raw.phase !== 'shop' || isRecord(raw.shop)) &&
     (raw.phase !== 'round_clear' || isRecord(raw.payout));
   return valid ? (raw as unknown as RunState) : null;
