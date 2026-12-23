@@ -2,10 +2,12 @@ import { drawBar } from '../assets/nineSlice';
 import { Actor, animDuration, drawAnim } from '../assets/spriteAnim';
 import type { Mood, SfxName } from '../audio/soundEngine';
 import {
+  AUDITS,
   BOSSES,
   CHEATS,
   HANDS,
   MATERIALS,
+  MAX_CHEATS,
   RELICS,
   STAKES,
   TOTAL_ROUNDS,
@@ -13,7 +15,8 @@ import {
 } from '../engine/catalog';
 import { cheatBlocker } from '../engine/cheats';
 import { faceMaterial, shiftFace, slotMaterial } from '../engine/dice';
-import { activeRelic, hasRelic } from '../engine/relics';
+import { bribeBlocker, bribeCost, heatTier } from '../engine/heat';
+import { activeRelic, hasRelic, relicCurrent } from '../engine/relics';
 import {
   type HandPreview,
   applyAction,
@@ -23,14 +26,37 @@ import {
 } from '../engine/runMachine';
 import { formatMult } from '../engine/scoring';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
-import { formatCompact } from '../render/numberFormat';
+import { cascadeDelay } from '../render/cascade';
+import { Odometer, formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { VfxManager } from '../render/vfxManager';
-import type { CheatId, Die, GameEvent, Payout, RelicId, RunAction, RunState, ScoreStep } from '../types';
-import { type Game, formatNumber } from './game';
+import type {
+  AuditKind,
+  CheatId,
+  Die,
+  GameEvent,
+  HeatTier,
+  Payout,
+  RelicId,
+  RunAction,
+  RunState,
+  ScoreStep,
+} from '../types';
+import { ClearCard } from './clearCard';
+import { openRun } from './flow';
+import { BagOverlay } from './forgeModal';
+import type { Game } from './game';
 import { HandLevelsOverlay } from './handLevelsModal';
+import {
+  drawBlazingTrayBorder,
+  drawHeatFlames,
+  drawHeatGauge,
+  drawMultBox,
+  hasHeatFlames,
+} from './heatGauge';
 import { HelpOverlay } from './helpOverlay';
+import { HoldRestart } from './holdRestart';
 import { PauseOverlay } from './pauseOverlay';
 import {
   ACT_TILES,
@@ -38,12 +64,11 @@ import {
   dieTip,
   drawBackground,
   drawCheatDock,
+  drawDieFinish,
   drawMiniDie,
 } from './pieces';
 import type { Scene } from './sceneManager';
 import { type Script, Sequencer } from './sequencer';
-import { ShopScene } from './shopScene';
-import { SummaryScene } from './summaryScene';
 
 const TRAY = { x: 89, y: 56, w: 222, h: 51 };
 const DIE_Y = 70;
@@ -53,6 +78,8 @@ const HOST = { x: 258, y: 5 };
 const HUSTLER = { x: 267, y: 124 };
 const CHEAT_KEYS = ['z', 'x', 'c', 'v'];
 const ROLL_STAGGER = 45;
+
+const TIER_RANK: Record<HeatTier, number> = { cool: 0, hot: 1, blazing: 2 };
 
 interface DieView {
   /** What is on screen. Lags the engine until the animation that changes it has landed. */
@@ -66,8 +93,11 @@ interface DieView {
 
 interface Cascade {
   name: string;
-  pips: number;
-  mult: number;
+  pipsOdo: Odometer;
+  multOdo: Odometer;
+  scoreBefore: number;
+  goal: number;
+  goalBroken: boolean;
   total: number | null;
   /** Time of the last change to each number, for the little hop. */
   pipsAt: number;
@@ -91,17 +121,26 @@ export class GameplayScene implements Scene {
   private cascade: Cascade | null = null;
   private targeting: Targeting | null = null;
   private banner: { title: string; lines: string[]; boss: boolean } | null = null;
-  private clear: { payout: Payout; t: number; ticks: number } | null = null;
+  private clear: ClearCard | null = null;
   private message: { text: string; until: number; bad: boolean } | null = null;
-  private shownScore: number;
+  private readonly scoreOdo: Odometer;
   private shownGold: number;
+  private shownHeat: number;
+  private heatTarget: number;
+  private heatFlareUntil = 0;
   private rush = false;
   private bustBadge = false;
+  private lastDieId: number | null = null;
+  private hoveredDieId: number | null = null;
+  private dragFrom = -1;
+  private dragTo = -1;
+  private lastDieDragTarget: number | null = null;
   private readonly seq = new Sequencer();
   private readonly vfx: VfxManager;
   private readonly host: Actor;
   private readonly hustler: Actor;
   private readonly relics: RelicTray;
+  private readonly restart: HoldRestart;
 
   constructor(
     private readonly game: Game,
@@ -110,22 +149,24 @@ export class GameplayScene implements Scene {
   ) {
     this.run = run;
     this.view = run;
-    this.shownScore = run.score;
+    this.scoreOdo = new Odometer(run.score);
     this.shownGold = run.gold;
+    this.shownHeat = run.heat.value;
+    this.heatTarget = run.heat.value;
     this.vfx = new VfxManager(game.assets, game.font);
     this.relics = new RelicTray(game, false);
+    this.restart = new HoldRestart(game);
     const round = roundDef(run.round);
-    this.host = new Actor(
-      game.assets,
-      round.boss === 'the_house' ? 'the_croupier_skull' : 'the_dealer',
-    );
+    const skullHost = round.boss === 'the_house' || (run.round > TOTAL_ROUNDS && round.boss !== null);
+    this.host = new Actor(game.assets, skullHost ? 'the_croupier_skull' : 'the_dealer');
     this.hustler = new Actor(game.assets, 'the_hustler');
     this.mood = round.boss ? 'boss' : round.act === 1 ? 'table' : 'deep';
     this.syncDice(true);
     this.preview = previewHand(run);
 
     if (run.phase === 'round_clear' && run.payout) {
-      this.clear = { payout: run.payout, t: 1e6, ticks: 9 };
+      this.clear = new ClearCard(run.payout, run.stash !== null, true);
+      this.game.ui.focusId = run.stash ? 'stash-gold' : 'collect';
     } else if (!run.rolled && run.score === 0 && run.stats.handsPlayed === 0) {
       this.seq.run(this.introduceRound(this.hexedIds(run)));
       if (fresh && game.profile.runs === 0) game.scenes.open(new HelpOverlay(game));
@@ -143,6 +184,7 @@ export class GameplayScene implements Scene {
   update(dt: number): void {
     this.host.update(dt);
     this.hustler.update(dt);
+    this.restart.update(dt, this.run);
     this.vfx.shakeEnabled = this.game.settings.shake;
     const speed = this.game.settings.speed * (this.rush ? 5 : 1);
     const live = this.vfx.update(dt * speed);
@@ -150,14 +192,19 @@ export class GameplayScene implements Scene {
     if (!this.seq.busy) this.rush = false;
 
     this.updateDice(live);
-    this.shownScore = approach(this.shownScore, this.view.score, dt * speed, 110);
+    this.scoreOdo.update(dt * speed);
+    if (this.cascade) {
+      this.cascade.pipsOdo.update(dt * speed);
+      this.cascade.multOdo.update(dt * speed);
+    }
     this.shownGold = approach(this.shownGold, this.view.gold, dt * speed, 90);
+    this.shownHeat = approach(this.shownHeat, this.heatTarget, dt * speed, 85);
     if (this.clear) {
-      this.clear.t += dt * speed;
-      const tick = Math.min(4, Math.floor(this.clear.t / 260));
-      if (tick > this.clear.ticks) {
-        this.clear.ticks = tick;
-        this.sound(tick === 4 ? 'buy' : 'coin');
+      const tick = this.clear.update(dt * speed);
+      if (tick.sound) this.sound(tick.sound);
+      if (tick.sweep) {
+        this.vfx.play('vfx_coin_fountain', TRAY.x + TRAY.w / 2, DIE_Y + 4);
+        this.vfx.badge(`SWEEP +$${this.clear.payout.sweep}`, 'gold', TRAY.x + TRAY.w / 2, 34, 1100);
       }
     }
   }
@@ -188,21 +235,27 @@ export class GameplayScene implements Scene {
     const moved = this.relics.draw(ui, this.view, !this.seq.busy);
     this.drawPreview(ui);
     ui.panel('table_tray_9slice', TRAY.x, TRAY.y, TRAY.w, TRAY.h);
+    drawBlazingTrayBorder(ui, this.shownHeat, TRAY);
     this.drawDice(ui);
     this.drawDock(ui);
     this.drawButtons(ui);
     this.drawChips(ui);
     if (this.bustBadge) this.vfx.drawBadge(g, 'BUST!', 'bad', TRAY.x + TRAY.w / 2, 76);
-    if (this.banner) this.drawBanner(ui);
     this.vfx.drawOver(g);
+    if (this.banner) this.drawBanner(ui);
     g.restore();
 
-    if (this.clear) this.drawClear(ui, this.clear);
+    if (this.clear) {
+      const clearAction = this.clear.draw(ui, this.game, this.view);
+      if (clearAction?.type === 'claim_stash') this.claimStash(clearAction.choice);
+      else if (clearAction?.type === 'collect') this.collect();
+    }
     this.drawVialChoice(ui);
     const action = this.relics.drawPopup(ui, this.view.relics) ?? moved;
     if (action?.type === 'move') {
       if (this.act({ type: 'MOVE_RELIC', slot: action.slot, to: action.to })) this.sound('lock');
     }
+    this.restart.draw(ui);
     ui.tipsEnabled = true;
     if (this.seq.busy && ui.input.pressed) this.rush = true;
   }
@@ -218,7 +271,7 @@ export class GameplayScene implements Scene {
       return;
     }
     if (this.clear) {
-      if (input.takeKey(' ', 'Enter')) this.collect();
+      if (this.clear.stage === 'payout' && input.takeKey(' ', 'Enter')) this.collect();
       return;
     }
     if (this.relics.selected !== null) return;
@@ -227,9 +280,27 @@ export class GameplayScene implements Scene {
       else if (input.takeKey('+', '=')) this.bend(1);
       return;
     }
+    if (input.takeKey('b')) {
+      this.openBag();
+      return;
+    }
+    if (input.takeKey('p')) {
+      this.bribe();
+      return;
+    }
+    if (!this.targeting && this.run.phase === 'playing') {
+      const dir = input.takeKey('ArrowLeft') ? -1 : input.takeKey('ArrowRight') ? 1 : 0;
+      if (dir !== 0) {
+        this.nudgeDie(dir);
+        return;
+      }
+    }
     for (let i = 0; i < 7; i++) {
       const view = this.dice[i];
-      if (view && input.takeKey(String(i + 1))) this.clickDie(view.die.id);
+      if (view && input.takeKey(String(i + 1))) {
+        this.lastDieId = view.die.id;
+        this.clickDie(view.die.id);
+      }
     }
     CHEAT_KEYS.forEach((key, slot) => {
       if (input.takeKey(key)) this.clickCheat(slot);
@@ -242,6 +313,17 @@ export class GameplayScene implements Scene {
     }
   }
 
+  private nudgeDie(dir: -1 | 1): void {
+    const id = this.hoveredDieId ?? this.lastDieId;
+    if (id === null) return;
+    const slot = this.dice.findIndex((v) => v.die.id === id);
+    if (slot < 0) return;
+    const to = slot + dir;
+    if (to < 0 || to >= this.dice.length) return;
+    this.lastDieId = id;
+    this.act({ type: 'MOVE_DIE', dieId: id, to });
+  }
+
   private roll(): void {
     this.targeting = null;
     this.act({ type: 'ROLL' });
@@ -252,10 +334,27 @@ export class GameplayScene implements Scene {
     this.act({ type: 'KEEP' });
   }
 
+  private bribe(): void {
+    this.targeting = null;
+    this.act({ type: 'BRIBE' });
+  }
+
+  private openBag(dieId: number | null = null): void {
+    this.targeting = null;
+    this.game.scenes.open(new BagOverlay(this.game, this.view, dieId));
+  }
+
+  private claimStash(choice: 'gold' | 'relic'): void {
+    if (!this.act({ type: 'CLAIM_STASH', choice })) return;
+    this.sound('stash');
+    this.clear?.onStashClaimed();
+    this.game.ui.focusId = 'collect';
+  }
+
   private collect(): void {
     if (this.act({ type: 'COLLECT' })) {
       const run = this.run;
-      this.game.scenes.go(() => new ShopScene(this.game, run));
+      this.game.scenes.go(() => openRun(this.game, run));
     }
   }
 
@@ -326,10 +425,18 @@ export class GameplayScene implements Scene {
     this.message = null;
     this.game.commit(state, events);
 
-    // Locks must feel instant, so they never queue behind an animation.
-    if (first?.type === 'locked' || first?.type === 'unlocked' || first?.type === 'relic_moved') {
+    // Locks, reorders and stash claims must feel instant, never queued behind an animation.
+    if (
+      first?.type === 'locked' ||
+      first?.type === 'unlocked' ||
+      first?.type === 'relic_moved' ||
+      first?.type === 'die_moved' ||
+      first?.type === 'stash_claimed'
+    ) {
       this.view = state;
+      this.heatTarget = state.heat.value;
       for (const event of events) this.showInstant(event);
+      if (first.type === 'die_moved') this.syncDice();
       this.preview = previewHand(state);
       return true;
     }
@@ -338,6 +445,10 @@ export class GameplayScene implements Scene {
   }
 
   private showInstant(event: GameEvent): void {
+    if (event.type === 'die_moved') {
+      this.sound('lock');
+      return;
+    }
     if (event.type !== 'locked' && event.type !== 'unlocked') return;
     const view = this.dieView(event.dieId);
     const die = this.run.dice.find((d) => d.id === event.dieId);
@@ -358,10 +469,11 @@ export class GameplayScene implements Scene {
   }
 
   private *playEvents(events: GameEvent[]): Script {
-    if (events[0]?.type !== 'scored') this.view = this.run;
     this.preview = null;
     for (const event of events) yield* this.playEvent(event);
     this.view = this.run;
+    this.heatTarget = this.run.heat.value;
+    this.scoreOdo.set(this.run.score);
     this.syncDice();
     this.preview = previewHand(this.run);
   }
@@ -381,8 +493,40 @@ export class GameplayScene implements Scene {
       case 'scored':
         yield* this.playCascade(event.result.steps, event.result.total, event.result.shatteredIds);
         break;
+      case 'heat':
+        yield* this.playHeat(event.from, event.to);
+        break;
+      case 'audit':
+        yield* this.playAudit(event.kind, event.relicUid);
+        break;
+      case 'audit_absorbed':
+        yield* this.playAuditAbsorbed();
+        break;
+      case 'bribed':
+        yield* this.playBribed(event.cost);
+        break;
+      case 'relic_grew':
+        yield* this.playRelicGrew(event.uid, event.value);
+        break;
+      case 'die_added':
+        yield* this.playDieAdded(event.dieId);
+        break;
+      case 'cheat_spawned':
+        yield* this.playCheatSpawned();
+        break;
+      case 'stash_opened':
+        this.view = {
+          ...this.view,
+          stash: this.run.stash,
+          heat: { ...this.view.heat, audit: null },
+        };
+        break;
       case 'hand_started':
-        this.view = this.run;
+        this.view = {
+          ...this.run,
+          heat: { ...this.view.heat },
+          goal: this.view.goal,
+        };
         this.syncDice();
         for (const id of event.cursedIds) yield* this.playCurse(id);
         break;
@@ -406,23 +550,8 @@ export class GameplayScene implements Scene {
   // --- Scripts ---------------------------------------------------------------------------------
 
   private *introduceRound(cursedIds: number[]): Script {
-    const round = roundDef(this.run.round);
-    const boss = round.boss ? BOSSES[round.boss] : null;
-    this.banner = {
-      title: boss ? `ROUND ${this.run.round} · ${boss.name}` : `ROUND ${this.run.round}`,
-      lines: boss
-        ? [...this.game.font.wrap(boss.text, 190), `Goal ^y${formatNumber(this.run.goal)}^0`]
-        : [`Goal ^y${formatNumber(this.run.goal)}^0`],
-      boss: boss !== null,
-    };
     this.host.play(this.host.name === 'the_dealer' ? 'deal' : 'curse');
-    yield 160;
-    if (boss) {
-      this.sound('jam');
-      this.vfx.shake(2);
-    }
-    yield boss ? 2100 : 950;
-    this.banner = null;
+    yield 500;
     for (const id of cursedIds) yield* this.playCurse(id);
   }
 
@@ -432,6 +561,13 @@ export class GameplayScene implements Scene {
     jammedId: number | null,
     cost: number,
   ): Script {
+    this.view = {
+      ...this.view,
+      rolled: this.run.rolled,
+      rerollsLeft: this.run.rerollsLeft,
+      rerollsUsed: this.run.rerollsUsed,
+      gold: this.view.gold - cost,
+    };
     this.hustler.play('roll');
     if (opening && this.host.name === 'the_dealer') this.host.play('deal');
     this.sound('rattle');
@@ -463,6 +599,13 @@ export class GameplayScene implements Scene {
   }
 
   private *playCheat(event: Extract<GameEvent, { type: 'cheat_used' }>): Script {
+    this.view = {
+      ...this.view,
+      cheats: this.run.cheats,
+      dice: this.run.dice,
+      gold: this.view.gold + event.gold,
+      paradoxMult: this.run.paradoxMult,
+    };
     this.sound('cheat');
     if (event.cloneId !== null) {
       const source = this.dieView(event.dieIds[0] ?? -1);
@@ -499,42 +642,183 @@ export class GameplayScene implements Scene {
     yield 340;
   }
 
+  private *playHeat(from: number, to: number): Script {
+    const delta = Math.round(to - from);
+    this.heatTarget = to;
+    this.view = { ...this.view, heat: { ...this.view.heat, value: to } };
+    if (delta !== 0) {
+      const label = `${delta > 0 ? '+' : ''}${delta}% HEAT`;
+      // Placed at the gauge (y 136) so it never covers GOLD at y 109.
+      this.vfx.badge(label, delta > 0 ? 'bad' : 'good', 43, 136, 750);
+    }
+    if (TIER_RANK[heatTier(to)] > TIER_RANK[heatTier(from)]) {
+      this.sound('heat');
+    }
+    yield 220;
+  }
+
+  private *playAudit(kind: AuditKind, relicUid: number | null): Script {
+    this.sound('audit');
+    this.vfx.shake(6);
+    for (const dx of [-66, -22, 22, 66]) {
+      this.vfx.play('vfx_curse_smoke', TRAY.x + TRAY.w / 2 + dx, DIE_Y + 8);
+    }
+    this.host.play(this.host.name === 'the_dealer' ? 'win' : 'curse');
+    const def = AUDITS[kind];
+    this.banner = {
+      title: 'HOUSE AUDIT',
+      lines: [def.name, ...this.game.font.wrap(def.text, 196)],
+      boss: true,
+    };
+    yield 1600;
+    this.banner = null;
+
+    const nextRelics =
+      kind === 'confiscated_relic' && relicUid !== null
+        ? this.view.relics.map((r) => (r.uid === relicUid ? { ...r, confiscated: true } : r))
+        : this.view.relics;
+    this.view = {
+      ...this.view,
+      goal: kind === 'audited_goal' ? this.run.goal : this.view.goal,
+      relics: nextRelics,
+      heat: { ...this.view.heat, audit: kind },
+    };
+  }
+
+  private *playAuditAbsorbed(): Script {
+    this.pulseRelic('heat_sink');
+    this.sound('relic');
+    const slot = this.view.relics.findIndex((r) => r.id === 'heat_sink');
+    const rect = slot >= 0 ? this.relics.slotRect(slot) : { x: 31, y: 120, w: 24, h: 24 };
+    this.vfx.play('vfx_sparkle_burst', rect.x + 12, rect.y + 12);
+    this.vfx.badge('ABSORBED', 'good', rect.x + 12, rect.y + 24, 900);
+    yield 260;
+  }
+
+  private *playBribed(cost: number): Script {
+    this.view = {
+      ...this.view,
+      gold: this.view.gold - cost,
+      heat: { ...this.view.heat, bribed: true },
+    };
+    this.sound('bribe');
+    this.vfx.badge(`-$${cost}`, 'bad', 110, 128, 750);
+    yield 160;
+  }
+
+  private *playRelicGrew(uid: number, value: number): Script {
+    const slot = this.view.relics.findIndex((r) => r.uid === uid);
+    if (slot >= 0) {
+      const updated = this.view.relics.map((r) => (r.uid === uid ? { ...r, value } : r));
+      this.view = { ...this.view, relics: updated };
+      const relic = updated[slot]!;
+      this.relics.pulse(uid);
+      const rect = this.relics.slotRect(slot);
+      const text = relicCurrent(relic, { gold: this.view.gold, heat: this.view.heat.value }) ?? 'GROWS';
+      this.vfx.badge(text, 'good', rect.x + 12, rect.y + 24, 800);
+      this.sound('relic');
+    }
+    yield 120;
+  }
+
+  private *playDieAdded(dieId: number): Script {
+    const added = this.run.dice.find((d) => d.id === dieId);
+    if (!added) return;
+    this.view = {
+      ...this.view,
+      gold: this.view.gold + 8,
+      dice: [...this.view.dice, added],
+    };
+    this.syncDice();
+    const view = this.dieView(dieId);
+    if (view) {
+      this.pop(view);
+      this.vfx.play('vfx_sparkle_burst', view.x + 12, DIE_Y + 12);
+      this.vfx.badge('NEW DIE', 'good', view.x + 12, BADGE_Y, 900);
+      this.vfx.badge('+$8', 'gold', view.x + 12, BADGE_Y, 900);
+    }
+    this.sound('coin');
+    yield 320;
+  }
+
+  private *playCheatSpawned(): Script {
+    this.view = { ...this.view, cheats: this.run.cheats };
+    const slot = Math.max(0, this.view.cheats.length - 1);
+    const x = 135 + 7 + slot * 30 + 12;
+    const y = 115 + 4 + 12;
+    this.vfx.play('vfx_sparkle_burst', x, y);
+    this.sound('cheat');
+    yield 220;
+  }
+
   private *playCascade(steps: ScoreStep[], total: number, shattered: number[]): Script {
     const { ui } = this.game;
     const [base, ...rest] = steps;
     if (!base) return;
+    const scoreBefore = this.view.score;
+    const goal = this.view.goal;
     this.cascade = {
       name: base.label,
-      pips: base.pips,
-      mult: base.mult,
+      pipsOdo: new Odometer(base.pips),
+      multOdo: new Odometer(base.mult),
+      scoreBefore,
+      goal,
+      goalBroken: scoreBefore >= goal,
       total: null,
       pipsAt: ui.time,
       multAt: ui.time,
     };
     const cascade = this.cascade;
-    let link = 0;
-    this.game.audio.chime(link++);
-    yield 380;
+    let prevPips = base.pips;
+    let prevMult = base.mult;
+    let hit = 0;
+    this.game.audio.chime(0, 'pips');
+    yield 360;
 
     for (const step of rest) {
       if (step.effect === 'total') break;
-      if (step.pips !== cascade.pips) cascade.pipsAt = ui.time;
-      if (step.mult !== cascade.mult) cascade.multAt = ui.time;
-      cascade.pips = step.pips;
-      cascade.mult = step.mult;
-      this.showStep(step, link);
-      if (step.effect === 'pips' || step.effect === 'mult_add' || step.effect === 'mult_mul') link++;
+      const changed = step.pips !== prevPips || step.mult !== prevMult;
+      if (step.pips !== prevPips) {
+        cascade.pipsAt = ui.time;
+        cascade.pipsOdo.set(step.pips);
+      }
+      if (step.mult !== prevMult) {
+        cascade.multAt = ui.time;
+        cascade.multOdo.set(step.mult);
+      }
+      this.showStep(step, hit);
+      const running = scoreBefore + Math.floor(step.pips * step.mult);
+      if (!cascade.goalBroken && running >= goal) {
+        this.triggerGoalBreak(cascade);
+      }
+      prevPips = step.pips;
+      prevMult = step.mult;
+      const delay = cascadeDelay(hit);
+      if (changed) hit++;
       if (step.gold > 0) this.view = { ...this.view, gold: this.view.gold + step.gold };
-      // The chain accelerates so long combos build instead of dragging.
-      yield Math.max(85, 270 * 0.93 ** link);
+      yield delay;
     }
 
     yield 180;
     cascade.total = total;
-    const share = total / this.run.goal;
+    if (!cascade.goalBroken && scoreBefore + total >= goal) {
+      this.triggerGoalBreak(cascade);
+    }
+    const share = total / goal;
     this.view = { ...this.view, score: this.view.score + total };
+    this.scoreOdo.set(this.view.score);
     const center = TRAY.x + TRAY.w / 2;
-    if (share >= 0.4) {
+
+    if (total >= 2 * goal) {
+      this.sound('crit');
+      this.vfx.play('vfx_crit_explosion', center, DIE_Y + 8);
+      this.vfx.badge('CRIT!', 'mult', center, BADGE_Y, 950);
+      this.vfx.badge('OVERKILL', 'gold', center, BADGE_Y, 950);
+      this.vfx.burst(center, DIE_Y + 10, 32, [C.goldHi, C.redHi, C.gold, C.bone100], 125);
+      this.vfx.hitstop(160);
+      this.vfx.shake(6);
+      this.host.play(this.host.name === 'the_dealer' ? 'lose' : 'curse');
+    } else if (share >= 0.4) {
       this.sound('crit');
       this.vfx.play('vfx_crit_explosion', center, DIE_Y + 8);
       this.vfx.badge('CRIT!', 'mult', center, BADGE_Y, 900);
@@ -560,11 +844,30 @@ export class GameplayScene implements Scene {
       this.vfx.shake(2);
       yield 420;
     }
+    this.view = { ...this.view, dice: this.view.dice.filter((d) => !shattered.includes(d.id)) };
     this.cascade = null;
+  }
+
+  private triggerGoalBreak(cascade: Cascade): void {
+    cascade.goalBroken = true;
+    this.sound('goal_break');
+    this.vfx.burst(43, 71, 14, [C.mintHi, C.mint, C.goldHi, C.bone100], 70);
   }
 
   private showStep(step: ScoreStep, link: number): void {
     const { source, effect, label } = step;
+    if (source.kind === 'heat') {
+      const tier = heatTier(this.shownHeat);
+      const heatLabel = tier === 'blazing' ? 'BLAZING ×2.5' : 'HOT ×1.5';
+      this.vfx.badge(heatLabel, 'mult', TRAY.x + TRAY.w / 2, BADGE_Y, 900);
+      this.heatFlareUntil = this.game.ui.time + 550;
+      this.sound('heat');
+      this.game.audio.chime(link, 'xmult');
+      this.vfx.hitstop(45);
+      this.vfx.shake(Math.min(4.5, 1.4 + link * 0.22));
+      return;
+    }
+
     let x = TRAY.x + TRAY.w / 2;
     let y = BADGE_Y;
     if (source.kind === 'relic') {
@@ -581,19 +884,19 @@ export class GameplayScene implements Scene {
       case 'pips':
         if (view) this.pop(view);
         this.vfx.badge(label, 'pips', x, y);
-        this.game.audio.chime(link);
+        this.game.audio.chime(link, 'pips');
         break;
       case 'mult_add':
         this.vfx.badge(label, 'mult', x, y);
-        this.game.audio.chime(link, true);
+        this.game.audio.chime(link, 'mult');
         break;
       case 'mult_mul':
         if (view) this.pop(view);
         this.vfx.badge(label, 'mult', x, y);
         this.vfx.play('vfx_sparkle_burst', x, source.kind === 'relic' ? y - 12 : DIE_Y + 12);
-        this.game.audio.chime(link, true);
+        this.game.audio.chime(link, 'xmult');
         this.vfx.hitstop(45);
-        this.vfx.shake(1.8);
+        this.vfx.shake(Math.min(4.5, 1.4 + link * 0.22));
         break;
       case 'gold':
         this.vfx.badge(label, 'gold', x, y);
@@ -626,9 +929,9 @@ export class GameplayScene implements Scene {
         }
         this.pulseRelic('skull_token');
         this.vfx.badge(label, 'good', x, y);
-        this.game.audio.chime(link, true);
+        this.game.audio.chime(link, 'xmult');
         this.vfx.hitstop(45);
-        this.vfx.shake(1.8);
+        this.vfx.shake(Math.min(4.5, 1.4 + link * 0.22));
         break;
       case 'base':
       case 'total':
@@ -681,8 +984,9 @@ export class GameplayScene implements Scene {
     this.vfx.play('vfx_coin_fountain', HUSTLER.x + 24, HUSTLER.y + 8, { delay: 240 });
     this.vfx.burst(center, DIE_Y, 30, [C.goldHi, C.mintHi, C.mint, C.gold], 100);
     yield 950;
-    this.clear = { payout, t: 0, ticks: 0 };
-    this.game.ui.focusId = 'collect';
+    const hasStash = this.run.stash !== null;
+    this.clear = new ClearCard(payout, hasStash, false);
+    this.game.ui.focusId = hasStash ? 'stash-gold' : 'collect';
   }
 
   private *playVictory(): Script {
@@ -706,7 +1010,10 @@ export class GameplayScene implements Scene {
 
   private *playBust(): Script {
     this.view = this.run;
-    this.host.play(this.host.name === 'the_dealer' ? 'win' : 'curse', this.host.name === 'the_dealer' ? null : 'idle');
+    this.host.play(
+      this.host.name === 'the_dealer' ? 'win' : 'curse',
+      this.host.name === 'the_dealer' ? null : 'idle',
+    );
     this.hustler.play('lose', null);
     this.sound('bust');
     this.bustBadge = true;
@@ -718,7 +1025,7 @@ export class GameplayScene implements Scene {
 
   private finish(): void {
     const run = this.run;
-    this.game.scenes.go(() => new SummaryScene(this.game, run));
+    this.game.scenes.go(() => openRun(this.game, run));
   }
 
   // --- Dice ------------------------------------------------------------------------------------
@@ -755,13 +1062,23 @@ export class GameplayScene implements Scene {
   }
 
   private slotX(index: number, count: number): number {
-    const gap = Math.min(42, Math.floor(212 / count));
+    const gap = Math.min(42, Math.floor(212 / Math.max(1, count)));
     return Math.round(TRAY.x + (TRAY.w - (gap * (count - 1) + 24)) / 2 + index * gap);
   }
 
+  private dieSlotUnder(x: number, count: number): number {
+    if (count <= 1) return 0;
+    const left = this.slotX(0, count);
+    const pitch = this.slotX(1, count) - left;
+    return Math.max(0, Math.min(count - 1, Math.round((x - left - 12) / pitch)));
+  }
+
   private updateDice(dt: number): void {
+    const from = this.dragFrom;
+    const to = this.dragTo;
     this.dice.forEach((view, i) => {
-      view.x = approach(view.x, this.slotX(i, this.dice.length), dt, 60);
+      const shift = from < 0 || i === from ? 0 : i > from && i <= to ? -1 : i < from && i >= to ? 1 : 0;
+      view.x = approach(view.x, this.slotX(i + shift, this.dice.length), dt, 50);
       view.t += dt;
       if (view.mode === 'roll' && view.landing && view.t >= this.rollDuration(view.die) * 0.62) {
         view.die = view.landing;
@@ -777,6 +1094,23 @@ export class GameplayScene implements Scene {
     const sprites = this.game.dice;
     const scoring = this.cascade ? [] : (this.preview?.scoringIds ?? []);
     const showNext = hasRelic(this.view.relics, 'eye_amulet') && !this.cascade;
+    const interactive = !this.seq.busy && this.clear === null && this.run.phase === 'playing';
+    const canDrag = interactive && this.targeting === null;
+    const from = canDrag ? this.dice.findIndex((_, i) => ui.drag(`tray${i}`) !== null) : -1;
+    const to = from < 0 ? -1 : this.dieSlotUnder(ui.input.x, this.dice.length);
+    this.dragFrom = from;
+    this.dragTo = to;
+
+    if (from < 0) {
+      this.lastDieDragTarget = null;
+    } else if (to !== this.lastDieDragTarget) {
+      if (this.lastDieDragTarget !== null) this.game.audio.play('hover');
+      this.lastDieDragTarget = to;
+    }
+
+    this.hoveredDieId = null;
+    let droppedMove: { dieId: number; to: number } | null = null;
+
     this.dice.forEach((view, i) => {
       const { die, mode, t } = view;
       const x = Math.round(view.x);
@@ -785,8 +1119,21 @@ export class GameplayScene implements Scene {
         CHEATS[this.targeting.cheat].target === 'die' &&
         this.targeting.dieId === null;
       const rect = { x: x - 3, y: DIE_Y - 4, w: 30, h: 34 };
-      const r = ui.region(`tray${i}`, rect, { disabled: this.seq.busy, nav: false });
-      if (r.clicked) this.clickDie(die.id);
+      const r = ui.region(`tray${i}`, rect, {
+        disabled: !interactive,
+        nav: false,
+        draggable: canDrag,
+        inspectable: canDrag,
+      });
+      if (r.hot) this.hoveredDieId = die.id;
+      if (r.inspected) {
+        this.lastDieId = die.id;
+        this.openBag(die.id);
+      } else if (r.clicked) {
+        this.lastDieId = die.id;
+        this.clickDie(die.id);
+      }
+      if (i === from) return;
       if (mode === 'rest' || mode === 'pop') {
         ui.tip(r, dieTip(die, this.view.relics, { x, y: DIE_Y - 2, w: 24, h: 26 }));
       }
@@ -808,16 +1155,25 @@ export class GameplayScene implements Scene {
         if (!sprites.drawPop(g, material, face, t, x, y)) view.mode = 'rest';
       }
       if (view.mode === 'rest') {
-        if (die.locked) sprites.drawLock(g, material, face, ui.time + i * 90, x, y);
-        else {
-          const lift = !this.view.rolled && !this.seq.busy ? Math.round(Math.sin(ui.time / 260 + i * 0.9)) : 0;
-          sprites.static(g, material, face, x, y - (r.hot ? 1 : 0) + lift);
+        const weighted = die.faces[die.slot].weight > 1 && die.face === die.faces[die.slot].value;
+        if (die.locked) {
+          const lockT = ui.time + i * 90;
+          sprites.drawLock(g, material, face, lockT, x, y);
+          drawDieFinish(this.game, die, material, face, weighted, x, y + sprites.lockBob(material, lockT));
+        } else {
+          const lift =
+            !this.view.rolled && !this.seq.busy ? Math.round(Math.sin(ui.time / 260 + i * 0.9)) : 0;
+          const drawY = y - (r.hot ? 1 : 0) + lift;
+          sprites.static(g, material, face, x, drawY);
+          drawDieFinish(this.game, die, material, face, weighted, x, drawY);
         }
       }
       if (mode === 'gone' || mode === 'shatter' || mode === 'roll') return;
       this.drawMarks(ui, die, x, y);
 
-      if (showNext && !die.locked) drawMiniDie(ui, slotMaterial(die, die.next), die.faces[die.next].value, x + 8, DIE_Y - 9);
+      if (showNext && !die.locked) {
+        drawMiniDie(ui, slotMaterial(die, die.next), die.faces[die.next].value, x + 8, DIE_Y - 9);
+      }
       if (aimed && r.hot) ui.focusMark(x + 1, y + 1, 22, 22);
       else if (aimed) ui.sprite('icon_arrow_down', x + 6, DIE_Y - 12 + Math.round(Math.sin(ui.time / 120)));
 
@@ -832,6 +1188,34 @@ export class GameplayScene implements Scene {
         shadow: null,
       });
     });
+
+    // Draw the dragged die last so it rides above the rest of the tray.
+    const held = from >= 0 ? this.dice[from] : undefined;
+    if (held) {
+      const { die } = held;
+      const material = faceMaterial(die);
+      const weighted = die.faces[die.slot].weight > 1 && die.face === die.faces[die.slot].value;
+      const dx = Math.round(Math.max(TRAY.x + 2, Math.min(TRAY.x + TRAY.w - 26, ui.input.x - 12)));
+      const dy = Math.round(Math.max(TRAY.y + 4, Math.min(TRAY.y + TRAY.h - 28, ui.input.y - 12)));
+      if (die.locked) {
+        const lockT = ui.time + from * 90;
+        sprites.drawLock(g, material, die.face, lockT, dx, dy);
+        drawDieFinish(this.game, die, material, die.face, weighted, dx, dy + sprites.lockBob(material, lockT));
+      } else {
+        sprites.static(g, material, die.face, dx, dy);
+        drawDieFinish(this.game, die, material, die.face, weighted, dx, dy);
+      }
+      this.drawMarks(ui, die, dx, dy);
+      held.x = dx;
+      if (ui.drag(`tray${from}`) === 'dropped' && to !== from) {
+        droppedMove = { dieId: die.id, to };
+      }
+    }
+
+    if (droppedMove) {
+      this.lastDieId = droppedMove.dieId;
+      this.act({ type: 'MOVE_DIE', dieId: droppedMove.dieId, to: droppedMove.to });
+    }
   }
 
   private drawMarks(ui: Ui, die: Die, x: number, y: number): void {
@@ -890,79 +1274,94 @@ export class GameplayScene implements Scene {
     const cx = 43;
     ui.panel('panel_dark_9s', 7, 7, 72, 166);
     const boss = roundDef(run.round).boss;
-    const label = { color: C.slate100, align: 'center' as const };
+    const auditedGoal = run.heat.audit === 'audited_goal';
 
-    ui.text('ROUND', cx, 14, { align: 'center' });
-    ui.text(`${run.round} / ${TOTAL_ROUNDS}`, cx, 24, { color: C.goldHi, align: 'center' });
-    ui.sprite(`stake_${run.stake}`, 10, 15);
-    const medal = ui.region('stake', { x: 10, y: 15, w: 16, h: 16 }, { disabled: true, nav: false });
+    ui.text('ROUND', cx, 12, { align: 'center' });
+    const roundText = run.round > TOTAL_ROUNDS ? String(run.round) : `${run.round} / ${TOTAL_ROUNDS}`;
+    ui.text(roundText, cx, 21, { color: C.goldHi, align: 'center' });
+    ui.sprite(`stake_${run.stake}`, 10, 14);
+    const medal = ui.region('stake', { x: 10, y: 14, w: 16, h: 16 }, { disabled: true, nav: false });
     ui.tip(medal, {
-      anchor: { x: 10, y: 15, w: 16, h: 16 },
+      anchor: { x: 10, y: 14, w: 16, h: 16 },
       title: STAKES[run.stake].name,
       body: STAKES[run.stake].text,
     });
     if (boss) {
-      const rect = { x: 62, y: 16, w: 14, h: 14 };
-      ui.sprite('icon_skull', 63, 17);
+      const rect = { x: 62, y: 15, w: 14, h: 14 };
+      ui.sprite('icon_skull', 63, 16);
       const r = ui.region('boss', rect, { disabled: true, nav: false });
       ui.tip(r, { anchor: rect, title: BOSSES[boss].name, body: BOSSES[boss].text, titleColor: C.redHi });
     }
-    ui.rule(14, 35, 58);
+    ui.rule(14, 31, 58);
 
-    ui.text('GOAL', cx, 40, label);
-    ui.text(formatCompact(run.goal), cx, 50, { align: 'center' });
-    ui.rule(14, 61, 58);
-    ui.text('SCORE', cx, 65, label);
-    ui.text(formatCompact(this.shownScore), cx, 75, { color: C.goldHi, align: 'center' });
-    const ratio = this.shownScore / run.goal;
-    const fill = ratio >= 1 ? 'bar_fill_mint' : boss ? 'bar_fill_violet' : 'bar_fill_gold';
-    drawBar(ui.g, ui.assets.sprite('bar_frame_64x10'), ui.assets.sprite(fill), 11, 87, ratio);
-    ui.rule(14, 100, 58);
+    // GOAL on one line; turns crimson under an Audited Goal.
+    ui.text('GOAL', 12, 35, { color: auditedGoal ? C.redHi : C.slate100 });
+    ui.text(formatCompact(run.goal), 74, 35, {
+      color: auditedGoal ? C.redHi : C.bone100,
+      align: 'right',
+    });
+
+    // Score bar flames burn behind the bar once the cascade breaks the goal.
+    const barFlames = this.cascade !== null && this.cascade.goalBroken;
+    if (barFlames) {
+      const flame = ui.assets.anim('vfx_mult_flame_loop');
+      drawAnim(ui.g, flame, ui.time, 13, 49);
+      drawAnim(ui.g, flame, ui.time + 280, 39, 49);
+    }
+
+    ui.text('SCORE', cx, 46, { color: C.slate100, align: 'center', outline: barFlames });
+    ui.text(formatCompact(this.scoreOdo.value), cx, 55, {
+      color: C.goldHi,
+      align: 'center',
+      outline: barFlames,
+    });
+
+    const barScore =
+      this.cascade && this.cascade.total === null
+        ? this.cascade.scoreBefore + Math.floor(this.cascade.pipsOdo.value * this.cascade.multOdo.value)
+        : this.scoreOdo.value;
+    const ratio = barScore / Math.max(1, run.goal);
+    const fill = barFlames || ratio >= 1 ? 'bar_fill_mint' : boss ? 'bar_fill_violet' : 'bar_fill_gold';
+    drawBar(ui.g, ui.assets.sprite('bar_frame_64x10'), ui.assets.sprite(fill), 11, 66, ratio);
+    ui.rule(14, 79, 58);
 
     // Hands as hearts: running out of them is what ends a run.
     const hearts = Math.max(4, run.handsLeft);
     for (let i = 0; i < hearts; i++) {
-      ui.sprite(i < run.handsLeft ? 'icon_heart_full' : 'icon_heart_empty', cx - hearts * 6.5 + i * 13, 103);
+      ui.sprite(i < run.handsLeft ? 'icon_heart_full' : 'icon_heart_empty', cx - hearts * 6.5 + i * 13, 82);
     }
-    const hands = ui.region('hands-left', { x: 12, y: 102, w: 62, h: 13 }, { disabled: true, nav: false });
+    const hands = ui.region('hands-left', { x: 12, y: 81, w: 62, h: 13 }, { disabled: true, nav: false });
     ui.tip(hands, {
-      anchor: { x: 12, y: 102, w: 62, h: 13 },
+      anchor: { x: 12, y: 81, w: 62, h: 13 },
       title: `Hands left: ${run.handsLeft}`,
       body: 'Each Keep spends one. None left below the goal is a Bust.',
     });
-    ui.text('ROLLS', 13, 119, { color: C.slate100 });
-    ui.text(String(run.rerollsLeft), 60, 119, { align: 'right' });
-    ui.sprite('icon_die_mini', 62, 116);
-    ui.rule(14, 130, 58);
 
-    this.drawMultBox(ui, cx);
-    // After the flames, so gold earned mid-combo can be read through them.
-    const outline = this.cascade !== null;
-    ui.text('GOLD', 13, 135, { color: C.slate100, outline });
-    ui.text(`$${Math.round(this.shownGold)}`, 73, 135, { color: C.goldHi, align: 'right', outline });
-  }
+    ui.text('ROLLS', 13, 98, { color: C.slate100 });
+    ui.text(String(run.rerollsLeft), 60, 98, { align: 'right' });
+    ui.sprite('icon_die_mini', 62, 95);
 
-  private drawMultBox(ui: Ui, cx: number): void {
-    const { g } = ui;
-    const mult = this.cascade?.mult ?? this.preview?.mult ?? 0;
-    const hot = this.cascade !== null && mult >= 8;
-    if (hot) {
-      const flame = ui.assets.anim('vfx_mult_flame_loop');
-      drawAnim(g, flame, ui.time, 11, 128);
-      drawAnim(g, flame, ui.time + 250, 27, 126);
-      drawAnim(g, flame, ui.time + 500, 43, 128);
-    }
-    g.fillStyle = C.ink;
-    g.fillRect(14, 151, 58, 17);
-    g.fillStyle = C.red;
-    g.fillRect(15, 152, 56, 15);
-    g.fillStyle = C.blood;
-    g.fillRect(16, 153, 54, 13);
-    const hop = this.cascade && ui.time - this.cascade.multAt < 90 ? 1 : 0;
-    ui.text(mult ? `×${formatMult(mult)}` : '-', cx, 156 - hop, {
-      color: hop ? C.bone100 : C.goldHi,
-      align: 'center',
-    });
+    const mult = this.cascade ? this.cascade.multOdo.value : (this.preview?.mult ?? 0);
+    const gaugeState = {
+      shownHeat: this.shownHeat,
+      mult,
+      multHop: this.cascade !== null && ui.time - this.cascade.multAt < 90,
+      cascadeHot: this.cascade !== null && mult >= 8,
+      flare: ui.time < this.heatFlareUntil,
+    };
+    const flamesActive = hasHeatFlames(gaugeState);
+
+    // Draw flames before GOLD, HEAT, gauge and mult box so every number stays readable.
+    drawHeatFlames(ui, gaugeState);
+
+    const goldVal = Math.round(this.shownGold);
+    const goldStr = goldVal > 9999 ? `$${formatCompact(goldVal)}` : `$${goldVal}`;
+    ui.text('GOLD', 13, 109, { color: C.slate100, outline: flamesActive });
+    ui.text(goldStr, 73, 109, { color: C.goldHi, align: 'right', outline: flamesActive });
+    ui.rule(14, 120, 58);
+
+    drawHeatGauge(ui, run, this.shownHeat, flamesActive);
+    drawMultBox(ui, gaugeState);
   }
 
   private drawPreview(ui: Ui): void {
@@ -1001,8 +1400,14 @@ export class GameplayScene implements Scene {
       }
       return;
     }
-    ui.text(p.name, rect.x + 7, y, { color: C.goldHi });
-    ui.text(`^b${p.pips}^0 × ^r${formatMult(p.mult)}^0`, rect.x + rect.w - 7, y, {
+    const pipsText = formatCompact(p.pips);
+    const multText = formatMult(p.mult);
+    const rightText = `^b${pipsText}^0 × ^r${multText}^0`;
+    const numW = this.game.font.measure(`${pipsText} × ${multText}`);
+    if (this.game.font.measure(p.name) + numW + 8 <= rect.w - 14) {
+      ui.text(p.name, rect.x + 7, y, { color: C.goldHi });
+    }
+    ui.text(rightText, rect.x + rect.w - 7, y, {
       color: C.slate300,
       align: 'right',
     });
@@ -1015,16 +1420,18 @@ export class GameplayScene implements Scene {
 
   private drawCascadeLine(ui: Ui, c: Cascade, x: number, y: number, w: number): void {
     if (c.total !== null) {
-      ui.text(`+${formatNumber(c.total)}`, x + w / 2, y, { color: C.goldHi, align: 'center' });
+      ui.text(`+${formatCompact(c.total)}`, x + w / 2, y, { color: C.goldHi, align: 'center' });
       return;
     }
-    const pips = formatCompact(c.pips);
-    const mult = formatMult(c.mult);
+    const pips = formatCompact(c.pipsOdo.value);
+    const mult = formatMult(c.multOdo.value);
     const right = x + w - 7;
     const multWidth = this.game.font.measure(mult);
     const numbers = this.game.font.measure(`${pips} × ${mult}`);
     // Long combos need the room more than the hand's name does.
-    if (this.game.font.measure(c.name) + numbers + 8 <= w - 14) ui.text(c.name, x + 7, y, { color: C.goldHi });
+    if (this.game.font.measure(c.name) + numbers + 8 <= w - 14) {
+      ui.text(c.name, x + 7, y, { color: C.goldHi });
+    }
     const pipHop = ui.time - c.pipsAt < 90 ? 1 : 0;
     const multHop = ui.time - c.multAt < 90 ? 1 : 0;
     ui.text(mult, right, y - multHop, { color: multHop ? C.bone100 : C.redHi, align: 'right' });
@@ -1036,15 +1443,50 @@ export class GameplayScene implements Scene {
   }
 
   private drawDock(ui: Ui): void {
+    const watched = this.view.heat.audit === 'watched_hands';
     const clicked = drawCheatDock(ui, this.view.cheats, 135, 115, {
       active: this.targeting?.slot ?? null,
-      interactive: !this.seq.busy && this.run.phase === 'playing',
+      interactive: !this.seq.busy && this.run.phase === 'playing' && !watched,
     });
+    if (watched) {
+      for (let slot = 0; slot < MAX_CHEATS; slot++) {
+        ui.sprite('panel_slot_locked', 135 + 7 + slot * 30, 115 + 4);
+      }
+    }
     if (clicked) this.clickCheat(clicked.slot);
   }
 
   private drawButtons(ui: Ui): void {
     const busy = this.seq.busy || this.clear !== null || this.run.phase !== 'playing';
+
+    // Left column: BRIBE and BAG under the tray.
+    const bribeBlocked = bribeBlocker(this.run);
+    const bCost = bribeCost(this.view);
+    const bribeBtn = ui.button('bribe', 'BRIBE', 89, 132, 42, 'gold', {
+      disabled: busy || bribeBlocked !== null,
+      nav: false,
+    });
+    ui.tip(bribeBtn, {
+      anchor: { x: 89, y: 132, w: 42, h: 18 },
+      title: 'Bribe',
+      tag: '[P]',
+      body: bribeBlocked ?? `Pay ^y$${bCost}^0 to vent 35% Heat. Once per round.`,
+    });
+    this.vfx.drawBadge(ui.g, `$${bCost}`, 'gold', 124, 123);
+    if (bribeBtn.clicked) this.bribe();
+
+    const bagBtn = ui.button('bag', 'BAG', 89, 154, 42, 'slate', {
+      disabled: this.seq.busy,
+      nav: false,
+    });
+    ui.tip(bagBtn, {
+      anchor: { x: 89, y: 154, w: 42, h: 18 },
+      title: 'Bag',
+      tag: '[B]',
+      body: 'Inspect every die in your bag and its face odds.',
+    });
+    if (bagBtn.clicked) this.openBag();
+
     const blocked = rollBlocker(this.run);
     const cost = rollCost(this.run);
     const roll = this.actionButton(ui, 'roll', 'ROLL', 138, 'vermilion', 'btn_roll_label', busy || blocked !== null);
@@ -1092,15 +1534,13 @@ export class GameplayScene implements Scene {
     return r;
   }
 
-  /** A little pile that grows with your gold. */
+  /** Compact chip pile tucked above BRIBE. */
   private drawChips(ui: Ui): void {
     const gold = this.view.gold;
     const pile: [string, number, number, number][] = [
-      ['vermilion', 92, 131, 1],
-      ['gold', 108, 135, 6],
-      ['mint', 96, 145, 12],
-      ['violet', 112, 149, 20],
-      ['ivory', 98, 159, 30],
+      ['vermilion', 90, 111, 1],
+      ['gold', 102, 113, 6],
+      ['mint', 96, 117, 15],
     ];
     for (const [color, x, y, from] of pile) {
       if (gold >= from) ui.sprite(`chip_${color}_${gold >= from + 4 ? 'stack' : 'single'}`, x, y);
@@ -1119,34 +1559,6 @@ export class GameplayScene implements Scene {
     });
     banner.lines.forEach((line, i) => {
       ui.text(line, TRAY.x + TRAY.w / 2, y + 21 + i * 10, { align: 'center' });
-    });
-  }
-
-  private drawClear(ui: Ui, clear: { payout: Payout; t: number }): void {
-    const { payout, t } = clear;
-    const [x, y, w] = [89, 36, 164];
-    ui.modal(() => {
-      ui.panel('panel_highlight_9s', x, y, w, 114);
-      ui.text('ROUND CLEAR!', x + w / 2, y + 9, { color: C.goldHi, align: 'center' });
-      ui.rule(x + 8, y + 20, w - 16, C.slate500);
-      const rows: [string, string, number][] = [
-        ['Payout', 'icon_star', payout.base],
-        [`Hands left`, 'icon_heart_full', payout.hands],
-        ['Interest', 'icon_coin', payout.interest],
-      ];
-      rows.forEach(([label, icon, value], i) => {
-        if (t < (i + 1) * 260) return;
-        ui.sprite(icon, x + 10, y + 24 + i * 14);
-        ui.text(label, x + 26, y + 27 + i * 14, { color: C.bone500 });
-        ui.text(`$${value}`, x + w - 12, y + 27 + i * 14, { color: C.goldHi, align: 'right' });
-      });
-      if (t >= 4 * 260) {
-        ui.rule(x + 8, y + 68, w - 16);
-        ui.text('Total', x + 26, y + 73);
-        ui.text(`$${payout.total}`, x + w - 12, y + 73, { color: C.goldHi, align: 'right' });
-      }
-      const shop = this.actionButton(ui, 'collect', 'SHOP', x + 56, 'gold', 'btn_shop_label', false, y + 88);
-      if (shop.clicked) this.collect();
     });
   }
 
