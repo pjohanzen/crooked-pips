@@ -127,16 +127,16 @@ export class Player {
     await this.wait(60);
   }
 
-  /** A click, or a tap on a touch screen. */
-  async tap(spot: Spot, settle = 300): Promise<void> {
+  /** A click, or a tap on a touch screen. `hold` is how long the button or finger stays down. */
+  async tap(spot: Spot, settle = 300, hold = 40): Promise<void> {
     if (this.device.touch) {
       await this.touch('touchStart', spot);
-      await this.wait(40);
+      await this.wait(hold);
       await this.touch('touchEnd');
     } else {
       await this.hover(spot);
       await this.page.mouse.down();
-      await this.wait(40);
+      await this.wait(hold);
       await this.page.mouse.up();
     }
     await this.wait(settle);

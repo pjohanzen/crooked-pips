@@ -193,6 +193,16 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     expect(kept.handsLeft).toBe(before.handsLeft - 1);
   });
 
+  scenario('a second press that outlasts the roll does not roll again', { run: qa.dragTable() }, async (p) => {
+    // It lands on a dimmed ROLL and hurries the dice, so ROLL is live again before the finger lifts.
+    for (const hold of [100, 160, 250]) {
+      await loadState(p, qa.dragTable(), 1);
+      await p.tap(ROLL, 15);
+      await p.tap(ROLL, 700, hold);
+      expect((await p.run()).rerollsUsed, `held for ${hold} ms`).toBe(1);
+    }
+  });
+
   scenario('Escape mid-drag, drag off-screen, drag across phase change', { run: qa.dragTable() }, async (p) => {
     const start = await p.run();
     const startDice = diceIds(start);

@@ -1129,6 +1129,8 @@ export class GameplayScene implements Scene {
         nav: false,
         draggable: canDrag,
         inspectable: canDrag,
+        // Pressed just before it lands: lock it.
+        eager: true,
       });
       if (r.hot) this.hoveredDieId = die.id;
       if (r.inspected) {

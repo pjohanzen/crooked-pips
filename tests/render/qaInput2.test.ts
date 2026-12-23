@@ -483,6 +483,30 @@ describe('2. Ui held, drag, slider, and long press (src/render/ui.ts)', () => {
     expect(h.frame(draw)).toEqual({ drag: null, x: 200 });
   });
 
+  it('a press that began on a disabled button does not click it once it comes alive', () => {
+    const h = makeHarness();
+    const draw = (disabled: boolean, eager = false) => () => h.ui.region('roll', BTN_A, { disabled, eager });
+    h.frame(draw(true));
+    h.down(25, 20);
+    h.frame(draw(true));
+    expect(h.frame(draw(false)).held).toBe(false);
+    h.up(25, 20);
+    expect(h.frame(draw(false)).clicked).toBe(false);
+
+    // The next press is an ordinary one.
+    h.down(25, 20);
+    h.up(25, 20);
+    expect(h.frame(draw(false)).clicked).toBe(true);
+
+    // A die may be pressed just before it lands.
+    h.frame(draw(true, true));
+    h.down(25, 20);
+    h.frame(draw(true, true));
+    h.frame(draw(false, true));
+    h.up(25, 20);
+    expect(h.frame(draw(false, true)).clicked).toBe(true);
+  });
+
   it('slider does not jump when pointer moves away after release or leaves on touch', () => {
     const h = makeHarness();
     let val = 0.5;

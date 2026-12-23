@@ -14,6 +14,7 @@ interface Region extends Rect {
   nav: boolean;
   draggable: boolean;
   inspectable: boolean;
+  eager: boolean;
 }
 
 export interface Response {
@@ -33,6 +34,8 @@ export interface RegionOptions {
   draggable?: boolean;
   /** Reports right-clicks and long presses as `inspected`. A long press is then not a click. */
   inspectable?: boolean;
+  /** A press that began while it was still disabled counts too. */
+  eager?: boolean;
 }
 
 export type Skin = 'vermilion' | 'mint' | 'gold' | 'slate' | 'dark';
@@ -75,6 +78,9 @@ export class Ui {
   private liveLayer = 0;
   private hotId: string | null = null;
   private heldId: string | null = null;
+  /** The press began on something disabled. Letting go once it is live again must not click it. */
+  private tooEarly = false;
+  private refused = false;
   private clickedId: string | null = null;
   private dragId: string | null = null;
   private droppedId: string | null = null;
@@ -107,17 +113,20 @@ export class Ui {
     this.tooltip = null;
     this.tipsEnabled = true;
     this.clickedId = null;
+    this.refused = false;
     this.droppedId = null;
     this.releasedId = null;
 
     const { input } = this;
     const top = this.topRegions();
-    const at = ({ x, y }: { x: number; y: number }): string | null =>
-      top.findLast((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)?.id ?? null;
-    this.hotId = input.away ? null : at(input);
+    const at = ({ x, y }: { x: number; y: number }): Region | undefined =>
+      top.findLast((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+    this.hotId = (input.away ? null : at(input)?.id) ?? null;
     if (input.moved || input.pressed) this.focusVisible = false;
     if (input.pressed) {
-      this.heldId = at(input.pressedAt);
+      const target = at(input.pressedAt);
+      this.heldId = target?.id ?? null;
+      this.tooEarly = target !== undefined && target.disabled && !target.eager;
       this.pressedAt = this.time;
     }
     // A cancelled touch or a window that lost focus: no release will come.
@@ -126,7 +135,10 @@ export class Ui {
     this.trackLongPress(top);
     if (input.released) {
       if (this.dragId !== null) this.droppedId = this.dragId;
-      else if (this.heldId !== null && this.heldId === at(input.releasedAt)) this.clickedId = this.heldId;
+      else if (this.heldId !== null && this.heldId === at(input.releasedAt)?.id) {
+        this.clickedId = this.heldId;
+        this.refused = this.tooEarly;
+      }
       this.releasedId = this.heldId;
       this.heldId = null;
       this.dragId = null;
@@ -186,15 +198,17 @@ export class Ui {
       nav: options.nav ?? true,
       draggable: options.draggable ?? false,
       inspectable: options.inspectable ?? false,
+      eager: options.eager ?? false,
     });
     // A covered screen may use the same ids as what covers it. Only the top one answers.
     if (this.layer !== this.liveLayer) return { hot: false, held: false, clicked: false, inspected: false };
     const clicked = this.clickedId === id;
-    if (clicked) this.playSound(disabled ? 'denied' : 'click');
+    const denied = disabled || this.refused;
+    if (clicked) this.playSound(denied ? 'denied' : 'click');
     return {
       hot: this.activeId() === id,
-      held: !disabled && this.heldId === id && this.hotId === id,
-      clicked: clicked && !disabled,
+      held: !disabled && !this.tooEarly && this.heldId === id && this.hotId === id,
+      clicked: clicked && !denied,
       inspected: this.inspectedId === id && !disabled,
     };
   }
