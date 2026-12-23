@@ -6,7 +6,13 @@ import { HAND_ORDER } from '../../src/engine/catalog';
 import type { CanvasHost } from '../../src/render/canvasHost';
 import { Input } from '../../src/render/input';
 import { Ui } from '../../src/render/ui';
-import { handLabel } from '../../src/scenes/handLevelsModal';
+import type { Game } from '../../src/scenes/game';
+import { HandLevelsOverlay, handLabel } from '../../src/scenes/handLevelsModal';
+import { HelpOverlay } from '../../src/scenes/helpOverlay';
+import { OptionsOverlay } from '../../src/scenes/optionsOverlay';
+import { PauseOverlay } from '../../src/scenes/pauseOverlay';
+import { SceneManager } from '../../src/scenes/sceneManager';
+import { createRun } from '../../src/engine/runMachine';
 
 type Listener = (event: unknown) => void;
 
@@ -524,5 +530,33 @@ describe('handLabel monotonicity', () => {
         }
       }
     }
+  });
+});
+
+describe('Overlay starting focus', () => {
+  it.fails('DEFECT: OptionsOverlay omits readonly focus, leaving ui.focusId null on open', () => {
+    const h = makeHarness();
+    const game = { ui: h.ui, input: h.input } as unknown as Game;
+    const scenes = new SceneManager(game);
+    const run = createRun({ seed: 'FOCUS01', deck: 'street_hustler', stake: 'ivory' });
+
+    const pause = new PauseOverlay(game, run);
+    const hands = new HandLevelsOverlay(game, run);
+    const help = new HelpOverlay(game);
+    const options = new OptionsOverlay(game);
+
+    scenes.open(pause);
+    expect(h.ui.focusId).toBe('resume');
+    scenes.open(hands);
+    expect(h.ui.focusId).toBe('hands-done');
+    scenes.close();
+    expect(h.ui.focusId).toBe('resume');
+    scenes.open(help);
+    expect(h.ui.focusId).toBe('help-done');
+    scenes.close();
+    expect(h.ui.focusId).toBe('resume');
+
+    scenes.open(options);
+    expect(h.ui.focusId).not.toBeNull();
   });
 });
