@@ -14,6 +14,8 @@ export interface Scene {
 }
 
 export interface Overlay {
+  /** Where the keyboard starts. */
+  readonly focus?: string;
   draw(ui: Ui): void;
   back(): void;
 }
@@ -44,7 +46,7 @@ export class SceneManager {
 
   open(overlay: Overlay): void {
     this.overlays.push({ overlay, focus: this.game.ui.focusId });
-    this.game.ui.focusId = null;
+    this.game.ui.focusId = overlay.focus ?? null;
   }
 
   close(): void {
@@ -79,6 +81,8 @@ export class SceneManager {
         overlay.draw(ui);
       });
     }
+    // The scene underneath may have turned arrow navigation off for itself.
+    if (this.hasOverlay) ui.navEnabled = true;
     ui.end();
     this.game.toasts.update(dt);
     this.game.toasts.draw(ui);

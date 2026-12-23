@@ -72,6 +72,7 @@ export function forgeNextHint(
 
 /** Sculpts one die at a time: carve, clone, stamp or weight a side of its net. */
 export class ForgeOverlay implements Overlay {
+  readonly focus = 'tool-carve';
   private selectedDieId: number | null;
   private tool: ForgeKind = 'carve';
   private slot: FaceSlot | null = null;
@@ -94,7 +95,6 @@ export class ForgeOverlay implements Overlay {
       run.dice[0] ??
       null;
     this.selectedDieId = initial?.id ?? null;
-    game.ui.focusId = 'tool-carve';
   }
 
   back(): void {
@@ -359,6 +359,7 @@ export class ForgeOverlay implements Overlay {
 
 /** Read-only look at every die in the bag: its net and the live odds of each side. */
 export class BagOverlay implements Overlay {
+  readonly focus = 'bag-done';
   private index: number;
 
   constructor(
@@ -368,7 +369,6 @@ export class BagOverlay implements Overlay {
   ) {
     const found = dieId !== null ? run.dice.findIndex((d) => d.id === dieId) : -1;
     this.index = found >= 0 ? found : 0;
-    game.ui.focusId = 'bag-done';
   }
 
   back(): void {

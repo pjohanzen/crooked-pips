@@ -27,16 +27,17 @@ export function handLabel(
   room: number,
   measure: (s: string) => number,
 ): { name: string; tag: string } {
-  const { name, shortName = name } = HANDS[rank];
+  const { name, shortNames = [] } = HANDS[rank];
+  const names = [name, ...shortNames];
   const tag = `LV.${level}`;
-  for (const n of [name, shortName]) {
-    if (measure(n) + LABEL_GAP + measure(tag) <= room) return { name: n, tag };
-  }
-  return { name: measure(shortName) <= room ? shortName : '', tag: '' };
+  const tagged = names.find((n) => measure(n) + LABEL_GAP + measure(tag) <= room);
+  if (tagged) return { name: tagged, tag };
+  return { name: names.find((n) => measure(n) <= room) ?? '', tag: '' };
 }
 
 /** The hand table, strongest first: level, upgraded base and times played. */
 export class HandLevelsOverlay implements Overlay {
+  readonly focus = 'hands-done';
   private selected: HandRank;
 
   constructor(
@@ -45,7 +46,6 @@ export class HandLevelsOverlay implements Overlay {
     private readonly current: HandRank | null = null,
   ) {
     this.selected = current ?? DESCENDING[0]!;
-    game.ui.focusId = 'hands-done';
   }
 
   back(): void {

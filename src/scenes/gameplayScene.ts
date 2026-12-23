@@ -21,7 +21,6 @@ import {
   rollCost,
 } from '../engine/runMachine';
 import { formatMult } from '../engine/scoring';
-import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { cascadeDelay } from '../render/cascade';
 import { Odometer, formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
@@ -101,6 +100,8 @@ interface Cascade {
   /** Time of the last change to each number, for the little hop. */
   pipsAt: number;
   multAt: number;
+  /** The least room the hand's name has had so far. It only gets shorter, so it never flickers. */
+  nameRoom: number;
 }
 
 interface Targeting {
@@ -770,6 +771,7 @@ export class GameplayScene implements Scene {
       total: null,
       pipsAt: ui.time,
       multAt: ui.time,
+      nameRoom: Infinity,
     };
     const cascade = this.cascade;
     let prevPips = base.pips;
@@ -1418,13 +1420,10 @@ export class GameplayScene implements Scene {
       ui.text(`+${formatCompact(c.total)}`, x + w / 2, y, { color: C.goldHi, align: 'center' });
       return;
     }
-    this.drawHandLine(ui, c.rank, { pips: c.pipsOdo.value, mult: c.multOdo.value }, x, y, w, {
-      pips: ui.time - c.pipsAt < 90,
-      mult: ui.time - c.multAt < 90,
-    });
+    this.drawHandLine(ui, c.rank, { pips: c.pipsOdo.value, mult: c.multOdo.value }, x, y, w, c);
   }
 
-  /** The hand's name and level on the left, its pips × mult on the right. A number that just changed hops. */
+  /** The hand's name and level on the left, its pips × mult on the right. In a cascade, a number that just changed hops. */
   private drawHandLine(
     ui: Ui,
     rank: HandRank,
@@ -1432,7 +1431,7 @@ export class GameplayScene implements Scene {
     x: number,
     y: number,
     w: number,
-    hop = { pips: false, mult: false },
+    cascade: Cascade | null = null,
   ): void {
     const measure = (s: string): number => this.game.font.measure(s);
     const pips = formatCompact(value.pips);
@@ -1441,16 +1440,20 @@ export class GameplayScene implements Scene {
     const right = x + w - 5;
     const cross = right - measure(mult) - 3;
     const pipsRight = cross - measure('×') - 3;
-    const room = pipsRight - measure(pips) - 4 - left;
+    let room = pipsRight - measure(pips) - 4 - left;
+    if (cascade) room = cascade.nameRoom = Math.min(cascade.nameRoom, room);
 
     const level = this.view.handLevels[rank];
     const { name, tag } = handLabel(rank, level, room, measure);
     ui.text(name, left, y, { color: C.goldHi });
     ui.text(tag, left + measure(name) + LABEL_GAP, y, { color: level > 1 ? C.mintHi : C.slate300 });
 
-    ui.text(mult, right, y - (hop.mult ? 1 : 0), { color: hop.mult ? C.bone100 : C.redHi, align: 'right' });
+    const hops = (at: number): boolean => ui.time - at < 90;
+    const multHop = cascade !== null && hops(cascade.multAt);
+    const pipHop = cascade !== null && hops(cascade.pipsAt);
+    ui.text(mult, right, y - (multHop ? 1 : 0), { color: multHop ? C.bone100 : C.redHi, align: 'right' });
     ui.text('×', cross, y, { color: C.slate300, align: 'right' });
-    ui.text(pips, pipsRight, y - (hop.pips ? 1 : 0), { color: hop.pips ? C.bone100 : C.ice, align: 'right' });
+    ui.text(pips, pipsRight, y - (pipHop ? 1 : 0), { color: pipHop ? C.bone100 : C.ice, align: 'right' });
   }
 
   private drawDock(ui: Ui): void {
@@ -1576,13 +1579,13 @@ export class GameplayScene implements Scene {
     const view = this.dieView(id);
     if (!view) return;
     ui.modal(() => {
-      if (ui.region('bend-cancel', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
-        this.targeting = null;
-      }
       const [w, h] = [70, 46];
       const x = Math.round(Math.max(89, Math.min(311 - w, view.x + 12 - w / 2)));
       const y = 20;
-      ui.panel('panel_highlight_9s', x, y, w, h);
+      if (ui.popup('bend', { x, y, w, h })) {
+        this.targeting = null;
+        return;
+      }
       for (const [delta, ox] of [[-1, 6], [1, 38]] as const) {
         const rect = { x: x + ox, y: y + 5, w: 26, h: 36 };
         const r = ui.region(delta < 0 ? 'bend-' : 'bend+', rect);

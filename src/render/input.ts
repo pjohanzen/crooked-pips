@@ -9,9 +9,14 @@ export interface KeyPress {
 export class Input {
   x = -1;
   y = -1;
+  /** No pointer over the game: a lifted finger, or a mouse that left. */
+  away = true;
   down = false;
   pressed = false;
   released = false;
+  /** Where the last press and release were. By the next frame a quick pointer is already somewhere else. */
+  pressedAt = { x: -1, y: -1 };
+  releasedAt = { x: -1, y: -1 };
   cancelled = false;
   moved = false;
   keys: KeyPress[] = [];
@@ -25,27 +30,38 @@ export class Input {
       if (Math.abs(p.x - this.x) + Math.abs(p.y - this.y) > 0.2) this.moved = true;
       this.x = p.x;
       this.y = p.y;
+      this.away = false;
       this.left = false;
     };
     const canvas = host.canvas;
-    canvas.addEventListener('pointermove', track);
-    canvas.addEventListener('pointerdown', (e) => {
-      onGesture();
-      track(e);
-      if (e.button === 2) {
-        this.cancelled = true;
-        return;
-      }
+    const press = (e: PointerEvent): void => {
+      if (e.button === 2) this.cancelled = true;
       if (e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       this.down = true;
       this.pressed = true;
-    });
-    canvas.addEventListener('pointerup', (e) => {
-      track(e);
+      this.pressedAt = { x: this.x, y: this.y };
+    };
+    const release = (e: PointerEvent): void => {
       if (e.button !== 0) return;
       this.down = false;
       this.released = true;
+      this.releasedAt = { x: this.x, y: this.y };
+    };
+    canvas.addEventListener('pointermove', (e) => {
+      track(e);
+      // While one mouse button is down, browsers report the others as a move.
+      if (e.button === 0) (e.buttons & 1 ? press : release)(e);
+      else if (e.button === 2 && e.buttons & 2) press(e);
+    });
+    canvas.addEventListener('pointerdown', (e) => {
+      onGesture();
+      track(e);
+      press(e);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      track(e);
+      release(e);
     });
     canvas.addEventListener('pointercancel', () => (this.down = false));
     // A lifted finger leaves in the same instant, before a frame has seen where the tap was.
@@ -103,6 +119,7 @@ export class Input {
   endFrame(): void {
     if (this.left) {
       this.left = false;
+      this.away = true;
       this.x = -1;
       this.y = -1;
     }

@@ -45,8 +45,8 @@ export const GLASS_CRACK_SHATTER_ODDS = 0.5;
 
 export interface HandDef {
   name: string;
-  /** For the table, when a high level leaves no room for the whole name. */
-  shortName?: string;
+  /** For the table, longest first, when a high level or a big combo leaves no room for the whole name. */
+  shortNames?: readonly string[];
   pips: number;
   mult: number;
   hint: string;
@@ -100,7 +100,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   three_kind: {
     name: 'Three of a Kind',
-    shortName: '3 of a Kind',
+    shortNames: ['3 of a Kind', '3 Alike'],
     pips: 60,
     mult: 2.5,
     hint: '3 alike',
@@ -110,7 +110,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   small_straight: {
     name: 'Small Straight',
-    shortName: 'S. Straight',
+    shortNames: ['S.Straight'],
     pips: 80,
     mult: 3,
     hint: '4 in a row',
@@ -120,6 +120,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   full_house: {
     name: 'Full House',
+    shortNames: ['F.House'],
     pips: 100,
     mult: 3.5,
     hint: '3 + 2 alike',
@@ -129,7 +130,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   large_straight: {
     name: 'Large Straight',
-    shortName: 'L. Straight',
+    shortNames: ['L.Straight'],
     pips: 130,
     mult: 4,
     hint: '5 in a row',
@@ -139,7 +140,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   four_kind: {
     name: 'Four of a Kind',
-    shortName: '4 of a Kind',
+    shortNames: ['4 of a Kind', '4 Alike'],
     pips: 160,
     mult: 4.5,
     hint: '4 alike',
@@ -149,6 +150,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   five_kind: {
     name: 'Crooked Flush',
+    shortNames: ['C.Flush'],
     pips: 240,
     mult: 6,
     hint: '5 alike',
@@ -158,6 +160,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   house_break: {
     name: 'House Break',
+    shortNames: ['H.Break'],
     pips: 400,
     mult: 8,
     hint: '6 alike or 3 specials',

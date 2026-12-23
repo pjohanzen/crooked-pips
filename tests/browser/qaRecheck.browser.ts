@@ -95,8 +95,6 @@ function readLine(p: Player, ms = 0): Promise<Line[]> {
 describe.concurrent.each(DEVICES)('$name', (device) => {
   const scenario = (name: string, saves: Saves, play: (p: Player) => Promise<void>): void =>
     it(name, () => playTest(device, url, saves, play), 90_000);
-  const defect = (name: string, saves: Saves, play: (p: Player) => Promise<void>): void =>
-    it.fails(`DEFECT: ${name}`, () => playTest(device, url, saves, play), 90_000);
   const shop = menus.shopFullSlots;
 
   // --- 1 and 2: layers and taps outside -----------------------------------------------------------
@@ -269,7 +267,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await p.shot('no_tip');
     });
 
-    defect('a right click puts a dragged relic back', { run: qa.dragTable() }, async (p) => {
+    scenario('a right click puts a dragged relic back', { run: qa.dragTable() }, async (p) => {
       await p.hover(relic(0));
       await p.page.mouse.down();
       await p.wait(60);
@@ -284,27 +282,36 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     });
   }
 
-  // --- Defects in layers, focus and pop-ups -------------------------------------------------------
+  // --- Layers, focus and pop-ups: what was broken once -------------------------------------------------------
 
-  defect('a second tap on the right arrow of the relic pop-up does not sell the relic', { run: shop() }, async (p) => {
+  scenario('a quick drag picks up what was pressed, not what lies under the pointer a frame later', { run: qa.dragTable() }, async (p) => {
+    // The first step of this drag already leaves the relic, often before a frame has seen the press.
+    for (let i = 0; i < 6; i++) {
+      const before = uids(await p.run());
+      await p.drag(relic(4), relic(0));
+      expect(uids(await p.run())).toEqual([before[4], ...before.slice(0, 4)]);
+    }
+  });
+  scenario('a second tap on the right arrow of the relic pop-up does not sell the relic', { run: shop() }, async (p) => {
     await p.tap(relic(1));
     await p.tap([176, 48]);
     expect(uids(await p.run())).toEqual([1, 3, 2, 4, 5]);
     await p.tap([176, 48]);
-    expect((await p.run()).relics.length).toBe(5);
+    // The pop-up stays put, so the same spot moves the relic again.
+    expect(uids(await p.run())).toEqual([1, 3, 4, 2, 5]);
   });
 
   /** Opens Options from Pause with keys alone, then sets the volume to prove that it is open. */
   const optionsByKeyboard = async (p: Player): Promise<void> => {
     await p.key('Escape');
-    // Seed, RESUME, HANDS, HELP, OPTIONS.
-    for (let i = 0; i < 5; i++) await p.key('Tab', 100);
+    // From RESUME to HANDS, HELP and OPTIONS.
+    for (let i = 0; i < 3; i++) await p.key('Tab', 100);
     await p.key('Enter');
     await p.drag([190, 65], [230, 65]);
     expect(await sfx(p)).toBe(1);
   };
   scenario('the keyboard works in Pause in the shop', { run: shop() }, optionsByKeyboard);
-  defect('the keyboard works in Pause on the table', { run: qa.dragTable() }, optionsByKeyboard);
+  scenario('the keyboard works in Pause on the table', { run: qa.dragTable() }, optionsByKeyboard);
 
   /** Goes once round PLAY, SKIP, BAG and HANDS, then presses Enter on PLAY. */
   const playByKeyboard = async (p: Player, between: () => Promise<void>): Promise<void> => {
@@ -314,14 +321,20 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     expect(await phase(p)).toBe('playing');
   };
   scenario('Enter on PLAY starts the round', { run: qa.stageOf(1) }, (p) => playByKeyboard(p, async () => {}));
-  defect('the focus is back on PLAY after Pause closes', { run: qa.stageOf(1) }, (p) =>
+  scenario('Pause opened by keyboard starts on RESUME', { run: qa.stageOf(1) }, (p) =>
+    playByKeyboard(p, async () => {
+      await p.key('Escape');
+      await p.key('Enter');
+    }),
+  );
+  scenario('the focus is back on PLAY after Pause closes', { run: qa.stageOf(1) }, (p) =>
     playByKeyboard(p, async () => {
       await p.key('Escape');
       await p.key('Escape');
     }),
   );
 
-  defect('a tap between the two faces of the Vial does not close it', { run: qa.cheatsTable(['mercury_vial']) }, async (p) => {
+  scenario('a tap between the two faces of the Vial does not close it', { run: qa.cheatsTable(['mercury_vial']) }, async (p) => {
     await p.tap(cheatSlot(0));
     await p.tap(die(2));
     await p.tap([200, 43]);
@@ -336,7 +349,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
   });
 
   if (device.touch) {
-    defect('a tap on the black area around the game closes a pop-up', { run: shop() }, async (p) => {
+    scenario('a tap on the black area around the game closes a pop-up', { run: shop() }, async (p) => {
       await p.tap(TABLE.pause);
       await p.tap([160, -60]);
       expect(await layersOpen(p)).toBe(0);
@@ -394,7 +407,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     expect((await p.until((r) => r.stats.handsPlayed === 1)).score).toBeGreaterThan(1e15);
   });
 
-  defect('Crooked Flush at level 20 shows its level before KEEP', { run: qa.handRankTable('five_kind', 20) }, async (p) => {
+  scenario('Crooked Flush at level 20 shows its level before KEEP', { run: qa.handRankTable('five_kind', 20) }, async (p) => {
     expect((await readLine(p))[0]!.level).toBe(true);
   });
 

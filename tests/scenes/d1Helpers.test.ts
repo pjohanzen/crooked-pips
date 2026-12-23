@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HAND_ORDER, handBase } from '../../src/engine/catalog';
+import { HAND_ORDER, MAX_HAND_LEVEL, handBase } from '../../src/engine/catalog';
 import { createDie, hexDie } from '../../src/engine/dice';
 import { applyForge } from '../../src/engine/diceForge';
 import { createRelic } from '../../src/engine/relics';
@@ -108,9 +108,9 @@ describe('handNextLine and tagToast', () => {
     expect(hb).toContain('+45 PIPS +3 MULT');
   });
 
-  it('shows every hand and its level on the table, up to level 15', () => {
+  it('shows every hand and its level on the table, at every level', () => {
     for (const rank of HAND_ORDER) {
-      for (let level = 1; level <= 15; level++) {
+      for (let level = 1; level <= MAX_HAND_LEVEL; level++) {
         const base = handBase(rank, level);
         // As drawHandLine lays it out: 164 px, 5 px margins, 3 px around the ×, 4 px before the numbers.
         const numbers = measure(formatCompact(base.pips)) + 11 + measure(formatMult(base.mult));
@@ -122,11 +122,13 @@ describe('handNextLine and tagToast', () => {
     }
   });
 
-  it('drops the level before the name when the numbers grow', () => {
+  it('shortens the name, then drops the level, then the name when the numbers grow', () => {
     expect(handLabel('three_kind', 5, 117, measure)).toEqual({ name: 'Three of a Kind', tag: 'LV.5' });
     expect(handLabel('three_kind', 5, 116, measure)).toEqual({ name: '3 of a Kind', tag: 'LV.5' });
-    expect(handLabel('three_kind', 5, 70, measure)).toEqual({ name: '3 of a Kind', tag: '' });
-    expect(handLabel('three_kind', 5, 60, measure)).toEqual({ name: '', tag: '' });
+    expect(handLabel('three_kind', 5, 92, measure)).toEqual({ name: '3 Alike', tag: 'LV.5' });
+    expect(handLabel('three_kind', 5, 68, measure)).toEqual({ name: '3 of a Kind', tag: '' });
+    expect(handLabel('three_kind', 5, 60, measure)).toEqual({ name: '3 Alike', tag: '' });
+    expect(handLabel('three_kind', 5, 40, measure)).toEqual({ name: '', tag: '' });
   });
 
   it('builds informative tag toasts', () => {

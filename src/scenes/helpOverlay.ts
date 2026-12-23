@@ -50,11 +50,10 @@ const KEYS: readonly [string, string][] = [
 
 /** How to play, Heat and Controls across three pages. */
 export class HelpOverlay implements Overlay {
+  readonly focus = 'help-done';
   private page = 0;
 
-  constructor(private readonly game: Game) {
-    game.ui.focusId = 'help-done';
-  }
+  constructor(private readonly game: Game) {}
 
   back(): void {
     this.game.scenes.close();

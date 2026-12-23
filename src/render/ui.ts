@@ -48,6 +48,8 @@ const LABEL_COLOR: Record<Skin, string> = {
 const TOOLTIP_DELAY = 260;
 /** Logical pixels the pointer may wander before a press becomes a drag. */
 const DRAG_SLOP = 3;
+/** The game screen and the black bars around it, on any window. */
+const EVERYWHERE: Rect = { x: -5000, y: -5000, w: 10_000 + VIEW_W, h: 10_000 + VIEW_H };
 const LONG_PRESS_MS = 420;
 
 /**
@@ -78,8 +80,6 @@ export class Ui {
   private droppedId: string | null = null;
   private inspectedId: string | null = null;
   private pressedAt = 0;
-  private pressX = 0;
-  private pressY = 0;
   private lastHot: string | null = null;
   private hotSince = 0;
   private tooltip: Tooltip | null = null;
@@ -104,24 +104,19 @@ export class Ui {
 
     const { input } = this;
     const top = this.topRegions();
-    this.hotId = null;
-    for (const r of top) {
-      if (input.x >= r.x && input.x < r.x + r.w && input.y >= r.y && input.y < r.y + r.h) {
-        this.hotId = r.id;
-      }
-    }
+    const at = ({ x, y }: { x: number; y: number }): string | null =>
+      top.findLast((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)?.id ?? null;
+    this.hotId = input.away ? null : at(input);
     if (input.moved || input.pressed) this.focusVisible = false;
     if (input.pressed) {
-      this.heldId = this.hotId;
-      this.pressX = input.x;
-      this.pressY = input.y;
+      this.heldId = at(input.pressedAt);
       this.pressedAt = this.time;
     }
     this.trackDrag(top);
     this.trackLongPress(top);
     if (input.released) {
       if (this.dragId !== null) this.droppedId = this.dragId;
-      else if (this.heldId !== null && this.heldId === this.hotId) this.clickedId = this.hotId;
+      else if (this.heldId !== null && this.heldId === at(input.releasedAt)) this.clickedId = this.heldId;
       this.heldId = null;
       this.dragId = null;
     }
@@ -150,7 +145,7 @@ export class Ui {
 
   /** The frame of a pop-up. Returns true when the player tapped outside it to close it. */
   popup(id: string, rect: Rect): boolean {
-    const outside = this.region(`${id}-outside`, { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false });
+    const outside = this.region(`${id}-outside`, EVERYWHERE, { nav: false });
     if (outside.clicked) return true;
     this.region(`${id}-panel`, rect, { disabled: true, nav: false });
     this.panel('panel_highlight_9s', rect.x, rect.y, rect.w, rect.h);
@@ -398,7 +393,7 @@ export class Ui {
       this.cancelDrag();
       return;
     }
-    if (held && Math.hypot(input.x - this.pressX, input.y - this.pressY) > DRAG_SLOP) {
+    if (held && Math.hypot(input.x - input.pressedAt.x, input.y - input.pressedAt.y) > DRAG_SLOP) {
       this.dragId = held.id;
     }
   }

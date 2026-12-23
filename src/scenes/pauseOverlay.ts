@@ -11,6 +11,7 @@ import { OptionsOverlay } from './optionsOverlay';
 import type { Overlay } from './sceneManager';
 
 export class PauseOverlay implements Overlay {
+  readonly focus = 'resume';
   private copied = 0;
   private confirmRestart = false;
 
@@ -18,9 +19,7 @@ export class PauseOverlay implements Overlay {
     private readonly game: Game,
     private readonly run: RunState,
     private readonly rank: HandRank | null = null,
-  ) {
-    game.ui.focusId = 'resume';
-  }
+  ) {}
 
   back(): void {
     this.game.scenes.close();

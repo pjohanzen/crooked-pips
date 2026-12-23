@@ -53,7 +53,7 @@ describe('the line above the dice', () => {
     }
   });
 
-  it.fails('DEFECT: every hand shows its level before KEEP at every level', () => {
+  it('every hand shows its level before KEEP at every level', () => {
     const missing = HAND_ORDER.flatMap((rank) =>
       Array.from({ length: MAX_HAND_LEVEL }, (_, i) => i + 1)
         .filter((level) => {
@@ -65,7 +65,7 @@ describe('the line above the dice', () => {
     expect(missing).toEqual([]);
   });
 
-  it.fails('DEFECT: the name of the hand stays during a cascade of ordinary numbers', () => {
+  it('the name of the hand stays during a cascade of ordinary numbers', () => {
     const blank = HAND_ORDER.filter((rank) => line(rank, 1, 1_297, 213.22).name === '');
     expect(blank.map((rank) => HANDS[rank].name)).toEqual([]);
   });

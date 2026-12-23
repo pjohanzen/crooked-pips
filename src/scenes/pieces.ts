@@ -247,6 +247,8 @@ const SLOT_PITCH = 28;
 /** The relic slots plus the popup for reordering and, in the shop, selling. */
 export class RelicTray {
   selected: number | null = null;
+  /** The slot the popup opened under. It stays there while the relic moves, so no button slips under a second tap. */
+  private popupSlot = 0;
   private readonly pulses = new Map<number, number>();
   /** Where each relic is drawn, so it slides to its slot instead of jumping. */
   private readonly drawnX = new Map<number, number>();
@@ -316,7 +318,7 @@ export class RelicTray {
       if (from < 0) ui.sprite(lit ? 'panel_slot_active' : 'panel_slot_empty', x, rect.y - lift);
       this.drawHeld(relic, x, rect.y - lift);
       ui.tip(r, relicTip(relic, rect, { owned: relic, run }));
-      if (r.clicked) this.selected = slot;
+      if (r.clicked) this.selected = this.popupSlot = slot;
     });
 
     const held = relics[from];
@@ -351,14 +353,14 @@ export class RelicTray {
     }
     let action: RelicAction | null = null;
     ui.modal(() => {
-      if (ui.region('relic-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
-        this.selected = null;
-      }
-      const rect = this.slotRect(slot);
+      const rect = this.slotRect(this.popupSlot);
       const w = this.sellable ? 100 : 42;
       const x = Math.max(89, Math.min(VIEW_W - 4 - w, rect.x + 12 - w / 2));
       const y = rect.y + 26;
-      ui.panel('panel_highlight_9s', x, y, w, 26);
+      if (ui.popup('relic', { x, y, w, h: 26 })) {
+        this.selected = null;
+        return;
+      }
       const left = ui.region('relic-left', { x: x + 6, y: y + 6, w: 14, h: 14 }, { disabled: slot === 0 });
       const right = ui.region(
         'relic-right',
