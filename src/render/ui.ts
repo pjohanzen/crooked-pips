@@ -1,0 +1,415 @@
+import type { Assets } from '../assets/assetLoader';
+import type { BitmapFont, TextOptions } from '../assets/bitmapFont';
+import { drawNineSlice } from '../assets/nineSlice';
+import { type Ctx, drawAnim } from '../assets/spriteAnim';
+import { VIEW_H, VIEW_W } from './canvasHost';
+import type { Input } from './input';
+import { C } from './palette';
+import { type Rect, type Tooltip, drawTooltip } from './tooltipRenderer';
+
+interface Region extends Rect {
+  id: string;
+  layer: number;
+  disabled: boolean;
+  nav: boolean;
+  draggable: boolean;
+}
+
+export interface Response {
+  /** Pointer is over it, or keyboard focus is on it. */
+  hot: boolean;
+  held: boolean;
+  clicked: boolean;
+}
+
+export interface RegionOptions {
+  disabled?: boolean;
+  /** Skip arrow-key navigation. */
+  nav?: boolean;
+  /** Holding and moving drags it. A press that never moves is still a click. */
+  draggable?: boolean;
+}
+
+export type Skin = 'vermilion' | 'mint' | 'gold' | 'slate' | 'dark';
+export type UiSound = 'hover' | 'click' | 'denied';
+
+const LABEL_COLOR: Record<Skin, string> = {
+  vermilion: C.bone100,
+  mint: C.ink,
+  gold: C.ink,
+  slate: C.bone100,
+  dark: C.bone500,
+};
+const TOOLTIP_DELAY = 260;
+/** Logical pixels the pointer may wander before a press becomes a drag. */
+const DRAG_SLOP = 3;
+
+/**
+ * Small immediate-mode UI. Scenes declare widgets while drawing; hits are resolved against the
+ * regions declared last frame, so whatever was drawn on the topmost layer wins.
+ */
+export class Ui {
+  g!: Ctx;
+  time = 0;
+  /** Keyboard focus, shown only after a navigation key was used. */
+  focusId: string | null = null;
+  focusVisible = false;
+  /** Scenes with their own key bindings turn arrow navigation off. */
+  navEnabled = true;
+  /** Off while something is animating that a tooltip would cover. Back on every frame. */
+  tipsEnabled = true;
+  playSound: (sound: UiSound) => void = () => {};
+
+  private regions: Region[] = [];
+  private previous: Region[] = [];
+  private layer = 0;
+  private hotId: string | null = null;
+  private heldId: string | null = null;
+  private clickedId: string | null = null;
+  private dragId: string | null = null;
+  private droppedId: string | null = null;
+  private pressX = 0;
+  private pressY = 0;
+  private lastHot: string | null = null;
+  private hotSince = 0;
+  private tooltip: Tooltip | null = null;
+  private dimmer: HTMLCanvasElement | null = null;
+
+  constructor(
+    readonly assets: Assets,
+    readonly font: BitmapFont,
+    readonly input: Input,
+  ) {}
+
+  begin(g: Ctx, dt: number): void {
+    this.g = g;
+    this.time += dt;
+    this.previous = this.regions;
+    this.regions = [];
+    this.layer = 0;
+    this.tooltip = null;
+    this.tipsEnabled = true;
+    this.clickedId = null;
+    this.droppedId = null;
+
+    const { input } = this;
+    const top = this.topRegions();
+    this.hotId = null;
+    for (const r of top) {
+      if (input.x >= r.x && input.x < r.x + r.w && input.y >= r.y && input.y < r.y + r.h) {
+        this.hotId = r.id;
+      }
+    }
+    if (input.moved || input.pressed) this.focusVisible = false;
+    if (input.pressed) {
+      this.heldId = this.hotId;
+      this.pressX = input.x;
+      this.pressY = input.y;
+    }
+    this.trackDrag(top);
+    if (input.released) {
+      if (this.dragId !== null) this.droppedId = this.dragId;
+      else if (this.heldId !== null && this.heldId === this.hotId) this.clickedId = this.hotId;
+      this.heldId = null;
+      this.dragId = null;
+    }
+    if (this.navEnabled) this.navigate(top.filter((r) => r.nav && !r.disabled));
+
+    const active = this.activeId();
+    if (active !== this.lastHot) {
+      this.lastHot = active;
+      this.hotSince = this.time;
+      if (active && top.some((r) => r.id === active && !r.disabled)) this.playSound('hover');
+    }
+  }
+
+  end(): void {
+    if (this.tooltip) drawTooltip(this.g, this.assets, this.font, this.tooltip);
+    const hot = this.regions.find((r) => r.id === this.hotId);
+    document.body.style.cursor = this.dragId ? 'grabbing' : hot && !hot.disabled ? 'pointer' : 'default';
+  }
+
+  /** Everything declared inside `draw` sits above, and blocks, what came before. */
+  modal(draw: () => void): void {
+    this.layer++;
+    draw();
+  }
+
+  /** Drops held state and focus when the screen underneath changes. */
+  reset(focus: string | null = null): void {
+    this.regions = [];
+    this.previous = [];
+    this.heldId = null;
+    this.clickedId = null;
+    this.dragId = null;
+    this.droppedId = null;
+    this.focusId = focus;
+    this.navEnabled = true;
+  }
+
+  region(id: string, rect: Rect, options: RegionOptions = {}): Response {
+    const disabled = options.disabled ?? false;
+    this.regions.push({
+      ...rect,
+      id,
+      layer: this.layer,
+      disabled,
+      nav: options.nav ?? true,
+      draggable: options.draggable ?? false,
+    });
+    const clicked = this.clickedId === id;
+    if (clicked) this.playSound(disabled ? 'denied' : 'click');
+    return {
+      hot: this.activeId() === id,
+      held: !disabled && this.heldId === id && this.hotId === id,
+      clicked: clicked && !disabled,
+    };
+  }
+
+  /** Whether a draggable region is on the move, or was let go of this frame. */
+  drag(id: string): 'dragging' | 'dropped' | null {
+    return this.droppedId === id ? 'dropped' : this.dragId === id ? 'dragging' : null;
+  }
+
+  /** Puts back whatever is being dragged. Returns false if nothing was. */
+  cancelDrag(): boolean {
+    if (this.dragId === null) return false;
+    this.dragId = null;
+    this.heldId = null;
+    return true;
+  }
+
+  tip(response: Response, tooltip: Tooltip): void {
+    if (!this.tipsEnabled || this.dragId !== null) return;
+    if (response.hot && this.time - this.hotSince >= TOOLTIP_DELAY) this.tooltip = tooltip;
+  }
+
+  // --- Drawing helpers -------------------------------------------------------------------------
+
+  text(text: string, x: number, y: number, options?: TextOptions): void {
+    this.font.draw(this.g, text, x, y, options);
+  }
+
+  sprite(name: string, x: number, y: number): void {
+    this.g.drawImage(this.assets.sprite(name), Math.round(x), Math.round(y));
+  }
+
+  panel(sprite: string, x: number, y: number, w: number, h: number): void {
+    drawNineSlice(this.g, this.assets.sprite(sprite), x, y, w, h);
+  }
+
+  rule(x: number, y: number, w: number, color: string = C.slate700): void {
+    this.g.fillStyle = color;
+    this.g.fillRect(x, y, w, 1);
+  }
+
+  /** 50% checkerboard of ink, as in the options mockup: dims without leaving the palette. */
+  dim(): void {
+    if (!this.dimmer) {
+      this.dimmer = document.createElement('canvas');
+      this.dimmer.width = VIEW_W;
+      this.dimmer.height = VIEW_H;
+      const d = this.dimmer.getContext('2d')!;
+      d.fillStyle = C.ink;
+      for (let y = 0; y < VIEW_H; y++) {
+        for (let x = y % 2; x < VIEW_W; x += 2) d.fillRect(x, y, 1, 1);
+      }
+    }
+    this.g.drawImage(this.dimmer, 0, 0);
+  }
+
+  // --- Widgets ---------------------------------------------------------------------------------
+
+  button(
+    id: string,
+    label: string,
+    x: number,
+    y: number,
+    w: number,
+    skin: Skin,
+    options: RegionOptions = {},
+  ): Response {
+    const r = this.region(id, { x, y, w, h: 18 }, options);
+    const wide = skin === 'dark' || w > 60;
+    const prefix = wide ? 'menu_btn_blank' : 'btn';
+    if (options.disabled) {
+      this.panel('menu_btn_blank_dark_pressed', x, y, w, 18);
+      this.text(label, x + w / 2, y + 6, { color: C.slate500, align: 'center', shadow: null });
+      return r;
+    }
+    const state = r.held ? 'pressed' : r.hot ? 'hover' : 'normal';
+    this.panel(`${prefix}_${skin}_${state}`, x, y, w, 18);
+    const color = r.hot && skin === 'slate' ? C.ink : r.hot && skin === 'dark' ? C.bone100 : LABEL_COLOR[skin];
+    this.text(label, x + w / 2, y + (r.held ? 6 : 5), {
+      color,
+      align: 'center',
+      shadow: color === C.ink ? null : C.ink,
+    });
+    return r;
+  }
+
+  /** Pre-lettered 88x18 menu button from the pack. */
+  menuButton(id: string, sprite: string, x: number, y: number): Response {
+    const r = this.region(id, { x, y, w: 88, h: 18 });
+    this.sprite(`menu_btn_${sprite}_${r.held ? 'pressed' : r.hot ? 'hover' : 'normal'}`, x, y);
+    return r;
+  }
+
+  utilButton(id: string, sprite: string, x: number, y: number): Response {
+    const r = this.region(id, { x, y, w: 18, h: 18 });
+    this.sprite(`util_btn_${sprite}_${r.hot ? 'hover' : 'normal'}`, x, y + (r.held ? 1 : 0));
+    return r;
+  }
+
+  toggle(id: string, on: boolean, x: number, y: number): boolean {
+    const r = this.region(id, { x: x - 2, y: y - 2, w: 30, h: 16 });
+    this.sprite(on ? 'toggle_on' : 'toggle_off', x, y);
+    if (r.hot) this.focusMark(x, y, 26, 12);
+    return r.clicked;
+  }
+
+  checkbox(id: string, on: boolean, x: number, y: number): boolean {
+    const r = this.region(id, { x: x - 2, y: y - 2, w: 16, h: 16 });
+    this.sprite(on ? 'checkbox_checked' : 'checkbox_unchecked', x, y);
+    if (r.hot) this.focusMark(x, y, 12, 12);
+    return r.clicked;
+  }
+
+  tab(id: string, label: string, active: boolean, x: number, y: number): boolean {
+    const r = this.region(id, { x, y, w: 48, h: 14 });
+    this.sprite(active ? 'tab_active' : 'tab_inactive', x, y);
+    const color = active ? C.goldHi : r.hot ? C.bone100 : C.slate300;
+    this.text(label, x + 24, y + 4, { color, align: 'center' });
+    return r.clicked && !active;
+  }
+
+  /** Returns the new 0-1 value. Drag, click, or focus it and use left and right. */
+  slider(id: string, value: number, fill: string, x: number, y: number): number {
+    const r = this.region(id, { x: x - 4, y: y - 3, w: 72, h: 14 });
+    let next = value;
+    if (this.heldId === id) next = (this.input.x - x - 3) / 58;
+    else if (r.hot && this.focusVisible) {
+      if (this.input.takeKey('ArrowLeft')) next -= 0.1;
+      if (this.input.takeKey('ArrowRight')) next += 0.1;
+    }
+    next = Math.round(Math.max(0, Math.min(1, next)) * 20) / 20;
+    this.sprite('slider_track_64x8', x, y);
+    const width = Math.round(next * 58);
+    if (width > 0) {
+      this.g.drawImage(this.assets.sprite(fill), 0, 0, width, 2, x + 3, y + 3, width, 2);
+    }
+    const knob = r.hot || this.heldId === id ? 'slider_knob_hover' : 'slider_knob_normal';
+    this.sprite(knob, x + 3 + width - 5, y - 2);
+    return next;
+  }
+
+  /** Left and right arrows around a value. Returns -1, 0 or 1. */
+  stepper(id: string, label: string, x: number, y: number, w: number): -1 | 0 | 1 {
+    const left = this.region(`${id}-`, { x, y, w: 14, h: 14 });
+    const right = this.region(`${id}+`, { x: x + w - 14, y, w: 14, h: 14 });
+    this.sprite(left.hot ? 'stepper_left_hover' : 'stepper_left_normal', x, y);
+    this.sprite(right.hot ? 'stepper_right_hover' : 'stepper_right_normal', x + w - 14, y);
+    this.text(label, x + w / 2 + 1, y + 4, { color: C.goldHi, align: 'center' });
+    return left.clicked ? -1 : right.clicked ? 1 : 0;
+  }
+
+  /** Bouncing arrow on the left and spinning die on the right of the active menu row. */
+  menuCursors(x: number, y: number, w: number): void {
+    drawAnim(this.g, this.assets.anim('menu_cursor_arrow'), this.time, x - 14, y + 3);
+    drawAnim(this.g, this.assets.anim('menu_cursor_die_spin'), this.time, x + w + 3, y + 3);
+  }
+
+  focusMark(x: number, y: number, w: number, h: number): void {
+    this.g.fillStyle = C.goldHi;
+    const [l, t, r, b] = [x - 2, y - 2, x + w + 1, y + h + 1];
+    for (const [cx, cy, sx, sy] of [
+      [l, t, 1, 1],
+      [r, t, -1, 1],
+      [l, b, 1, -1],
+      [r, b, -1, -1],
+    ] as const) {
+      this.g.fillRect(Math.min(cx, cx + sx * 2), cy, 3, 1);
+      this.g.fillRect(cx, Math.min(cy, cy + sy * 2), 1, 3);
+    }
+  }
+
+  // --- Internals -------------------------------------------------------------------------------
+
+  private activeId(): string | null {
+    if (this.dragId !== null) return this.dragId;
+    return this.focusVisible ? this.focusId : this.hotId;
+  }
+
+  private trackDrag(top: readonly Region[]): void {
+    const { input } = this;
+    if (this.heldId === null) return;
+    const held = top.find((r) => r.id === this.heldId && r.draggable && !r.disabled);
+    // The window lost focus, or the widget was taken away mid-drag.
+    if (this.dragId !== null && (!held || (!input.down && !input.released))) {
+      this.cancelDrag();
+      return;
+    }
+    if (held && Math.hypot(input.x - this.pressX, input.y - this.pressY) > DRAG_SLOP) {
+      this.dragId = held.id;
+    }
+  }
+
+  private topRegions(): Region[] {
+    let top = 0;
+    for (const r of this.previous) top = Math.max(top, r.layer);
+    return this.previous.filter((r) => r.layer === top);
+  }
+
+  private navigate(regions: Region[]): void {
+    const { input } = this;
+    const current = regions.find((r) => r.id === this.focusId);
+    if (current && this.focusVisible && input.hasKey('Enter', ' ')) {
+      input.takeKey('Enter', ' ');
+      this.clickedId = current.id;
+      return;
+    }
+    // Sliders use left and right themselves.
+    const sliding = this.focusVisible && this.focusId?.startsWith('slider');
+    const direction = input.hasKey('ArrowUp')
+      ? [0, -1]
+      : input.hasKey('ArrowDown')
+        ? [0, 1]
+        : !sliding && input.hasKey('ArrowLeft')
+          ? [-1, 0]
+          : !sliding && input.hasKey('ArrowRight')
+            ? [1, 0]
+            : null;
+    if (input.hasKey('Tab') && regions.length > 0) {
+      const back = input.keys.some((k) => k.key === 'Tab' && k.shift);
+      const index = current ? regions.indexOf(current) : back ? 0 : -1;
+      this.focusId = regions[(index + (back ? -1 : 1) + regions.length) % regions.length]!.id;
+      this.focusVisible = true;
+      return;
+    }
+    if (!direction || regions.length === 0) return;
+    this.focusVisible = true;
+    if (!current) {
+      this.focusId = regions[0]!.id;
+      return;
+    }
+    const [dx, dy] = direction as [number, number];
+    const cx = current.x + current.w / 2;
+    const cy = current.y + current.h / 2;
+    let best: Region | null = null;
+    let bestCost = Infinity;
+    for (const r of regions) {
+      if (r === current) continue;
+      const ox = r.x + r.w / 2 - cx;
+      const oy = r.y + r.h / 2 - cy;
+      const along = ox * dx + oy * dy;
+      if (along <= 1) continue;
+      const across = Math.abs(ox * dy) + Math.abs(oy * dx);
+      const cost = along + across * 2.5;
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = r;
+      }
+    }
+    if (best) this.focusId = best.id;
+  }
+}

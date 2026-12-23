@@ -1,0 +1,1948 @@
+{
+  "pack_name": "Crooked Pips - Complete Pixel Asset Pack",
+  "version": "2.0.0",
+  "total_files": 324,
+  "png_files": 308,
+  "gif_previews": 10,
+  "animation_strips": 51,
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 4830
+    },
+    {
+      "path": "data/animations.json",
+      "bytes": 10609
+    },
+    {
+      "path": "palette/ink_gambler_34.gpl",
+      "bytes": 556
+    },
+    {
+      "path": "palette/ink_gambler_34.hex",
+      "bytes": 238
+    },
+    {
+      "path": "palette/palette_swatch_4x.png",
+      "bytes": 936,
+      "width": 1088,
+      "height": 64
+    },
+    {
+      "path": "previews/gifs/char_the_broker_all_states.gif",
+      "bytes": 21199,
+      "width": 192,
+      "height": 192,
+      "frames": 19
+    },
+    {
+      "path": "previews/gifs/char_the_croupier_skull_all_states.gif",
+      "bytes": 31150,
+      "width": 192,
+      "height": 192,
+      "frames": 24
+    },
+    {
+      "path": "previews/gifs/char_the_dealer_all_states.gif",
+      "bytes": 30772,
+      "width": 192,
+      "height": 192,
+      "frames": 21
+    },
+    {
+      "path": "previews/gifs/char_the_hustler_all_states.gif",
+      "bytes": 29704,
+      "width": 192,
+      "height": 192,
+      "frames": 23
+    },
+    {
+      "path": "previews/gifs/dice_roll_all.gif",
+      "bytes": 34042,
+      "width": 704,
+      "height": 144,
+      "frames": 8
+    },
+    {
+      "path": "previews/gifs/gameplay_loop_demo.gif",
+      "bytes": 361006,
+      "width": 960,
+      "height": 540,
+      "frames": 12
+    },
+    {
+      "path": "previews/gifs/logo_crooked_pips_anim.gif",
+      "bytes": 40660,
+      "width": 600,
+      "height": 216,
+      "frames": 8
+    },
+    {
+      "path": "previews/gifs/main_menu_demo.gif",
+      "bytes": 422380,
+      "width": 960,
+      "height": 540,
+      "frames": 12
+    },
+    {
+      "path": "previews/gifs/relics_animated.gif",
+      "bytes": 43088,
+      "width": 592,
+      "height": 128,
+      "frames": 12
+    },
+    {
+      "path": "previews/gifs/vfx_showcase_all.gif",
+      "bytes": 44052,
+      "width": 804,
+      "height": 336,
+      "frames": 8
+    },
+    {
+      "path": "previews/sheets_4x/characters_idle_4x.png",
+      "bytes": 10867,
+      "width": 1152,
+      "height": 768
+    },
+    {
+      "path": "previews/sheets_4x/contact_sheet_complete_3x.png",
+      "bytes": 24363,
+      "width": 1152,
+      "height": 882
+    },
+    {
+      "path": "previews/sheets_4x/dice_master_4x.png",
+      "bytes": 6160,
+      "width": 672,
+      "height": 576
+    },
+    {
+      "path": "previews/sheets_4x/main_menu_mockup_4x.png",
+      "bytes": 20288,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "path": "previews/sheets_4x/menu_and_logo_sheet_3x.png",
+      "bytes": 15452,
+      "width": 1104,
+      "height": 678
+    },
+    {
+      "path": "previews/sheets_4x/options_modal_mockup_4x.png",
+      "bytes": 17351,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "path": "previews/sheets_4x/relics_cheats_4x.png",
+      "bytes": 5663,
+      "width": 576,
+      "height": 288
+    },
+    {
+      "path": "previews/sheets_4x/screen_mockup_4x.png",
+      "bytes": 18594,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "path": "previews/sheets_4x/vfx_master_2x.png",
+      "bytes": 17126,
+      "width": 768,
+      "height": 960
+    },
+    {
+      "path": "sprites/backgrounds/mockups/screen_mockup_320x180.png",
+      "bytes": 9103,
+      "width": 320,
+      "height": 180
+    },
+    {
+      "path": "sprites/backgrounds/tiles/bg_felt_emerald_tile.png",
+      "bytes": 252,
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "sprites/backgrounds/tiles/bg_navy_diamond_tile.png",
+      "bytes": 244,
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "sprites/backgrounds/tiles/bg_paradox_violet_tile.png",
+      "bytes": 245,
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "sprites/backgrounds/tiles/bg_velvet_crimson_tile.png",
+      "bytes": 250,
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "sprites/backgrounds/tiles/table_tray_9slice.png",
+      "bytes": 244,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/sheets/characters_idle_master_sheet.png",
+      "bytes": 4739,
+      "width": 288,
+      "height": 192
+    },
+    {
+      "path": "sprites/characters/the_broker/the_broker_idle_6f.png",
+      "bytes": 1055,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_broker/the_broker_offer_6f.png",
+      "bytes": 1288,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_broker/the_broker_portrait.png",
+      "bytes": 607,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_broker/the_broker_sold_6f.png",
+      "bytes": 1264,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_croupier_skull/the_croupier_skull_curse_6f.png",
+      "bytes": 1537,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_croupier_skull/the_croupier_skull_defeated_6f.png",
+      "bytes": 1688,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_croupier_skull/the_croupier_skull_idle_6f.png",
+      "bytes": 1454,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_croupier_skull/the_croupier_skull_portrait.png",
+      "bytes": 748,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_dealer/the_dealer_deal_6f.png",
+      "bytes": 1655,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_dealer/the_dealer_idle_6f.png",
+      "bytes": 1350,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_dealer/the_dealer_lose_6f.png",
+      "bytes": 1397,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_dealer/the_dealer_portrait.png",
+      "bytes": 725,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_dealer/the_dealer_win_6f.png",
+      "bytes": 1457,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_hustler/the_hustler_idle_6f.png",
+      "bytes": 1280,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_hustler/the_hustler_lose_6f.png",
+      "bytes": 1253,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_hustler/the_hustler_portrait.png",
+      "bytes": 662,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_hustler/the_hustler_roll_6f.png",
+      "bytes": 1308,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/characters/the_hustler/the_hustler_win_6f.png",
+      "bytes": 1360,
+      "width": 288,
+      "height": 48
+    },
+    {
+      "path": "sprites/dice/animations/die_cursed_lock_6f.png",
+      "bytes": 554,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_cursed_pop_6f.png",
+      "bytes": 508,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_cursed_roll_8f.png",
+      "bytes": 855,
+      "width": 192,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_glass_lock_6f.png",
+      "bytes": 825,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_glass_pop_6f.png",
+      "bytes": 830,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_glass_roll_8f.png",
+      "bytes": 1247,
+      "width": 192,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_glass_shatter_6f.png",
+      "bytes": 771,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_gold_lock_6f.png",
+      "bytes": 555,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_gold_pop_6f.png",
+      "bytes": 493,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_gold_roll_8f.png",
+      "bytes": 860,
+      "width": 192,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_ivory_lock_6f.png",
+      "bytes": 558,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_ivory_pop_6f.png",
+      "bytes": 544,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_ivory_roll_8f.png",
+      "bytes": 848,
+      "width": 192,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_mint_lock_6f.png",
+      "bytes": 551,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_mint_pop_6f.png",
+      "bytes": 509,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_mint_roll_8f.png",
+      "bytes": 864,
+      "width": 192,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_steel_lock_6f.png",
+      "bytes": 559,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_steel_pop_6f.png",
+      "bytes": 566,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/animations/die_steel_roll_8f.png",
+      "bytes": 842,
+      "width": 192,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/sheets/dice_master_sheet.png",
+      "bytes": 2367,
+      "width": 168,
+      "height": 144
+    },
+    {
+      "path": "sprites/dice/static/die_cursed_1.png",
+      "bytes": 219,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_cursed_2.png",
+      "bytes": 211,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_cursed_3.png",
+      "bytes": 216,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_cursed_4.png",
+      "bytes": 209,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_cursed_5.png",
+      "bytes": 219,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_cursed_6.png",
+      "bytes": 207,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_cursed_special.png",
+      "bytes": 281,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_glass_1.png",
+      "bytes": 346,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_glass_2.png",
+      "bytes": 351,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_glass_3.png",
+      "bytes": 364,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_glass_4.png",
+      "bytes": 365,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_glass_5.png",
+      "bytes": 374,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_glass_6.png",
+      "bytes": 356,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_glass_special.png",
+      "bytes": 379,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_gold_1.png",
+      "bytes": 219,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_gold_2.png",
+      "bytes": 211,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_gold_3.png",
+      "bytes": 216,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_gold_4.png",
+      "bytes": 209,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_gold_5.png",
+      "bytes": 219,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_gold_6.png",
+      "bytes": 207,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_gold_special.png",
+      "bytes": 267,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_ivory_1.png",
+      "bytes": 218,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_ivory_2.png",
+      "bytes": 211,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_ivory_3.png",
+      "bytes": 216,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_ivory_4.png",
+      "bytes": 208,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_ivory_5.png",
+      "bytes": 218,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_ivory_6.png",
+      "bytes": 206,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_ivory_special.png",
+      "bytes": 305,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_mint_1.png",
+      "bytes": 221,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_mint_2.png",
+      "bytes": 214,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_mint_3.png",
+      "bytes": 219,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_mint_4.png",
+      "bytes": 212,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_mint_5.png",
+      "bytes": 222,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_mint_6.png",
+      "bytes": 210,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_mint_special.png",
+      "bytes": 288,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_steel_1.png",
+      "bytes": 219,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_steel_2.png",
+      "bytes": 211,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_steel_3.png",
+      "bytes": 216,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_steel_4.png",
+      "bytes": 209,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_steel_5.png",
+      "bytes": 219,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_steel_6.png",
+      "bytes": 207,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/dice/static/die_steel_special.png",
+      "bytes": 262,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/logo/logo_crooked_pips_anim_8f.png",
+      "bytes": 7161,
+      "width": 1600,
+      "height": 72
+    },
+    {
+      "path": "sprites/logo/logo_crooked_pips_compact.png",
+      "bytes": 1300,
+      "width": 132,
+      "height": 48
+    },
+    {
+      "path": "sprites/logo/logo_crooked_pips_icon_256x256.png",
+      "bytes": 2759,
+      "width": 256,
+      "height": 256
+    },
+    {
+      "path": "sprites/logo/logo_crooked_pips_icon_512x512.png",
+      "bytes": 4722,
+      "width": 512,
+      "height": 512
+    },
+    {
+      "path": "sprites/logo/logo_crooked_pips_icon_64x64.png",
+      "bytes": 1493,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "path": "sprites/logo/logo_crooked_pips_main.png",
+      "bytes": 2149,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "path": "sprites/logo/logo_crooked_pips_wordmark.png",
+      "bytes": 1570,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "path": "sprites/logo/capsules/steam_capsule_header_460x215.png",
+      "bytes": 7297,
+      "width": 460,
+      "height": 215
+    },
+    {
+      "path": "sprites/logo/capsules/steam_capsule_header_920x430.png",
+      "bytes": 10936,
+      "width": 920,
+      "height": 430
+    },
+    {
+      "path": "sprites/logo/capsules/steam_capsule_native_230x108.png",
+      "bytes": 5599,
+      "width": 230,
+      "height": 108
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_dark_3state.png",
+      "bytes": 296,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_dark_hover.png",
+      "bytes": 197,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_dark_normal.png",
+      "bytes": 183,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_dark_pressed.png",
+      "bytes": 170,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_gold_3state.png",
+      "bytes": 277,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_gold_hover.png",
+      "bytes": 193,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_gold_normal.png",
+      "bytes": 182,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_gold_pressed.png",
+      "bytes": 171,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_mint_3state.png",
+      "bytes": 281,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_mint_hover.png",
+      "bytes": 197,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_mint_normal.png",
+      "bytes": 185,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_mint_pressed.png",
+      "bytes": 173,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_slate_3state.png",
+      "bytes": 285,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_slate_hover.png",
+      "bytes": 197,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_slate_normal.png",
+      "bytes": 183,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_slate_pressed.png",
+      "bytes": 170,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_vermilion_3state.png",
+      "bytes": 285,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_vermilion_hover.png",
+      "bytes": 189,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_vermilion_normal.png",
+      "bytes": 183,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_blank_vermilion_pressed.png",
+      "bytes": 171,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_collection_3state.png",
+      "bytes": 617,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_collection_hover.png",
+      "bytes": 294,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_collection_normal.png",
+      "bytes": 302,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_collection_pressed.png",
+      "bytes": 293,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_continue_3state.png",
+      "bytes": 596,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_continue_hover.png",
+      "bytes": 297,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_continue_normal.png",
+      "bytes": 300,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_continue_pressed.png",
+      "bytes": 288,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_options_3state.png",
+      "bytes": 800,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_options_hover.png",
+      "bytes": 360,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_options_normal.png",
+      "bytes": 373,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_options_pressed.png",
+      "bytes": 361,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_play_3state.png",
+      "bytes": 633,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_play_hover.png",
+      "bytes": 318,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_play_normal.png",
+      "bytes": 322,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_play_pressed.png",
+      "bytes": 319,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_quit_3state.png",
+      "bytes": 659,
+      "width": 264,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_quit_hover.png",
+      "bytes": 320,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_quit_normal.png",
+      "bytes": 334,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/menu_btn_quit_pressed.png",
+      "bytes": 317,
+      "width": 88,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_audio_off_hover.png",
+      "bytes": 222,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_audio_off_normal.png",
+      "bytes": 221,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_audio_on_hover.png",
+      "bytes": 215,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_audio_on_normal.png",
+      "bytes": 216,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_back_hover.png",
+      "bytes": 210,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_back_normal.png",
+      "bytes": 203,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_credits_hover.png",
+      "bytes": 197,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_credits_normal.png",
+      "bytes": 195,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_fullscreen_hover.png",
+      "bytes": 205,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_fullscreen_normal.png",
+      "bytes": 195,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_trophy_hover.png",
+      "bytes": 225,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/buttons/util_btn_trophy_normal.png",
+      "bytes": 213,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "path": "sprites/menu/cursors/cursor_arrow_4f.png",
+      "bytes": 172,
+      "width": 48,
+      "height": 12
+    },
+    {
+      "path": "sprites/menu/cursors/cursor_die_spin_6f.png",
+      "bytes": 386,
+      "width": 72,
+      "height": 12
+    },
+    {
+      "path": "sprites/menu/cursors/menu_divider_96x5.png",
+      "bytes": 153,
+      "width": 96,
+      "height": 5
+    },
+    {
+      "path": "sprites/menu/mockups/main_menu_mockup_320x180.png",
+      "bytes": 9251,
+      "width": 320,
+      "height": 180
+    },
+    {
+      "path": "sprites/menu/mockups/options_modal_mockup_320x180.png",
+      "bytes": 7969,
+      "width": 320,
+      "height": 180
+    },
+    {
+      "path": "sprites/menu/stakes/stake_cursed.png",
+      "bytes": 283,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/menu/stakes/stake_gold.png",
+      "bytes": 279,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/menu/stakes/stake_ivory.png",
+      "bytes": 279,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/menu/stakes/stake_mint.png",
+      "bytes": 283,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/menu/widgets/checkbox_checked.png",
+      "bytes": 226,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/menu/widgets/checkbox_unchecked.png",
+      "bytes": 160,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/menu/widgets/mode_card_normal.png",
+      "bytes": 363,
+      "width": 64,
+      "height": 76
+    },
+    {
+      "path": "sprites/menu/widgets/mode_card_selected.png",
+      "bytes": 364,
+      "width": 64,
+      "height": 76
+    },
+    {
+      "path": "sprites/menu/widgets/slider_fill_gold.png",
+      "bytes": 83,
+      "width": 58,
+      "height": 2
+    },
+    {
+      "path": "sprites/menu/widgets/slider_fill_mint.png",
+      "bytes": 83,
+      "width": 58,
+      "height": 2
+    },
+    {
+      "path": "sprites/menu/widgets/slider_fill_vermilion.png",
+      "bytes": 82,
+      "width": 58,
+      "height": 2
+    },
+    {
+      "path": "sprites/menu/widgets/slider_knob_hover.png",
+      "bytes": 140,
+      "width": 10,
+      "height": 12
+    },
+    {
+      "path": "sprites/menu/widgets/slider_knob_normal.png",
+      "bytes": 147,
+      "width": 10,
+      "height": 12
+    },
+    {
+      "path": "sprites/menu/widgets/slider_track_64x8.png",
+      "bytes": 184,
+      "width": 64,
+      "height": 8
+    },
+    {
+      "path": "sprites/menu/widgets/stepper_left_hover.png",
+      "bytes": 171,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "path": "sprites/menu/widgets/stepper_left_normal.png",
+      "bytes": 175,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "path": "sprites/menu/widgets/stepper_right_hover.png",
+      "bytes": 174,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "path": "sprites/menu/widgets/stepper_right_normal.png",
+      "bytes": 171,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "path": "sprites/menu/widgets/tab_active.png",
+      "bytes": 191,
+      "width": 48,
+      "height": 14
+    },
+    {
+      "path": "sprites/menu/widgets/tab_inactive.png",
+      "bytes": 178,
+      "width": 48,
+      "height": 14
+    },
+    {
+      "path": "sprites/menu/widgets/toggle_off.png",
+      "bytes": 224,
+      "width": 26,
+      "height": 12
+    },
+    {
+      "path": "sprites/menu/widgets/toggle_on.png",
+      "bytes": 223,
+      "width": 26,
+      "height": 12
+    },
+    {
+      "path": "sprites/relics_and_cheats/animations/cheat_paradox_chip_spin_4f.png",
+      "bytes": 782,
+      "width": 96,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/animations/relic_eye_blink_4f.png",
+      "bytes": 427,
+      "width": 96,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/animations/relic_gold_coin_spin_6f.png",
+      "bytes": 636,
+      "width": 144,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/animations/relic_heart_pulse_4f.png",
+      "bytes": 450,
+      "width": 96,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/animations/relic_lightning_crackle_4f.png",
+      "bytes": 434,
+      "width": 96,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_fixer_clamp.png",
+      "bytes": 247,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_fixer_clamp_framed.png",
+      "bytes": 345,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_mercury_vial.png",
+      "bytes": 294,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_mercury_vial_framed.png",
+      "bytes": 376,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_paradox_chip.png",
+      "bytes": 341,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_paradox_chip_framed.png",
+      "bytes": 457,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_rigged_coupon.png",
+      "bytes": 224,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_rigged_coupon_framed.png",
+      "bytes": 329,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_the_splitter.png",
+      "bytes": 259,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_the_splitter_framed.png",
+      "bytes": 361,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_wax_seal.png",
+      "bytes": 293,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/cheats/cheat_wax_seal_framed.png",
+      "bytes": 404,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_clover.png",
+      "bytes": 291,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_clover_framed.png",
+      "bytes": 402,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_crown.png",
+      "bytes": 239,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_crown_framed.png",
+      "bytes": 342,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_eye_amulet.png",
+      "bytes": 258,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_eye_amulet_framed.png",
+      "bytes": 405,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_gold_coin.png",
+      "bytes": 271,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_gold_coin_framed.png",
+      "bytes": 411,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_horseshoe.png",
+      "bytes": 300,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_horseshoe_framed.png",
+      "bytes": 408,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_hourglass.png",
+      "bytes": 283,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_hourglass_framed.png",
+      "bytes": 371,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_lightning_charm.png",
+      "bytes": 230,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_lightning_charm_framed.png",
+      "bytes": 346,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_loaded_heart.png",
+      "bytes": 246,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_loaded_heart_framed.png",
+      "bytes": 332,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_magnet.png",
+      "bytes": 257,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_magnet_framed.png",
+      "bytes": 349,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_padlock.png",
+      "bytes": 252,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_padlock_framed.png",
+      "bytes": 345,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_scales.png",
+      "bytes": 269,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_scales_framed.png",
+      "bytes": 397,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_skull_token.png",
+      "bytes": 232,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/relics/relic_skull_token_framed.png",
+      "bytes": 344,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/relics_and_cheats/sheets/relics_cheats_sheet_framed.png",
+      "bytes": 3095,
+      "width": 144,
+      "height": 72
+    },
+    {
+      "path": "sprites/relics_and_cheats/sheets/relics_cheats_sheet_transparent.png",
+      "bytes": 2861,
+      "width": 144,
+      "height": 72
+    },
+    {
+      "path": "sprites/ui/badges/badge_bust.png",
+      "bytes": 294,
+      "width": 37,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_crit.png",
+      "bytes": 298,
+      "width": 37,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_lock.png",
+      "bytes": 275,
+      "width": 31,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_plus_100.png",
+      "bytes": 287,
+      "width": 31,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_plus_250.png",
+      "bytes": 304,
+      "width": 31,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_plus_500.png",
+      "bytes": 294,
+      "width": 31,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_x2.png",
+      "bytes": 256,
+      "width": 19,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_x3_5.png",
+      "bytes": 288,
+      "width": 31,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/badges/badge_x5.png",
+      "bytes": 270,
+      "width": 25,
+      "height": 13
+    },
+    {
+      "path": "sprites/ui/buttons/btn_gold_3state.png",
+      "bytes": 229,
+      "width": 144,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_gold_hover.png",
+      "bytes": 156,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_gold_normal.png",
+      "bytes": 162,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_gold_pressed.png",
+      "bytes": 151,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_keep_label.png",
+      "bytes": 254,
+      "width": 52,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_mint_3state.png",
+      "bytes": 234,
+      "width": 144,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_mint_hover.png",
+      "bytes": 156,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_mint_normal.png",
+      "bytes": 165,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_mint_pressed.png",
+      "bytes": 154,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_roll_label.png",
+      "bytes": 249,
+      "width": 52,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_shop_label.png",
+      "bytes": 244,
+      "width": 52,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_slate_3state.png",
+      "bytes": 232,
+      "width": 144,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_slate_hover.png",
+      "bytes": 156,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_slate_normal.png",
+      "bytes": 163,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_slate_pressed.png",
+      "bytes": 151,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_vermilion_3state.png",
+      "bytes": 232,
+      "width": 144,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_vermilion_hover.png",
+      "bytes": 156,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_vermilion_normal.png",
+      "bytes": 164,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/buttons/btn_vermilion_pressed.png",
+      "bytes": 152,
+      "width": 48,
+      "height": 18
+    },
+    {
+      "path": "sprites/ui/chips/chip_gold_single.png",
+      "bytes": 248,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_gold_stack.png",
+      "bytes": 278,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_ivory_single.png",
+      "bytes": 254,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_ivory_stack.png",
+      "bytes": 283,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_mint_single.png",
+      "bytes": 255,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_mint_stack.png",
+      "bytes": 284,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_vermilion_single.png",
+      "bytes": 250,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_vermilion_stack.png",
+      "bytes": 279,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_violet_single.png",
+      "bytes": 253,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chip_violet_stack.png",
+      "bytes": 296,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "sprites/ui/chips/chips_sheet.png",
+      "bytes": 972,
+      "width": 80,
+      "height": 32
+    },
+    {
+      "path": "sprites/ui/font/bitmap_font_6x8.json",
+      "bytes": 563
+    },
+    {
+      "path": "sprites/ui/font/bitmap_font_6x8.png",
+      "bytes": 642,
+      "width": 96,
+      "height": 32
+    },
+    {
+      "path": "sprites/ui/icons/hud_icons_sheet.png",
+      "bytes": 875,
+      "width": 96,
+      "height": 24
+    },
+    {
+      "path": "sprites/ui/icons/icon_arrow_down.png",
+      "bytes": 149,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_arrow_up.png",
+      "bytes": 148,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_bolt.png",
+      "bytes": 160,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_check.png",
+      "bytes": 148,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_coin.png",
+      "bytes": 144,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_cross.png",
+      "bytes": 147,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_die_mini.png",
+      "bytes": 143,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_gear.png",
+      "bytes": 122,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_heart_empty.png",
+      "bytes": 147,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_heart_full.png",
+      "bytes": 163,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_lock_closed.png",
+      "bytes": 154,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_lock_open.png",
+      "bytes": 157,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_skull.png",
+      "bytes": 135,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_sound_off.png",
+      "bytes": 131,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_sound_on.png",
+      "bytes": 122,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/icons/icon_star.png",
+      "bytes": 162,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "path": "sprites/ui/panels/bar_fill_gold.png",
+      "bytes": 91,
+      "width": 58,
+      "height": 4
+    },
+    {
+      "path": "sprites/ui/panels/bar_fill_mint.png",
+      "bytes": 91,
+      "width": 58,
+      "height": 4
+    },
+    {
+      "path": "sprites/ui/panels/bar_fill_vermilion.png",
+      "bytes": 91,
+      "width": 58,
+      "height": 4
+    },
+    {
+      "path": "sprites/ui/panels/bar_fill_violet.png",
+      "bytes": 92,
+      "width": 58,
+      "height": 4
+    },
+    {
+      "path": "sprites/ui/panels/bar_frame_64x10.png",
+      "bytes": 185,
+      "width": 64,
+      "height": 10
+    },
+    {
+      "path": "sprites/ui/panels/panel_dark_9s.png",
+      "bytes": 177,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/ui/panels/panel_highlight_9s.png",
+      "bytes": 177,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/ui/panels/panel_slot_active.png",
+      "bytes": 177,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/ui/panels/panel_slot_empty.png",
+      "bytes": 177,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/ui/panels/panel_slot_locked.png",
+      "bytes": 176,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/ui/panels/panel_tooltip_9s.png",
+      "bytes": 184,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "sprites/vfx/sheets/vfx_master_sheet.png",
+      "bytes": 12668,
+      "width": 384,
+      "height": 480
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_coin_fountain_8f.png",
+      "bytes": 735,
+      "width": 256,
+      "height": 32
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_combo_slash_6f.png",
+      "bytes": 742,
+      "width": 288,
+      "height": 32
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_crit_explosion_8f.png",
+      "bytes": 2644,
+      "width": 384,
+      "height": 48
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_curse_smoke_8f.png",
+      "bytes": 1728,
+      "width": 256,
+      "height": 32
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_dust_land_puff_6f.png",
+      "bytes": 504,
+      "width": 192,
+      "height": 24
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_glass_shatter_fx_8f.png",
+      "bytes": 1115,
+      "width": 256,
+      "height": 32
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_lock_snap_ring_6f.png",
+      "bytes": 824,
+      "width": 192,
+      "height": 32
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_mult_flame_loop_8f.png",
+      "bytes": 1047,
+      "width": 256,
+      "height": 32
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_round_clear_aura_8f.png",
+      "bytes": 1815,
+      "width": 384,
+      "height": 48
+    },
+    {
+      "path": "sprites/vfx/strips/vfx_sparkle_burst_8f.png",
+      "bytes": 1370,
+      "width": 256,
+      "height": 32
+    }
+  ]
+}

@@ -1,0 +1,371 @@
+import { Actor } from '../assets/spriteAnim';
+import type { Mood, SfxName } from '../audio/soundEngine';
+import {
+  BAG_SIZE,
+  BOSSES,
+  CHEATS,
+  MATERIALS,
+  RELICS,
+  TOTAL_ROUNDS,
+  goalFor,
+  roundDef,
+} from '../engine/catalog';
+import { applyAction } from '../engine/runMachine';
+import { VIEW_H, VIEW_W } from '../render/canvasHost';
+import { C } from '../render/palette';
+import type { Ui } from '../render/ui';
+import { VfxManager } from '../render/vfxManager';
+import type { RunAction, RunState } from '../types';
+import { type Game, formatShort } from './game';
+import { GameplayScene, approach } from './gameplayScene';
+import { PauseOverlay } from './pauseOverlay';
+import {
+  ACT_TILES,
+  RelicTray,
+  cheatTip,
+  dieTip,
+  drawBackground,
+  drawCheat,
+  drawCheatDock,
+  drawRelic,
+  materialText,
+  relicTip,
+} from './pieces';
+import type { Scene } from './sceneManager';
+
+const OFFERS = { x: 89, y: 38, w: 222, h: 73 };
+const QUIPS = {
+  hello: ['Everything is slightly used.', 'No refunds. Half refunds.', 'The dice asked about you.'],
+  sold: ['Pleasure cheating with you.', 'It fell off a table.', 'You never saw me.'],
+  broke: ['Come back with gold.', 'I do not do credit.'],
+  reroll: ['Fresh stock. Same prices.', 'Look again.'],
+};
+
+interface OfferCard {
+  key: string;
+  label: string;
+  price: number;
+  sold: boolean;
+  draw: (x: number, y: number) => void;
+  tip: (rect: { x: number; y: number; w: number; h: number }) => ReturnType<typeof relicTip>;
+  buy: () => void;
+}
+
+export class ShopScene implements Scene {
+  readonly mood: Mood = 'shop';
+  private readonly broker: Actor;
+  private readonly vfx: VfxManager;
+  private readonly relics: RelicTray;
+  private shownGold: number;
+  private quip = pick(QUIPS.hello);
+  private quipBad = false;
+  private hovered: string | null = null;
+  private swapping = false;
+
+  constructor(
+    private readonly game: Game,
+    private run: RunState,
+  ) {
+    this.broker = new Actor(game.assets, 'the_broker');
+    this.vfx = new VfxManager(game.assets, game.font);
+    this.relics = new RelicTray(game, true);
+    this.shownGold = run.gold;
+    game.ui.focusId = 'offer0';
+  }
+
+  update(dt: number): void {
+    this.broker.update(dt);
+    this.vfx.shakeEnabled = this.game.settings.shake;
+    this.vfx.update(dt);
+    this.shownGold = approach(this.shownGold, this.run.gold, dt, 90);
+  }
+
+  back(): void {
+    if (this.relics.selected !== null) this.relics.selected = null;
+    else if (this.swapping) this.swapping = false;
+    else this.game.scenes.open(new PauseOverlay(this.game, this.run));
+  }
+
+  draw(ui: Ui): void {
+    const next = this.run.round + 1;
+    drawBackground(ui, ACT_TILES[roundDef(this.run.round).act]);
+    ui.g.save();
+    ui.g.translate(this.vfx.offsetX, this.vfx.offsetY);
+    this.drawSidebar(ui, next);
+    const moved = this.relics.draw(ui, this.run.relics, true);
+    this.drawSign(ui);
+    this.drawOffers(ui);
+    this.drawInventory(ui);
+    this.drawFooter(ui);
+    this.vfx.drawOver(ui.g);
+    ui.g.restore();
+    if (this.swapping) this.drawSwap(ui);
+    const action = this.relics.drawPopup(ui, this.run.relics) ?? moved;
+    if (action?.type === 'move') {
+      if (this.act({ type: 'MOVE_RELIC', slot: action.slot, to: action.to })) this.sound('lock');
+    } else if (action?.type === 'sell') {
+      this.act({ type: 'SELL_RELIC', slot: action.slot });
+    }
+  }
+
+  // --- Engine bridge ---------------------------------------------------------------------------
+
+  private act(action: RunAction): boolean {
+    const { state, events } = applyAction(this.run, action);
+    const event = events[0];
+    if (event?.type === 'denied') {
+      this.sound('denied');
+      this.quip = event.reason === 'Not enough gold' ? pick(QUIPS.broke) : `${event.reason}.`;
+      this.quipBad = true;
+      return false;
+    }
+    this.run = state;
+    this.quipBad = false;
+    this.game.commit(state);
+    if (event?.type === 'bought') {
+      this.sound('buy');
+      this.broker.play('sold', null);
+      this.quip = pick(QUIPS.sold);
+      this.vfx.play('vfx_coin_fountain', 43, 30);
+      this.vfx.badge(event.free ? 'FREE!' : `-$${event.price}`, event.free ? 'good' : 'gold', 43, 74);
+    } else if (event?.type === 'sold') {
+      this.sound('coin');
+      this.quip = `Sold for $${event.price}.`;
+      this.vfx.badge(`+$${event.price}`, 'gold', 43, 74);
+    } else if (event?.type === 'shop_rerolled') {
+      this.sound('rattle');
+      this.quip = pick(QUIPS.reroll);
+      for (let i = 0; i < 5; i++) this.vfx.play('vfx_dust_land_puff', OFFERS.x + 26 + i * 43, 74);
+    } else if (event?.type === 'coupon') {
+      this.sound('cheat');
+      this.quip = event.armed ? 'Coupon out. Next item is free.' : 'Changed your mind?';
+    }
+    return true;
+  }
+
+  // --- Panels ----------------------------------------------------------------------------------
+
+  private drawSidebar(ui: Ui, next: number): void {
+    const cx = 43;
+    const { run } = this;
+    ui.panel('panel_dark_9s', 7, 7, 72, 166);
+    this.broker.draw(ui.g, 19, 10);
+    ui.rule(14, 59, 58);
+    ui.text('GOLD', cx, 64, { color: C.slate100, align: 'center' });
+    ui.text(`$${Math.round(this.shownGold)}`, cx, 74, { color: C.goldHi, align: 'center' });
+    ui.rule(14, 85, 58);
+
+    const round = roundDef(next);
+    ui.text('NEXT', cx, 90, { color: C.slate100, align: 'center' });
+    ui.text(`${next} / ${TOTAL_ROUNDS}`, cx, 100, { color: C.goldHi, align: 'center' });
+    ui.rule(14, 111, 58);
+    ui.text('GOAL', cx, 116, { color: C.slate100, align: 'center' });
+    ui.text(formatShort(goalFor(next, run.stake)), cx, 126, { align: 'center' });
+    if (round.boss) {
+      const boss = BOSSES[round.boss];
+      const rect = { x: 11, y: 138, w: 64, h: 31 };
+      ui.g.fillStyle = C.blood;
+      ui.g.fillRect(13, 140, 60, 27);
+      const lines = this.game.font.wrap(boss.name, 56);
+      // Short names leave room for the skull above them, long ones for it beside the first line.
+      if (lines.length === 1) ui.sprite('icon_skull', 37, 141);
+      lines.forEach((line, i) => {
+        ui.text(line, cx, (lines.length === 1 ? 156 : 145) + i * 11, { color: C.redHi, align: 'center' });
+      });
+      const r = ui.region('next-boss', rect, { disabled: true, nav: false });
+      ui.tip(r, { anchor: rect, title: `Boss: ${boss.name}`, body: boss.text, titleColor: C.redHi });
+    } else {
+      ui.text('NO BOSS', cx, 150, { color: C.slate500, align: 'center' });
+    }
+  }
+
+  private drawSign(ui: Ui): void {
+    ui.text("BROKER'S", 274, 12, { color: C.goldHi, align: 'center', outline: true });
+    ui.text('SHOP', 274, 22, { color: C.goldHi, align: 'center', outline: true });
+    const gear = ui.region('pause', { x: 304, y: 4, w: 13, h: 13 }, { nav: false });
+    ui.sprite('icon_gear', 304, gear.hot ? 3 : 4);
+    if (gear.clicked) this.game.scenes.open(new PauseOverlay(this.game, this.run));
+  }
+
+  private offers(ui: Ui): OfferCard[] {
+    const shop = this.run.shop;
+    if (!shop) return [];
+    const relics = shop.relics.map((o, index): OfferCard => ({
+      key: `relic-${o.id}`,
+      label: 'RELIC',
+      price: o.price,
+      sold: o.sold,
+      draw: (x, y) => drawRelic(ui, o.id, x, y),
+      tip: (rect) => relicTip(o.id, rect, `$${o.price}`),
+      buy: () => this.act({ type: 'BUY_RELIC', index }),
+    }));
+    const cheats = shop.cheats.map((o, index): OfferCard => ({
+      key: `cheat-${o.id}`,
+      label: 'CHEAT',
+      price: o.price,
+      sold: o.sold,
+      draw: (x, y) => drawCheat(ui, o.id, x, y),
+      tip: (rect) => cheatTip(o.id, rect, `$${o.price}`),
+      buy: () => this.act({ type: 'BUY_CHEAT', index }),
+    }));
+    const { die } = shop;
+    const dice: OfferCard = {
+      key: `die-${die.id}`,
+      label: 'DIE',
+      price: die.price,
+      sold: die.sold,
+      draw: (x, y) => this.game.dice.static(ui.g, die.id, 6, x, y),
+      tip: (anchor) => ({
+        anchor,
+        title: MATERIALS[die.id].name,
+        body: materialText(die.id),
+        tag: `$${die.price}`,
+        titleColor: C.mintHi,
+      }),
+      buy: () => {
+        if (!shop.couponArmed && this.run.gold < die.price) {
+          this.act({ type: 'BUY_DIE', dieId: this.run.dice[0]?.id ?? null });
+          return;
+        }
+        this.swapping = true;
+        ui.focusId = null;
+      },
+    };
+    return [...relics, ...cheats, dice];
+  }
+
+  private drawOffers(ui: Ui): void {
+    ui.panel('table_tray_9slice', OFFERS.x, OFFERS.y, OFFERS.w, OFFERS.h);
+    const free = this.run.shop?.couponArmed ?? false;
+    let hovered: string | null = null;
+    this.offers(ui).forEach((offer, i) => {
+      const rect = { x: OFFERS.x + 5 + i * 43, y: OFFERS.y + 5, w: 40, h: 50 };
+      const r = ui.region(`offer${i}`, rect, { disabled: offer.sold });
+      const cx = rect.x + 20;
+      ui.text(offer.label, cx, rect.y + 1, { color: C.slate300, align: 'center' });
+      const y = rect.y + 11 - (r.hot && !offer.sold ? 1 : 0);
+      ui.sprite(offer.sold ? 'panel_slot_locked' : r.hot ? 'panel_slot_active' : 'panel_slot_empty', cx - 12, y);
+      if (offer.sold) {
+        ui.text('SOLD', cx, rect.y + 39, { color: C.slate500, align: 'center' });
+        return;
+      }
+      offer.draw(cx - 12, y);
+      const affordable = free || this.run.gold >= offer.price;
+      ui.text(free ? 'FREE' : `$${offer.price}`, cx, rect.y + 39, {
+        color: free ? C.mintHi : affordable ? C.goldHi : C.slate500,
+        align: 'center',
+      });
+      if (r.hot) {
+        hovered = offer.key;
+        ui.tip(r, offer.tip(rect));
+      }
+      if (r.clicked) offer.buy();
+    });
+    if (hovered && hovered !== this.hovered) this.broker.play('offer');
+    this.hovered = hovered;
+    ui.rule(OFFERS.x + 8, OFFERS.y + 57, OFFERS.w - 16);
+    ui.text(this.quip, OFFERS.x + OFFERS.w / 2, OFFERS.y + 61, {
+      color: this.quipBad ? C.redHi : C.bone500,
+      align: 'center',
+    });
+  }
+
+  private drawInventory(ui: Ui): void {
+    const shop = this.run.shop;
+    const coupon = this.run.cheats.indexOf('rigged_coupon');
+    const clicked = drawCheatDock(ui, this.run.cheats, 89, 115, {
+      active: shop?.couponArmed ? coupon : null,
+      interactive: true,
+      usable: (id) => id === 'rigged_coupon',
+    });
+    if (clicked) this.act({ type: 'TOGGLE_COUPON' });
+
+    ui.panel('panel_dark_9s', 219, 115, 92, 32);
+    this.run.dice.forEach((die, i) => {
+      const x = 219 + 5 + i * 15;
+      const rect = { x: x + 2, y: 119, w: i === this.run.dice.length - 1 ? 20 : 15, h: 24 };
+      const r = ui.region(`bag${i}`, rect, { disabled: true, nav: false });
+      this.game.dice.static(ui.g, die.material, 'special', x, 119 - (r.hot ? 1 : 0));
+      if (die.sealed) {
+        ui.g.fillStyle = C.ink;
+        ui.g.fillRect(x + 4, 135, 6, 6);
+        ui.g.fillStyle = C.red;
+        ui.g.fillRect(x + 5, 136, 4, 4);
+      }
+      ui.tip(r, dieTip({ ...die, face: 6 }, this.run.relics, rect));
+    });
+  }
+
+  private drawFooter(ui: Ui): void {
+    const cost = this.run.shop?.rerollCost ?? 0;
+    const reroll = ui.button('reroll', `REROLL $${cost}`, 89, 154, 96, 'gold', {
+      disabled: this.run.gold < cost,
+    });
+    ui.tip(reroll, {
+      anchor: { x: 89, y: 154, w: 96, h: 18 },
+      title: 'Reroll the shop',
+      body: 'New stock in every slot. Each reroll costs $1 more this visit.',
+    });
+    if (reroll.clicked) this.act({ type: 'REROLL_SHOP' });
+    const go = ui.button('next', 'NEXT ROUND', 206, 154, 105, 'mint');
+    if (go.clicked && this.act({ type: 'NEXT_ROUND' })) {
+      const run = this.run;
+      this.game.scenes.go(() => new GameplayScene(this.game, run, false));
+    }
+  }
+
+  /** Pick which die becomes the new material, or fill a slot a shattered die left. */
+  private drawSwap(ui: Ui): void {
+    const offer = this.run.shop?.die;
+    if (!offer) return;
+    ui.modal(() => {
+      ui.dim();
+      if (ui.region('swap-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
+        this.swapping = false;
+      }
+      ui.region('swap-panel', { x: 50, y: 34, w: 220, h: 112 }, { disabled: true, nav: false });
+      ui.panel('panel_highlight_9s', 50, 34, 220, 112);
+      const room = this.run.dice.length < BAG_SIZE;
+      ui.text(room ? 'SWAP A DIE OR FILL THE GAP' : 'SWAP WHICH DIE?', 160, 42, {
+        color: C.goldHi,
+        align: 'center',
+      });
+      this.game.dice.static(ui.g, offer.id, 'special', 148, 52);
+      ui.text(MATERIALS[offer.id].name, 160, 77, { color: C.mintHi, align: 'center' });
+
+      const slots = this.run.dice.length + (room ? 1 : 0);
+      const left = 160 - (slots * 32 - 8) / 2;
+      for (let i = 0; i < slots; i++) {
+        const die = this.run.dice[i];
+        const rect = { x: left + i * 32, y: 90, w: 24, h: 24 };
+        const same = die?.material === offer.id;
+        const r = ui.region(`swap${i}`, rect, { disabled: same });
+        if (die) {
+          this.game.dice.static(ui.g, die.material, 6, rect.x, rect.y - (r.hot && !same ? 1 : 0));
+          ui.tip(r, dieTip({ ...die, face: 6 }, this.run.relics, rect));
+          if (same) ui.sprite('icon_cross', rect.x + 6, rect.y + 6);
+        } else {
+          ui.sprite(r.hot ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y);
+          ui.text('+', rect.x + 12, rect.y + 9, { color: C.mintHi, align: 'center' });
+        }
+        if (r.hot && !same) ui.focusMark(rect.x + 2, rect.y + 2, 20, 20);
+        if (r.clicked) {
+          this.swapping = false;
+          this.act({ type: 'BUY_DIE', dieId: die?.id ?? null });
+        }
+      }
+      if (ui.button('swap-cancel', 'CANCEL', 128, 122, 64, 'slate').clicked) this.swapping = false;
+    });
+  }
+
+  private sound(name: SfxName): void {
+    this.game.audio.play(name);
+  }
+}
+
+function pick(lines: readonly string[]): string {
+  return lines[Math.floor(Math.random() * lines.length)]!;
+}
+
+/** Kept beside the shop so a missing price is caught by the compiler, not a player. */
+export const PRICE_SOURCES = { RELICS, CHEATS };

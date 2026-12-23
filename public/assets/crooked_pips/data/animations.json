@@ -1,0 +1,415 @@
+{
+  "pack": "Crooked Pips - Complete Pixel Asset Pack v2",
+  "base_resolution": "320x180",
+  "palette": "palette/ink_gambler_34.gpl",
+  "animations": {
+    "die_ivory_roll": {
+      "file": "sprites/dice/animations/die_ivory_roll_8f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "die_ivory_pop": {
+      "file": "sprites/dice/animations/die_ivory_pop_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "die_ivory_lock": {
+      "file": "sprites/dice/animations/die_ivory_lock_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "die_steel_roll": {
+      "file": "sprites/dice/animations/die_steel_roll_8f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "die_steel_pop": {
+      "file": "sprites/dice/animations/die_steel_pop_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "die_steel_lock": {
+      "file": "sprites/dice/animations/die_steel_lock_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "die_gold_roll": {
+      "file": "sprites/dice/animations/die_gold_roll_8f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "die_gold_pop": {
+      "file": "sprites/dice/animations/die_gold_pop_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "die_gold_lock": {
+      "file": "sprites/dice/animations/die_gold_lock_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "die_glass_roll": {
+      "file": "sprites/dice/animations/die_glass_roll_8f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "die_glass_pop": {
+      "file": "sprites/dice/animations/die_glass_pop_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "die_glass_lock": {
+      "file": "sprites/dice/animations/die_glass_lock_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "die_mint_roll": {
+      "file": "sprites/dice/animations/die_mint_roll_8f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "die_mint_pop": {
+      "file": "sprites/dice/animations/die_mint_pop_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "die_mint_lock": {
+      "file": "sprites/dice/animations/die_mint_lock_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "die_cursed_roll": {
+      "file": "sprites/dice/animations/die_cursed_roll_8f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "die_cursed_pop": {
+      "file": "sprites/dice/animations/die_cursed_pop_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "die_cursed_lock": {
+      "file": "sprites/dice/animations/die_cursed_lock_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "die_glass_shatter": {
+      "file": "sprites/dice/animations/die_glass_shatter_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "the_dealer_idle": {
+      "file": "sprites/characters/the_dealer/the_dealer_idle_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 7,
+      "loop": true
+    },
+    "the_dealer_deal": {
+      "file": "sprites/characters/the_dealer/the_dealer_deal_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "the_dealer_win": {
+      "file": "sprites/characters/the_dealer/the_dealer_win_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "the_dealer_lose": {
+      "file": "sprites/characters/the_dealer/the_dealer_lose_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "the_hustler_idle": {
+      "file": "sprites/characters/the_hustler/the_hustler_idle_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "the_hustler_roll": {
+      "file": "sprites/characters/the_hustler/the_hustler_roll_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "the_hustler_win": {
+      "file": "sprites/characters/the_hustler/the_hustler_win_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 9,
+      "loop": true
+    },
+    "the_hustler_lose": {
+      "file": "sprites/characters/the_hustler/the_hustler_lose_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "the_broker_idle": {
+      "file": "sprites/characters/the_broker/the_broker_idle_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 7,
+      "loop": true
+    },
+    "the_broker_offer": {
+      "file": "sprites/characters/the_broker/the_broker_offer_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 9,
+      "loop": false
+    },
+    "the_broker_sold": {
+      "file": "sprites/characters/the_broker/the_broker_sold_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 9,
+      "loop": true
+    },
+    "the_croupier_skull_idle": {
+      "file": "sprites/characters/the_croupier_skull/the_croupier_skull_idle_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 7,
+      "loop": true
+    },
+    "the_croupier_skull_curse": {
+      "file": "sprites/characters/the_croupier_skull/the_croupier_skull_curse_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "the_croupier_skull_defeated": {
+      "file": "sprites/characters/the_croupier_skull/the_croupier_skull_defeated_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "relic_gold_coin_spin": {
+      "file": "sprites/relics_and_cheats/animations/relic_gold_coin_spin_6f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "cheat_paradox_chip_spin": {
+      "file": "sprites/relics_and_cheats/animations/cheat_paradox_chip_spin_4f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    "relic_heart_pulse": {
+      "file": "sprites/relics_and_cheats/animations/relic_heart_pulse_4f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "relic_lightning_crackle": {
+      "file": "sprites/relics_and_cheats/animations/relic_lightning_crackle_4f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 4,
+      "fps": 12,
+      "loop": true
+    },
+    "relic_eye_blink": {
+      "file": "sprites/relics_and_cheats/animations/relic_eye_blink_4f.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 4,
+      "fps": 5,
+      "loop": true
+    },
+    "vfx_sparkle_burst": {
+      "file": "sprites/vfx/strips/vfx_sparkle_burst_8f.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "vfx_crit_explosion": {
+      "file": "sprites/vfx/strips/vfx_crit_explosion_8f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 8,
+      "fps": 15,
+      "loop": false
+    },
+    "vfx_mult_flame_loop": {
+      "file": "sprites/vfx/strips/vfx_mult_flame_loop_8f.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "vfx_coin_fountain": {
+      "file": "sprites/vfx/strips/vfx_coin_fountain_8f.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frames": 8,
+      "fps": 12,
+      "loop": false
+    },
+    "vfx_glass_shatter_fx": {
+      "file": "sprites/vfx/strips/vfx_glass_shatter_fx_8f.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "vfx_curse_smoke": {
+      "file": "sprites/vfx/strips/vfx_curse_smoke_8f.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frames": 8,
+      "fps": 10,
+      "loop": false
+    },
+    "vfx_lock_snap_ring": {
+      "file": "sprites/vfx/strips/vfx_lock_snap_ring_6f.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frames": 6,
+      "fps": 14,
+      "loop": false
+    },
+    "vfx_dust_land_puff": {
+      "file": "sprites/vfx/strips/vfx_dust_land_puff_6f.png",
+      "frameWidth": 32,
+      "frameHeight": 24,
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "vfx_combo_slash": {
+      "file": "sprites/vfx/strips/vfx_combo_slash_6f.png",
+      "frameWidth": 48,
+      "frameHeight": 32,
+      "frames": 6,
+      "fps": 16,
+      "loop": false
+    },
+    "vfx_round_clear_aura": {
+      "file": "sprites/vfx/strips/vfx_round_clear_aura_8f.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 8,
+      "fps": 12,
+      "loop": false
+    },
+    "logo_crooked_pips_anim": {
+      "file": "sprites/logo/logo_crooked_pips_anim_8f.png",
+      "frameWidth": 200,
+      "frameHeight": 72,
+      "frames": 8,
+      "fps": 8,
+      "loop": true
+    },
+    "menu_cursor_arrow": {
+      "file": "sprites/menu/cursors/cursor_arrow_4f.png",
+      "frameWidth": 12,
+      "frameHeight": 12,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    "menu_cursor_die_spin": {
+      "file": "sprites/menu/cursors/cursor_die_spin_6f.png",
+      "frameWidth": 12,
+      "frameHeight": 12,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    }
+  }
+}

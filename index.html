@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f131e" />
+    <meta name="description" content="A minimalist, rules-breaking dice gambling roguelike." />
+    <link rel="icon" type="image/png" href="./assets/crooked_pips/sprites/logo/logo_crooked_pips_icon_64x64.png" />
+    <title>Crooked Pips</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0f131e;
+      }
+      #game {
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #boot-error {
+        position: fixed;
+        inset: auto 16px 16px;
+        color: #ff7a63;
+        font: 14px/1.4 ui-monospace, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" role="application" aria-label="Crooked Pips, a dice roguelike. Arrow keys and Enter work in menus."></canvas>
+    <p id="boot-error" role="alert"></p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
