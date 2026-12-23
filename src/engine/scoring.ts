@@ -24,6 +24,7 @@ import {
   pipValue,
 } from './catalog';
 import { faceMaterial, isModifiedFace } from './dice';
+import { formatCompact } from './endless';
 import { evaluateHand } from './hands';
 import { HEAT_HOT, heatMult } from './heat';
 import { activeRelic, hasRelic } from './relics';
@@ -58,7 +59,7 @@ interface DieTrigger {
 }
 
 export function formatMult(mult: number): string {
-  if (mult >= 1000) return String(Math.round(mult));
+  if (mult >= 1000) return formatCompact(mult);
   return String(Math.round(mult * 100) / 100);
 }
 
@@ -99,7 +100,7 @@ export function scoreHand(input: ScoreInput): ScoreResult {
   };
   const addPips = (source: ScoreSource, amount: number): void => {
     pips += amount;
-    push(source, 'pips', `+${amount}`);
+    push(source, 'pips', `+${formatCompact(amount)}`);
   };
   const addMult = (source: ScoreSource, amount: number): void => {
     mult += amount;
