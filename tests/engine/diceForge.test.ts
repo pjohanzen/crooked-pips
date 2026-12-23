@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDie, hexDie, slotMaterial } from '../../src/engine/dice';
+import { FACE_SLOTS, createDie, hexDie, rollSlot, slotMaterial } from '../../src/engine/dice';
 import {
   MAX_WEIGHTED_FACES,
   applyForge,
@@ -7,8 +7,10 @@ import {
   forgeBlocker,
   identicalFaces,
 } from '../../src/engine/diceForge';
-import type { ForgeOp } from '../../src/types';
-import { dice, relics } from '../helpers';
+import { Rng } from '../../src/engine/rng';
+import { applyAction, deserializeRun, serializeRun } from '../../src/engine/runMachine';
+import type { ForgeOp, RunState } from '../../src/types';
+import { dice, ivory, relics, rolledRun } from '../helpers';
 
 describe('diceForge', () => {
   describe('faceOdds', () => {
@@ -166,5 +168,56 @@ describe('diceForge', () => {
       applyForge(gold, { kind: 'stamp', dieId: 2, slot: 1, material: 'mint' });
       expect(identicalFaces(gold)).toBe(3);
     });
+  });
+});
+
+describe('the forge in the shop', () => {
+  /** In the shop after round 1, with plenty of gold. */
+  const inShop = (gold = 40): RunState => {
+    const cleared = applyAction(rolledRun(ivory(6, 6, 1, 2, 3), { goal: 10 }), { type: 'KEEP' }).state;
+    return { ...applyAction(cleared, { type: 'COLLECT' }).state, gold };
+  };
+
+  it.each<[ForgeOp, number, object]>([
+    [{ kind: 'carve', dieId: 1, slot: 0, value: 6 }, 4, { value: 6, weight: 1 }],
+    [{ kind: 'clone', dieId: 1, from: 5, to: 0 }, 5, { value: 6, weight: 1 }],
+    [{ kind: 'stamp', dieId: 1, slot: 0, material: 'mint' }, 6, { value: 'special', materialOverride: 'mint' }],
+    [{ kind: 'weight', dieId: 1, slot: 0 }, 5, { value: 1, weight: 2 }],
+  ])('%o costs $%i and changes that one side', (op, cost, side) => {
+    const before = inShop();
+    const { state, events } = applyAction(before, { type: 'FORGE', op });
+    expect(events).toEqual([{ type: 'forged', kind: op.kind, dieId: 1, cost }]);
+    expect(state.gold).toBe(before.gold - cost);
+    expect(state.dice[0]!.faces[0]).toMatchObject(side);
+    expect(state.dice[0]!.faces.slice(1)).toEqual(before.dice[0]!.faces.slice(1));
+    expect(state.dice.slice(1)).toEqual(before.dice.slice(1));
+    expect(deserializeRun(serializeRun(state))).toEqual(state);
+  });
+
+  it('refuses without the gold, outside the shop, and a third weight', () => {
+    const op: ForgeOp = { kind: 'weight', dieId: 1, slot: 0 };
+    const refused = (state: RunState, o: ForgeOp = op) =>
+      applyAction(state, { type: 'FORGE', op: o }).events[0]?.type === 'denied';
+    expect(refused(inShop(4))).toBe(true);
+    expect(refused(rolledRun(ivory(6, 6), { gold: 40 }))).toBe(true);
+    let state = inShop();
+    for (const slot of [0, 1] as const) {
+      state = applyAction(state, { type: 'FORGE', op: { ...op, slot } }).state;
+    }
+    expect(refused(state, { ...op, slot: 2 })).toBe(true);
+  });
+
+  it('rolls a weighted side twice as often, exactly as the odds say', () => {
+    const die = createDie(1, 'ivory');
+    applyForge(die, { kind: 'carve', dieId: 1, slot: 4, value: 6 });
+    applyForge(die, { kind: 'weight', dieId: 1, slot: 5 });
+    const rng = new Rng(7);
+    const rolls = 20_000;
+    const seen = FACE_SLOTS.map(() => 0);
+    for (let i = 0; i < rolls; i++) seen[rollSlot(rng, die, [])]!++;
+    faceOdds(die, []).forEach((odds, slot) => expect(seen[slot]! / rolls).toBeCloseTo(odds, 1.7));
+    // Two sixes, one of them weighted: 3 chances in 7.
+    const sixes = die.faces.reduce((sum, f, i) => sum + (f.value === 6 ? seen[i]! : 0), 0);
+    expect(sixes / rolls).toBeCloseTo(3 / 7, 1.7);
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cheatBlocker } from '../../src/engine/cheats';
 import {
   AUDIT_GOAL_MULT,
   BRIBE_COST,
@@ -26,8 +27,9 @@ import {
   startRoundHeat,
 } from '../../src/engine/heat';
 import { Rng } from '../../src/engine/rng';
-import type { AuditKind } from '../../src/types';
-import { relics, run } from '../helpers';
+import { applyAction } from '../../src/engine/runMachine';
+import type { AuditKind, GameEvent, RunAction, RunState } from '../../src/types';
+import { dice, ivory, relics, rolledRun, run } from '../helpers';
 
 describe('heat rules', () => {
   describe('tiers and multipliers', () => {
@@ -344,5 +346,150 @@ describe('heat rules', () => {
       expect(openRun.nextRelicUid).toBe(3);
       expect(openRun.stash).toBeNull();
     });
+  });
+});
+
+describe('heat through a played round', () => {
+  const act = (state: RunState, action: RunAction) => applyAction(state, action);
+  const heat = (value: number, patch: Partial<RunState['heat']> = {}): RunState['heat'] => ({
+    ...createHeat(),
+    value,
+    ...patch,
+  });
+  const types = (events: GameEvent[]) => events.map((e) => e.type);
+  /** A run about to use a Mercury Vial that takes Heat from 90 to 100. */
+  const onTheEdge = (seed: number, patch: Partial<RunState> = {}): RunState => {
+    const base = rolledRun(ivory(2, 2, 5), {
+      goal: 1000,
+      cheats: ['mercury_vial', 'mercury_vial'],
+      heat: heat(90),
+      ...patch,
+    });
+    return { ...base, rng: { ...base.rng, boss: seed } };
+  };
+  const cheat: RunAction = { type: 'USE_CHEAT', slot: 0, dieId: 3, delta: 1 };
+  /** Keeps trying seeds until the audit picks the wanted complication. */
+  const auditedWith = (kind: AuditKind, patch: Partial<RunState> = {}): RunState => {
+    for (let seed = 1; seed < 200; seed++) {
+      const { state } = act(onTheEdge(seed, patch), cheat);
+      if (state.heat.audit === kind) return state;
+    }
+    throw new Error(`No seed picked ${kind}`);
+  };
+
+  it('a cheat adds 18, a scored sculpted face 6, and an honest hand takes 15 off', () => {
+    let state = rolledRun(ivory(2, 2, 5), { goal: 1e9, cheats: ['mercury_vial'], heat: heat(20) });
+    state = act(state, cheat).state;
+    expect(state.heat.value).toBe(38);
+    // The hand after a cheat is not honest, so Heat stays.
+    state = act(state, { type: 'KEEP' }).state;
+    expect(state.heat.value).toBe(38);
+    state = act({ ...state, dice: ivory(2, 2, 5), rolled: true }, { type: 'KEEP' }).state;
+    expect(state.heat.value).toBe(23);
+
+    const carved = ivory(2, 2, 5);
+    carved[0]!.faces[0] = { value: 2, weight: 1 };
+    carved[0]!.slot = 0;
+    const scored = act(rolledRun(carved, { goal: 1e9, heat: heat(20) }), { type: 'KEEP' }).state;
+    expect(scored.heat.value).toBe(26);
+  });
+
+  it.each([
+    [49, 1],
+    [50, 1.5],
+    [79, 1.5],
+    [80, 2.5],
+  ])('at %i Heat the hand scores ×%d', (value, mult) => {
+    const score = (at: number) => {
+      const [first] = act(rolledRun(ivory(6, 6), { goal: 1e9, heat: heat(at) }), { type: 'KEEP' }).events;
+      if (first?.type !== 'scored') throw new Error('KEEP did not score');
+      return first.result;
+    };
+    const cool = score(0);
+    expect(score(value).total).toBe(Math.floor(cool.pips * cool.mult * mult));
+  });
+
+  it('pays $2 more for clearing at Blazing, and nothing more at Hot', () => {
+    const clearAt = (value: number) =>
+      act(rolledRun(ivory(6, 6), { goal: 10, heat: heat(value) }), { type: 'KEEP' }).state.payout;
+    expect(clearAt(80)?.blazing).toBe(2);
+    expect(clearAt(79)?.blazing).toBe(0);
+  });
+
+  it('the audit strikes the moment a cheat brings Heat to 100, the same way for the same seed', () => {
+    const { state, events } = act(onTheEdge(5), cheat);
+    expect(state.phase).toBe('playing');
+    expect(state.heat.value).toBe(100);
+    expect(types(events)).toContain('audit');
+    expect(act(onTheEdge(5), cheat)).toEqual({ state, events });
+  });
+
+  it('Audited Goal raises the goal by a quarter', () => {
+    expect(auditedWith('audited_goal').goal).toBe(1250);
+  });
+
+  it('Watched Hands stops cheats until the round is over', () => {
+    const state = auditedWith('watched_hands');
+    expect(state.cheats).toEqual(['mercury_vial']);
+    expect(cheatBlocker(state, 'mercury_vial')).not.toBeNull();
+    const again = act(state, cheat);
+    expect(types(again.events)).toEqual(['denied']);
+    expect(again.state).toBe(state);
+  });
+
+  it('a Confiscated Relic does nothing until the round is cleared', () => {
+    const state = auditedWith('confiscated_relic', { relics: relics('crown') });
+    expect(state.relics[0]!.confiscated).toBe(true);
+    const kept = act({ ...state, dice: ivory(6, 6), goal: 10 }, { type: 'KEEP' });
+    const [first] = kept.events;
+    expect(first?.type === 'scored' && first.result.steps.some((s) => s.source.kind === 'relic')).toBe(false);
+    expect(kept.state.relics[0]!.confiscated).toBe(false);
+  });
+
+  it('surviving an audit resets Heat to 25 and holds the payout until the stash is claimed', () => {
+    const audited = { ...auditedWith('audited_goal'), dice: ivory(6, 6), goal: 10 };
+    const cleared = act(audited, { type: 'KEEP' });
+    expect(types(cleared.events)).toContain('stash_opened');
+    expect(cleared.state).toMatchObject({ phase: 'round_clear', heat: { value: 25, audit: null } });
+    expect(['paradox', 'gilded']).toContain(cleared.state.stash?.relic?.edition);
+    expect(types(act(cleared.state, { type: 'COLLECT' }).events)).toEqual(['denied']);
+
+    const { gold, relics: owned } = cleared.state;
+    const paid = act(cleared.state, { type: 'CLAIM_STASH', choice: 'gold' }).state;
+    expect(paid.gold).toBe(gold + STASH_GOLD);
+    expect(act(paid, { type: 'COLLECT' }).state.phase).toBe('shop');
+
+    const armed = act(cleared.state, { type: 'CLAIM_STASH', choice: 'relic' }).state;
+    expect(armed.gold).toBe(gold);
+    expect(armed.relics).toHaveLength(owned.length + 1);
+    expect(armed.relics.at(-1)).toMatchObject({ id: cleared.state.stash?.relic?.id });
+  });
+
+  it('Heat Sink takes the first audit of a round', () => {
+    const { state, events } = act(onTheEdge(5, { relics: relics('heat_sink') }), cheat);
+    expect(types(events)).toContain('audit_absorbed');
+    expect(state.heat).toMatchObject({ value: HEAT_SINK_VENT, audit: null, sinkUsed: true });
+  });
+
+  it('a bribe costs $3, or $1 with the pouch, once per round', () => {
+    const state = rolledRun(ivory(2, 2), { gold: 10, heat: heat(60) });
+    const bribed = act(state, { type: 'BRIBE' }).state;
+    expect(bribed).toMatchObject({ gold: 7, heat: { value: 25, bribed: true } });
+    expect(types(act(bribed, { type: 'BRIBE' }).events)).toEqual(['denied']);
+    expect(act({ ...state, relics: relics('bribe_pouch') }, { type: 'BRIBE' }).state.gold).toBe(9);
+  });
+
+  it('Heat carries into the next round, which can be bribed again', () => {
+    const cleared = act(
+      rolledRun(dice('steel:6', 'steel:6'), { goal: 10, heat: heat(70, { bribed: true }) }),
+      { type: 'KEEP' },
+    ).state;
+    let state = act(cleared, { type: 'COLLECT' }).state;
+    state = act(state, { type: 'NEXT_ROUND' }).state;
+    state = act(state, { type: 'PLAY_ROUND' }).state;
+    expect(state.round).toBe(2);
+    expect(state.heat.value).toBe(cleared.heat.value);
+    expect(state.heat.value).toBeGreaterThan(0);
+    expect(state.heat.bribed).toBe(false);
   });
 });

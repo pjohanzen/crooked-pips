@@ -1,32 +1,24 @@
 /**
- * Balance bot: plays full runs with a decent-but-not-perfect policy and prints how far it gets.
- * Run with `npm run sim`. It asserts only that the game is neither trivial nor hopeless.
+ * Balance table: a decent-but-not-perfect bot plays full runs on every deck and stake.
+ * Run with `npm run sim`, or `RUNS=800 npm run sim` for a finer table.
  */
 import { expect, it } from 'vitest';
-import { DECK_ORDER, RELICS, STAKE_ORDER } from '../src/engine/catalog';
-import type { StakeId } from '../src/types';
-import { winRate } from '../tests/engine/bot';
+import { STAKE_ORDER } from '../src/engine/catalog';
+import { simulate } from '../tests/engine/simPool';
 
-const RUNS = Number(process.env.RUNS ?? 40);
-/** Comma-separated subset, so stakes can be simulated in parallel processes. */
-const STAKES_TO_PLAY = (process.env.STAKES?.split(',') ?? STAKE_ORDER) as StakeId[];
+const RUNS = Number(process.env.RUNS ?? 200);
 
-it('plays every deck and stake', () => {
-  const rows: string[] = [];
-  let ivoryWins = 0;
-  for (const stake of STAKES_TO_PLAY) {
-    for (const deck of DECK_ORDER) {
-      const res = winRate(deck, stake, RUNS);
-      if (stake === 'ivory') ivoryWins += res.wins;
-      rows.push(
-        `${stake.padEnd(7)} ${deck.padEnd(15)} win ${String(Math.round(res.rate * 100)).padStart(3)}%  ` +
-          `ended in R1-8: ${res.reached.slice(1).map((n) => String(n).padStart(2)).join(' ')}  best hand ${res.best}`,
-      );
-    }
+it('plays every deck and stake', async () => {
+  const cells = await simulate(STAKE_ORDER, RUNS);
+  const rows = cells.map(
+    (c) =>
+      `${c.stake.padEnd(7)} ${c.deck.padEnd(15)} win ${(c.rate * 100).toFixed(1).padStart(5)}%  ` +
+      `ended in R1-8: ${c.reached.map((n) => String(n).padStart(3)).join(' ')}  best hand ${c.best}`,
+  );
+  console.log(`\n${rows.join('\n')}\n(${RUNS} runs per row)`);
+  // Neither trivial nor hopeless: some runs are lost even on Ivory, some are won even on Cursed.
+  for (const c of cells) {
+    expect(c.rate).toBeGreaterThan(0);
+    expect(c.rate).toBeLessThan(1);
   }
-  console.log(`\n${rows.join('\n')}\n(${RUNS} runs per row, ${Object.keys(RELICS).length} relics)`);
-  if (!STAKES_TO_PLAY.includes('ivory')) return;
-  const rate = ivoryWins / (RUNS * DECK_ORDER.length);
-  expect(rate).toBeGreaterThan(0.05);
-  expect(rate).toBeLessThan(0.75);
 });

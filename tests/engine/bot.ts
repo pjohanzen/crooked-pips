@@ -60,29 +60,33 @@ const value = (s: RunState, dice: Die[]): number =>
     random: () => 1,
   }).total;
 
-/** Picks the lock set with the best sampled score one reroll ahead. */
+/**
+ * Picks the lock set with the best sampled score one reroll ahead. Every lock set is judged on the
+ * same sampled rolls, which is faster than rolling afresh for each and compares them more fairly.
+ */
 function bestLocks(s: RunState, rng: Rng): Set<number> | null {
   const now = value(s, s.dice);
-  let best: { ev: number; keep: Set<number> } | null = null;
   const n = s.dice.length;
+  const held = s.dice.map((d) => ({ ...d, locked: true }));
+  const rolls = Array.from({ length: SAMPLES }, () =>
+    s.dice.map((d) => {
+      const die = { ...d, locked: false };
+      showSlot(die, rollSlot(rng, die, s.relics));
+      return die;
+    }),
+  );
+  let best = { ev: -1, mask: 0 };
   for (let mask = 0; mask < (1 << n) - 1; mask++) {
     if (s.dice.some((d, i) => d.jammed && !(mask & (1 << i)))) continue;
     let sum = 0;
-    for (let k = 0; k < SAMPLES; k++) {
-      const next = s.dice.map((d, i) => {
-        const held = (mask & (1 << i)) !== 0;
-        const die = { ...d, locked: held };
-        if (!held) showSlot(die, rollSlot(rng, die, s.relics));
-        return die;
-      });
-      sum += Math.max(value(s, next), 0);
+    for (const roll of rolls) {
+      sum += Math.max(0, value(s, roll.map((die, i) => (mask & (1 << i) ? held[i]! : die))));
     }
     const ev = sum / SAMPLES;
-    if (!best || ev > best.ev) {
-      best = { ev, keep: new Set(s.dice.filter((_, i) => mask & (1 << i)).map((d) => d.id)) };
-    }
+    if (ev > best.ev) best = { ev, mask };
   }
-  return best && best.ev > now * 1.05 ? best.keep : null;
+  if (best.ev <= now * 1.05) return null;
+  return new Set(s.dice.filter((_, i) => best.mask & (1 << i)).map((d) => d.id));
 }
 
 export interface PlayResult {
@@ -163,25 +167,4 @@ export function play(deck: DeckId, stake: StakeId, seed: string): PlayResult {
     }
   }
   return { round: s.round, won: s.phase === 'victory', best: s.stats.bestScore };
-}
-
-export interface WinRateResult {
-  wins: number;
-  runs: number;
-  rate: number;
-  reached: number[];
-  best: number;
-}
-
-export function winRate(deck: DeckId, stake: StakeId, runs: number): WinRateResult {
-  const reached = Array.from({ length: 9 }, () => 0);
-  let wins = 0;
-  let best = 0;
-  for (let i = 0; i < runs; i++) {
-    const r = play(deck, stake, `SIM${i}`);
-    reached[Math.min(8, r.round)]!++;
-    if (r.won) wins++;
-    best = Math.max(best, r.best);
-  }
-  return { wins, runs, rate: wins / runs, reached, best };
 }
