@@ -9,7 +9,7 @@ Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Op
 | M0 Branch, state file, frozen types | COMPLETED | `419f0b5`; types frozen in `43521f2` |
 | M1 Engine, render, audio | COMPLETED | `4613746`; builds `7f3b302` (A), `bd73f0d` (B), `bfa66d0` (C); QA `cea7c81`, `517361e` |
 | M2 Scenes | COMPLETED | `6df1c7c`; builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3); QA `f4c5b3a`, `01a21a4` |
-| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Re-check 1 done, its defects fixed in `5276f21`. Left: Neon Medium re-checks `5276f21`, then the final gate | |
+| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Re-check 1 done, its defects fixed in `5276f21`. Re-check 2 done, its defects fixed in `ce8bf88`. Left: a short re-check 3 of `ce8bf88`, then the final gate | |
 
 ## Model Health
 
@@ -40,7 +40,8 @@ On a usage limit: note it above, give the task to the next model, never skip QA.
 | QA-Engine, QA-Render | Neon Medium | done, with reports |
 | QA-UI-Menus, QA-UI-Table | Neon Medium | tests done, quota ran out before the reports; finished by the orchestrator |
 | Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium; done, 8 defects, suite `bbf6fa5` |
-| Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium | running since 05:48 |
+| Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium | done, 7 defects, suite `d4bf8fd` |
+| Re-check of the fixes in `ce8bf88` (input order, cancelled presses) | Neon Medium | running since 06:03, third and last cycle |
 
 ## Starting point
 
@@ -145,13 +146,13 @@ Small fixes were made by the orchestrator directly. QA proves each defect with a
 | 26 | QA re-check | minor | A right click during a drag did not put the relic back | fixed `5276f21` |
 | 27 | QA re-check | minor | The hand's name blinked out and back in during a cascade | fixed `5276f21` |
 | 28 | Orchestrator, from a flaky test of that suite | major | A quick flick on a relic or die was ignored, because a press was matched to where the pointer was one frame later. 8 of 8 loops failed before, 0 of 16 after | fixed `5276f21` |
-| 29 | QA re-check 2 | major | A click on an Options slider within one frame, or its last movement before the release, was ignored | fixed, see log |
-| 30 | QA re-check 2 | major | After a cancelled touch or a window that lost focus, a pressed button or slider stayed held and a drag could start by itself | fixed, see log |
-| 31 | QA re-check 2 | major | The hand's name could get longer again during a cascade | fixed, see log |
-| 32 | QA re-check 2 | major | A key pressed in the very frame an overlay opens or closes reached the other layer: H and Space together opened Hands and kept the hand | fixed, see log |
-| 33 | QA re-check 2 | minor | Two taps within one frame: both were lost. The second now waits one frame | fixed, see log |
-| 34 | QA re-check 2 | minor | A long press still fired after the finger had slid off | fixed, see log |
-| 35 | QA re-check 2 | minor | Options had no starting focus for the keyboard | fixed, see log |
+| 29 | QA re-check 2 | major | A click on an Options slider within one frame, or its last movement before the release, was ignored | fixed `ce8bf88` |
+| 30 | QA re-check 2 | major | After a cancelled touch or a window that lost focus, a pressed button or slider stayed held and a drag could start by itself | fixed `ce8bf88` |
+| 31 | QA re-check 2 | major | The hand's name could get longer again during a cascade | fixed `ce8bf88` |
+| 32 | QA re-check 2 | major | A key pressed in the very frame an overlay opens or closes reached the other layer: H and Space together opened Hands and kept the hand | fixed `ce8bf88` |
+| 33 | QA re-check 2 | minor | Two taps within one frame: both were lost. The second now waits one frame | fixed `ce8bf88` |
+| 34 | QA re-check 2 | minor | A long press still fired after the finger had slid off | fixed `ce8bf88` |
+| 35 | QA re-check 2 | minor | Options had no starting focus for the keyboard | fixed `ce8bf88` |
 
 ## Quota log
 

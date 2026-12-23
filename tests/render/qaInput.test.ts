@@ -12,6 +12,7 @@ import { HelpOverlay } from '../../src/scenes/helpOverlay';
 import { OptionsOverlay } from '../../src/scenes/optionsOverlay';
 import { PauseOverlay } from '../../src/scenes/pauseOverlay';
 import { SceneManager } from '../../src/scenes/sceneManager';
+import { Rng, hashSeed } from '../../src/engine/rng';
 import { createRun } from '../../src/engine/runMachine';
 
 type Listener = (event: unknown) => void;
@@ -254,6 +255,54 @@ describe('Input and Ui.begin', () => {
     h.up(90, 20);
     expect([h.frame(draw), h.frame(draw), h.frame(draw)]).toEqual([[true, false], [false, true], [false, false]]);
     expect(h.input.down).toBe(false);
+  });
+
+  it('gives the same clicks however the events fall into frames', () => {
+    type Event = (h: ReturnType<typeof makeHarness>) => void;
+    const rng = new Rng(hashSeed('FRAMES'));
+    const spots = [[25, 20], [90, 20], [60, 20], [300, 170]] as const;
+    /** A pointer that does what real ones can: the left button is down before it is up. */
+    const story = (): Event[] => {
+      let down = false;
+      return Array.from({ length: 24 }, () => {
+        const [x, y] = rng.pick(spots);
+        const what = rng.int(12);
+        if (what === 0) {
+          down = false;
+          return (h) => h.cancel();
+        }
+        if (what === 1) {
+          down = false;
+          return (h) => h.blur();
+        }
+        if (what === 2) return (h) => h.leave();
+        if (what < 5) {
+          const buttons = down ? 1 : 0;
+          return (h) => h.move(x, y, -1, buttons);
+        }
+        down = !down;
+        return down ? (h) => h.down(x, y) : (h) => h.up(x, y);
+      });
+    };
+    const play = (events: Event[], perFrame: () => number): string => {
+      const h = makeHarness();
+      const draw = (): string => ['a', 'b'].filter((id) => h.ui.region(id, id === 'a' ? BTN_A : BTN_B).clicked).join('');
+      let clicks = h.frame(draw);
+      for (let i = 0; i < events.length; ) {
+        for (const end = Math.min(events.length, i + perFrame()); i < end; i++) events[i]!(h);
+        clicks += h.frame(draw);
+      }
+      for (let i = 0; i < events.length; i++) clicks += h.frame(draw);
+      return clicks;
+    };
+    let clicked = 0;
+    for (let i = 0; i < 2000; i++) {
+      const events = story();
+      const slow = play(events, () => 1);
+      expect(play(events, () => 1 + rng.int(8)), `story ${i}`).toBe(slow);
+      clicked += slow.length;
+    }
+    expect(clicked).toBeGreaterThan(1000);
   });
 
   it('a screen change drops the taps that were waiting', () => {
