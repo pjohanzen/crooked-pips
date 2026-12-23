@@ -18,7 +18,7 @@ Times are local (UTC+8). Update this table on every usage limit, and re-check a 
 | Model | Status | Cooldown until | Last error |
 |---|---|---|---|
 | Opus 5.6 | ACTIVE | - | none |
-| Gemini Neon (every level: one shared quota) | COOLDOWN | 2026-12-24 05:46 | "Individual quota reached", 02:17 and 02:18 |
+| Gemini Neon (every level: one shared quota) | ACTIVE since 05:48 | - | "Individual quota reached", 02:17 and 02:18 |
 | Gemini Helium | not used yet | - | none |
 
 ## Model routing
@@ -40,7 +40,7 @@ On a usage limit: note it above, give the task to the next model, never skip QA.
 | QA-Engine, QA-Render | Neon Medium | done, with reports |
 | QA-UI-Menus, QA-UI-Table | Neon Medium | tests done, quota ran out before the reports; finished by the orchestrator |
 | Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium; done, 8 defects, suite `bbf6fa5` |
-| Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium, after 05:46 | pending |
+| Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium | running since 05:48 |
 
 ## Starting point
 
