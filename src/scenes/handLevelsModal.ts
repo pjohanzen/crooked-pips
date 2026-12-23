@@ -92,8 +92,8 @@ export class HandLevelsOverlay implements Overlay {
 
     const shown = inspected ?? this.selected;
     const footer = handNextLine(shown, 278, (s) => this.game.font.measure(s));
-    ui.text(footer, 160, 143, { color: C.goldHi, align: 'center' });
+    ui.text(footer, 160, 142, { color: C.goldHi, align: 'center' });
 
-    if (ui.button('hands-done', 'BACK', 128, 153, 64, 'mint').clicked) this.back();
+    if (ui.button('hands-done', 'BACK', 128, 151, 64, 'mint').clicked) this.back();
   }
 }
