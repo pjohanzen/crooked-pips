@@ -94,7 +94,7 @@ function readLine(p: Player, ms = 0): Promise<Line[]> {
 
 describe.concurrent.each(DEVICES)('$name', (device) => {
   const scenario = (name: string, saves: Saves, play: (p: Player) => Promise<void>): void =>
-    it(name, () => playTest(device, url, saves, play), 90_000);
+    it(name, () => playTest(device, url, saves, play));
   const shop = menus.shopFullSlots;
 
   // --- 1 and 2: layers and taps outside -----------------------------------------------------------
