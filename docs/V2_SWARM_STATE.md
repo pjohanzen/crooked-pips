@@ -109,7 +109,7 @@ dist/assets/index-se5vuJMq.js  183.57 kB │ gzip: 63.19 kB
 dist/assets/index-WOpWnGeU.js  183.90 kB │ gzip: 63.34 kB
 ```
 
-Browser suite on `8cfa538`, as two halves of 4 pages at the same time, both exited 0: `Tests  90 passed (90)` and `Tests  105 passed (105)`, 195 together. Three runs before it had 8 to 12 tests fail, all but one by the clock: too many pages at once, while another project was compiling on the same computer. Time limits are longer now, checks are the same.
+Browser suite on `8cfa538`, as two halves of 4 pages at the same time, both exited 0: `Tests  90 passed (90)` and `Tests  105 passed (105)`, 195 together. Two runs before it, with 15 and 12 pages at once, overloaded the computer (load 24 to 31 on 6 cores; another project was compiling too). They had 12 and 8 failures: 17 ran into the time limit, and 3 in the first run came from taps that landed late (`taps during a roll` twice, `15-round endurance` once). All pass with 8 pages. Time limits are longer now, checks are the same.
 
 ## Defects
 
