@@ -170,7 +170,7 @@ export class PreRoundScene implements Scene {
     let cursorY = y + 37;
     if (bossId) {
       const boss = BOSSES[bossId];
-      const bandH = cursed ? 47 : 59;
+      const bandH = cursed ? 52 : 59;
       ui.g.fillStyle = C.blood;
       ui.g.fillRect(x + 5, cursorY, w - 10, bandH);
 
@@ -181,19 +181,16 @@ export class PreRoundScene implements Scene {
       ui.text(boss.name, titleX + 14, cursorY + 4, { color: C.redHi });
 
       const lines = this.game.font.wrap(boss.text, w - 16);
-      const pitch = lines.length >= 4 && cursed ? 8 : 9;
       lines.forEach((line, i) => {
-        ui.text(line, cx, cursorY + 14 + i * pitch, { color: C.bone100, align: 'center' });
+        ui.text(line, cx, cursorY + 16 + i * 10, { color: C.bone100, align: 'center' });
       });
       cursorY += bandH + 2;
     }
 
     if (cursed) {
-      const curseLines = this.game.font.wrap('2 dice cursed every hand', w - 14);
-      const pitch = curseLines.length > 1 ? 8 : 9;
-      const startY = bossId ? cursorY : y + 56;
-      curseLines.forEach((line, i) => {
-        ui.text(line, cx, startY + i * pitch, { color: C.violetHi, align: 'center' });
+      ui.text('CURSED STAKE: 2 DICE', cx, bossId ? cursorY + 1 : y + 60, {
+        color: C.violetHi,
+        align: 'center',
       });
     }
   }

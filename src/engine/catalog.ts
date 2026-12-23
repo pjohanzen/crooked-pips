@@ -342,7 +342,7 @@ export const RELICS: Record<RelicId, RelicDef> = {
   },
   blood_ledger: {
     name: 'Blood Ledger',
-    text: 'Gains ^r+×0.35 Mult^0 for good whenever a die is destroyed.',
+    text: 'Gains ^r×0.35 Mult^0 for good whenever a die is destroyed.',
     price: 7,
     scale: { kind: 'xmult', start: 1, step: 0.35 },
   },
@@ -385,7 +385,7 @@ export const RELICS: Record<RelicId, RelicDef> = {
   },
   straight_shooter: {
     name: 'Straight Shooter',
-    text: 'Gains ^r+×0.5 Mult^0 for good each time you score a Straight.',
+    text: 'Gains ^r×0.5 Mult^0 for good each time you score a Straight.',
     price: 7,
     scale: { kind: 'xmult', start: 1.5, step: 0.5 },
   },
@@ -411,7 +411,7 @@ export const RELICS: Record<RelicId, RelicDef> = {
   },
   steel_press: {
     name: 'Steel Press',
-    text: 'Locked Steel triggers twice, and gains ^r+×0.15 Mult^0 each round it ends locked.',
+    text: 'Locked Steel triggers twice, and gains ^r×0.15 Mult^0 each round it ends locked.',
     price: 7,
   },
   lucky_penny: {
@@ -427,7 +427,7 @@ export const RELICS: Record<RelicId, RelicDef> = {
   },
   croupiers_cut: {
     name: "Croupier's Cut",
-    text: 'In Boss rounds or at 50% Heat, every ×Mult gets ^r+×0.5^0 more.',
+    text: 'In Boss rounds or at 50% Heat, every ×Mult is ^r0.5^0 stronger.',
     price: 8,
   },
   chaos_die_charm: {
@@ -651,7 +651,7 @@ export const STAKES: Record<StakeId, StakeDef> = {
   },
   cursed: {
     name: 'Cursed Stake',
-    text: 'As Gold, goals ×1.95. A Cursed die, 2 curses in rounds 4, 6, 8, +25% Heat.',
+    text: 'As Gold, goals ×1.95, +25% Heat, Cursed die, 2 curses in R4, R6, R8.',
     goalMult: 1.95,
     shopRerollCost: 4,
     rerollPenalty: 1,
@@ -689,7 +689,7 @@ export const BOSSES: Record<BossId, { name: string; text: string }> = {
   },
   the_house: {
     name: 'The House',
-    text: 'Every hand, one die is cursed. Its Skull hurts and joins no hand until rerolled.',
+    text: 'Each hand curses a die. Its Skull hurts and joins no hand.',
   },
 };
 

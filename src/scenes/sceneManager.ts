@@ -70,7 +70,8 @@ export class SceneManager {
     }
 
     ui.begin(host.g, dt);
-    this.scene?.draw(ui);
+    if (this.hasOverlay) input.withoutKeys(() => this.scene?.draw(ui));
+    else this.scene?.draw(ui);
     // Copy: an overlay may close itself or open another while it draws.
     for (const { overlay } of [...this.overlays]) {
       ui.modal(() => {

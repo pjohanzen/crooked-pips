@@ -3,12 +3,10 @@ import type { Mood, SfxName } from '../audio/soundEngine';
 import {
   BAG_SIZE,
   BOSSES,
-  CHEATS,
   EDITIONS,
   HANDS,
   MATERIALS,
   MAX_HAND_LEVEL,
-  RELICS,
   TOTAL_ROUNDS,
   goalFor,
   handBase,
@@ -516,6 +514,3 @@ function swapLossWarning(die: Die): string | null {
 function pick(lines: readonly string[]): string {
   return lines[Math.floor(Math.random() * lines.length)]!;
 }
-
-/** Kept beside the shop so a missing price is caught by the compiler, not a player. */
-export const PRICE_SOURCES = { RELICS, CHEATS };

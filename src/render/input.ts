@@ -92,6 +92,14 @@ export class Input {
     return true;
   }
 
+  /** Runs `use` as if nothing was typed: what lies under an overlay must not react to its keys. */
+  withoutKeys(use: () => void): void {
+    const typed = this.keys;
+    this.keys = [];
+    use();
+    this.keys = typed;
+  }
+
   endFrame(): void {
     if (this.left) {
       this.left = false;

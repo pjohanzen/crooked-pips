@@ -47,13 +47,13 @@ export class HandLevelsOverlay implements Overlay {
     }
     ui.region('hands-panel', { x: 14, y: 8, w: 292, h: 164 }, { disabled: true, nav: false });
     ui.panel('panel_highlight_9s', 14, 8, 292, 164);
-    ui.text('HAND RANKS', 160, 13, { color: C.goldHi, align: 'center' });
+    ui.text('HAND RANKS', 160, 12, { color: C.goldHi, align: 'center' });
 
-    ui.text('HAND', 22, 22, { color: C.slate300 });
-    ui.text('LVL', 148, 22, { color: C.slate300, align: 'right' });
-    ui.text('BASE', 206, 22, { color: C.slate300, align: 'center' });
-    ui.text('PLAYED', 298, 22, { color: C.slate300, align: 'right' });
-    ui.rule(21, 30, 278, C.slate500);
+    ui.text('HAND', 22, 21, { color: C.slate300 });
+    ui.text('LVL', 148, 21, { color: C.slate300, align: 'right' });
+    ui.text('BASE', 206, 21, { color: C.slate300, align: 'center' });
+    ui.text('PLAYED', 298, 21, { color: C.slate300, align: 'right' });
+    ui.rule(21, 29, 278, C.slate500);
 
     let inspected: HandRank | null = null;
     DESCENDING.forEach((rank, i) => {
@@ -61,7 +61,7 @@ export class HandLevelsOverlay implements Overlay {
       const level = this.run.handLevels[rank];
       const base = handBase(rank, level);
       const played = this.run.stats.handCounts[rank];
-      const y = 33 + i * 11;
+      const y = 32 + i * 11;
       const active = rank === this.current;
       const r = ui.region(`hand-${rank}`, { x: 20, y: y - 2, w: 280, h: 11 });
       if (r.hot) inspected = rank;
@@ -92,8 +92,8 @@ export class HandLevelsOverlay implements Overlay {
 
     const shown = inspected ?? this.selected;
     const footer = handNextLine(shown, 278, (s) => this.game.font.measure(s));
-    ui.text(footer, 160, 142, { color: C.goldHi, align: 'center' });
+    ui.text(footer, 160, 143, { color: C.goldHi, align: 'center' });
 
-    if (ui.button('hands-done', 'BACK', 128, 151, 64, 'mint').clicked) this.back();
+    if (ui.button('hands-done', 'BACK', 128, 153, 64, 'mint').clicked) this.back();
   }
 }
