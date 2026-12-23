@@ -848,6 +848,8 @@ describe('3. SceneManager key dropping and scene transitions (src/scenes/sceneMa
 describe('4. handLabel monotonicity (src/scenes/handLevelsModal.ts)', () => {
   it('never grows longer, never exceeds room, and never restores tag at every hand and every level 1..99', () => {
     const measure = (s: string): number => Math.max(0, s.length * 6 - 1);
+    // 200,000 cases: collected and compared once, because an `expect` for each takes five seconds.
+    const wrong: string[] = [];
     for (const rank of HAND_ORDER) {
       for (let level = 1; level <= MAX_HAND_LEVEL; level++) {
         let prevNameWidth = Infinity;
@@ -855,27 +857,20 @@ describe('4. handLabel monotonicity (src/scenes/handLevelsModal.ts)', () => {
         for (let room = 200; room >= -10; room--) {
           const { name, tag } = handLabel(rank, level, room, measure);
           const nameWidth = measure(name);
-          expect(
-            nameWidth,
-            `${rank} LV.${level} room=${room}: name "${name}" grew from ${prevNameWidth}px to ${nameWidth}px`,
-          ).toBeLessThanOrEqual(prevNameWidth);
+          const report = (what: string): number => wrong.push(`${rank} LV.${level} room=${room} "${name}" "${tag}": ${what}`);
+          if (nameWidth > prevNameWidth) report('the name grew');
           prevNameWidth = nameWidth;
 
           if (tag === '') tagDropped = true;
           else {
-            expect(tagDropped, `${rank} LV.${level} room=${room}: tag reappeared after dropping`).toBe(false);
-            expect(
-              nameWidth + LABEL_GAP + measure(tag),
-              `${rank} LV.${level} room=${room}: "${name} ${tag}" exceeds room`,
-            ).toBeLessThanOrEqual(room);
+            if (tagDropped) report('the level came back');
+            if (nameWidth + LABEL_GAP + measure(tag) > room) report('name and level exceed the room');
           }
-
-          if (name !== '') {
-            expect(nameWidth, `${rank} LV.${level} room=${room}: "${name}" exceeds room`).toBeLessThanOrEqual(room);
-          }
+          if (name !== '' && nameWidth > room) report('the name exceeds the room');
         }
       }
     }
+    expect(wrong).toEqual([]);
   });
 });
 

@@ -138,6 +138,8 @@ Browser suite on the same commit, as two halves of 4 pages at the same time, bot
 
 214 tests: 107 scenarios at each of the two viewports, no console errors or warnings.
 
+The gate run again on `a9580bf`, the commit that adds this report, failed once: a QA test of 200,000 hand labels took 5.06 s, over the limit of 5 s per test. The game was unchanged. The test now makes the same checks in 0.1 s, and three faults put into `handLabel` on purpose were all caught. After that the gate exits 0 again with 411 tests.
+
 Runs on the way there, all on the same two halves: `ce8bf88` 210 of 212 (one scenario, on both viewports, still counted four Tabs in Options after defect 35 was fixed), `565aa64` 211 of 212 (found defect 38), `74ecea7` 214 of 214.
 
 ## Defects
