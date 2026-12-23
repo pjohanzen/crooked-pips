@@ -1,6 +1,6 @@
 # Crooked Pips V2: swarm state
 
-Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Opus 5.6 (Extra High). Builders and QA: Neon Medium.
+Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Opus 5.6 (Extra High). Builders and QA: Neon Medium, with failover (below).
 
 **To resume:** read this file, `git status` and `git worktree list`. Skip every milestone marked `COMPLETED`, continue at the first one that is not.
 
@@ -8,8 +8,38 @@ Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Op
 |---|---|---|
 | M0 Branch, state file, frozen types | COMPLETED | `419f0b5`; types frozen in `43521f2` |
 | M1 Engine, render, audio | COMPLETED | `4613746`; builds `7f3b302` (A), `bd73f0d` (B), `bfa66d0` (C); QA `cea7c81`, `517361e` |
-| M2 Scenes | IN_PROGRESS: built and merged, independent QA running | builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3) |
-| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite in `tests/browser`, QA running | |
+| M2 Scenes | COMPLETED | `6df1c7c`; builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3); QA `f4c5b3a`, `01a21a4` |
+| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Left: one Neon Medium agent re-checks the fixes of `ea73aab` and `6df1c7c`, then the final gate | |
+
+## Model Health
+
+Times are local (UTC+8). Update this table on every usage limit, and re-check a model after its reset.
+
+| Model | Status | Cooldown until | Last error |
+|---|---|---|---|
+| Opus 5.6 | ACTIVE | - | none |
+| Gemini Neon (every level: one shared quota) | COOLDOWN | 2026-12-24 05:46 | "Individual quota reached", 02:17 and 02:18 |
+| Gemini Helium | not used yet | - | none |
+
+## Model routing
+
+The user's third prompt (2026-12-24 02:38) added routing by difficulty. Its game rules are the same as in the spec; every number was compared.
+
+| Tier | Work | First | Then | Last |
+|---|---|---|---|---|
+| 1 | Planning, merging, balance, final gate | Opus 5.6 Extra High | Neon High or Extra High | best model there is |
+| 2 | Engine, scenes, independent QA | Neon Medium | Neon High or Opus 5.6 Medium | Helium, one file at a time, with a second QA agent |
+| 3 | Catalog, formatters, extra tests, text fit | Helium | Neon Low or Medium | any fast model |
+
+On a usage limit: note it above, give the task to the next model, never skip QA. If all are out: save progress here, commit, retry after the first reset.
+
+| Task | Ran on | Outcome |
+|---|---|---|
+| Spec, types, merges, fixes, gates, balance | Opus 5.6 Extra High | done |
+| Builders A, B, C, D1, D2, D3 | Neon Medium | done, before routing by tier existed |
+| QA-Engine, QA-Render | Neon Medium | done, with reports |
+| QA-UI-Menus, QA-UI-Table | Neon Medium | tests done, quota ran out before the reports; finished by the orchestrator |
+| Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium, running |
 
 ## Starting point
 
@@ -44,6 +74,28 @@ dist/assets/index-7hJaIE8T.js  183.29 kB │ gzip: 62.93 kB
 
 `npm run test:browser` (production build, headless Chromium): `Tests  42 passed (42)`, 21 scenarios at each of the two viewports.
 
+### M2, `6df1c7c`
+
+`npx tsc --noEmit && npm test && npm run build` exited 0:
+
+```
+ Test Files  22 passed (22)
+      Tests  348 passed (348)
+   Duration  8.57s
+✓ 58 modules transformed.
+dist/assets/index-se5vuJMq.js  183.57 kB │ gzip: 63.19 kB
+```
+
+`npm run test:browser` exited 0:
+
+```
+ Test Files  3 passed (3)
+      Tests  132 passed (132)
+   Duration  200.80s
+```
+
+66 scenarios at each of the two viewports. The run before it, on the same code, failed 67 of 132: the project folder syncs with iCloud Drive, which renamed files in `dist/` while the tests were served from there (`index 2.html`, answers of `<!doctype` where JSON was expected). The suite now builds into a temporary folder of its own.
+
 ## Defects
 
 Small fixes were made by the orchestrator directly. QA proves each defect with a test, which stays in the suite.
@@ -59,14 +111,18 @@ Small fixes were made by the orchestrator directly. QA proves each defect with a
 | 7 | QA-Render | minor | A version 2 save with missing fields was accepted | fixed `4613746` |
 | 8 | QA-Render | minor | Four off-screen canvases did not switch smoothing off | fixed `4613746` |
 | 9 | QA-Render | rejected | `console.error` in `main.ts`: it runs only when the game cannot start at all, and is the only trace left then | kept on purpose |
-| 10 | QA-UI-Menus | major | FULLSCREEN in Options also pressed the main menu's button of the same id underneath: it toggled twice and logged a browser error. Now only the topmost layer answers | fixed, see log |
-| 11 | QA-UI-Menus | minor | Escape in the Forge closed it instead of dropping the unfinished choice | fixed |
-| 12 | QA-UI-Menus | minor | A tap outside closed Bag and Hands but not Pause, Options and Help | fixed |
-| 13 | QA-UI-Menus | minor | The bag left out odds rows for a die with an edition and many notes | fixed |
+| 10 | QA-UI-Menus | major | FULLSCREEN in Options also pressed the main menu's button of the same id underneath: it toggled twice and logged a browser error. Now only the topmost layer answers | fixed `ea73aab` |
+| 11 | QA-UI-Menus | minor | Escape in the Forge closed it instead of dropping the unfinished choice | fixed `ea73aab` |
+| 12 | QA-UI-Menus | minor | A tap outside closed Bag and Hands but not Pause, Options and Help | fixed `ea73aab` |
+| 13 | QA-UI-Menus | minor | The bag left out odds rows for a die with an edition and many notes | fixed `ea73aab` |
 | 14 | QA-UI-Menus | rejected | Six dice overflow the shop's bag panel: the bag holds five, so it cannot happen | - |
 | 15 | QA-UI-Menus | rejected | Shown odds add up to 102% (six times 17%): each side shows its own true chance, rounded | - |
 | 16 | QA-UI-Menus | rejected | WEIGHT FREE has 4.5 px of margin instead of 5: it fits | - |
+| 17 | QA-UI-Table | minor | The line above the dice did not show the hand's level, which the spec asks for | fixed `6df1c7c` |
+| 18 | QA-UI-Table | rejected | "Hot Hand flames are invisible": they show in every screenshot of a loaded table. The proof compared pictures of the main menu, because the suite tapped CONTINUE too early | now a normal test |
+| 19 | Orchestrator, from that suite's screenshots | major | The red frame of a confiscated relic or a watched cheat covered its icon, so nobody could see which relic was taken | fixed `6df1c7c` |
 
 ## Quota log
 
 - 2026-12-24 02:17: the Neon quota ran out during QA-UI-Menus, after its last green run and before its report. The orchestrator committed its files, read the findings from its tests and merged. Quota back around 05:46.
+- 2026-12-24 02:18: the same quota ended QA-UI-Table before its last run finished, so it has no report either. The orchestrator committed its files. 23 of its 42 tests failed at first: the suite continued runs before the menu was ready, and one scenario tapped so often that later taps were real moves. Both were faults of the suite and are fixed in it.
