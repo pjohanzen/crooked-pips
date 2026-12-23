@@ -2,6 +2,8 @@
 
 Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Opus 5.6 (Extra High). Builders and QA: Neon Medium, with failover (below).
 
+**Status: ALL_GATES_PASSED** (2026-12-24). The final report is at the bottom.
+
 **To resume:** read this file, `git status` and `git worktree list`. Skip every milestone marked `COMPLETED`, continue at the first one that is not.
 
 | Milestone | Status | Commit |
@@ -9,7 +11,7 @@ Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Op
 | M0 Branch, state file, frozen types | COMPLETED | `419f0b5`; types frozen in `43521f2` |
 | M1 Engine, render, audio | COMPLETED | `4613746`; builds `7f3b302` (A), `bd73f0d` (B), `bfa66d0` (C); QA `cea7c81`, `517361e` |
 | M2 Scenes | COMPLETED | `6df1c7c`; builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3); QA `f4c5b3a`, `01a21a4` |
-| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Re-check 1 done, its defects fixed in `5276f21`. Re-check 2 done, its defects fixed in `ce8bf88`. Re-check 3 done, its defects fixed in `565aa64`; the browser suite found one more, fixed in `74ecea7`. Left: a last short check of these two fixes, then the final gate | |
+| M3 Browser QA at 1280x720 and 412x915, polish | COMPLETED | `b1eb4a9`; QA `b2e7163`, `449c8bf`, `93c543b`, `9ef9f6a` |
 
 ## Model Health
 
@@ -42,7 +44,7 @@ On a usage limit: note it above, give the task to the next model, never skip QA.
 | Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium; done, 8 defects, suite `bbf6fa5` |
 | Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium | done, 7 defects, suite `d4bf8fd` |
 | Re-check of the fixes in `ce8bf88` (input order, cancelled presses) | Neon Medium | done, 2 defects, suite `cdda496` |
-| Check of the last two input fixes, `565aa64` and `74ecea7` | Neon Medium | running since 06:20 |
+| Check of the last two input fixes, `565aa64` and `74ecea7` | Neon Medium | done, 2 defects and 1 kept on purpose, suite `27a5a94` |
 
 ## Starting point
 
@@ -113,6 +115,31 @@ dist/assets/index-WOpWnGeU.js  183.90 kB │ gzip: 63.34 kB
 
 Browser suite on `8cfa538`, as two halves of 4 pages at the same time, both exited 0: `Tests  90 passed (90)` and `Tests  105 passed (105)`, 195 together. Two runs before it, with 15 and 12 pages at once, overloaded the computer (load 24 to 31 on 6 cores; another project was compiling too). They had 12 and 8 failures: 17 ran into the time limit, and 3 in the first run came from taps that landed late (`taps during a roll` twice, `15-round endurance` once). All pass with 8 pages. Time limits are longer now, checks are the same.
 
+### M3, `b1eb4a9`
+
+`npx tsc --noEmit && npm test && npm run build` exited 0:
+
+```
+ Test Files  26 passed (26)
+      Tests  411 passed (411)
+   Duration  9.24s
+✓ 58 modules transformed.
+dist/assets/index-C7eGluzq.js  184.87 kB │ gzip: 63.65 kB
+```
+
+Browser suite on the same commit, as two halves of 4 pages at the same time, both exited 0:
+
+```
+      Tests  134 passed (134)   qaTable, qaMenus, smoke
+   Duration  384.71s
+      Tests  80 passed (80)     qaRecheck, qaRecheck2
+   Duration  315.91s
+```
+
+214 tests: 107 scenarios at each of the two viewports, no console errors or warnings.
+
+Runs on the way there, all on the same two halves: `ce8bf88` 210 of 212 (one scenario, on both viewports, still counted four Tabs in Options after defect 35 was fixed), `565aa64` 211 of 212 (found defect 38), `74ecea7` 214 of 214.
+
 ## Defects
 
 Small fixes were made by the orchestrator directly. QA proves each defect with a test, which stays in the suite.
@@ -157,8 +184,58 @@ Small fixes were made by the orchestrator directly. QA proves each defect with a
 | 36 | QA re-check 3 | major | Letting go of a die or relic and moving the mouse away within the same frame lost the click and dropped it as if dragged. The slot a relic or die lands on was also read too late (found by the orchestrator while fixing) | fixed `565aa64` |
 | 37 | QA re-check 3 | minor | A key or right click in the last frame of a scene change reached the new scene | fixed `565aa64` |
 | 38 | Browser suite, desktop double-tap scenario | major | Double-tapping ROLL at 1x could spend two rerolls: the second press hurried the dice and was let go when ROLL was live again. Reproduced in 2 of 2 runs with a 160 ms press; it was there before this branch | fixed `74ecea7` |
+| 39 | QA final check | minor | The fix of 38 missed a second press in the very next frame, which a stutter makes possible | fixed `b1eb4a9` |
+| 40 | QA final check | minor | Enter in the frame a refused mouse press was let go did nothing | fixed `b1eb4a9` |
+| 41 | QA final check | rejected | A relic pressed during scoring can be dragged once scoring ends: a drag is deliberate, it shows, and it can be undone. Dice do the same | now a normal test |
 
 ## Quota log
 
 - 2026-12-24 02:17: the Neon quota ran out during QA-UI-Menus, after its last green run and before its report. The orchestrator committed its files, read the findings from its tests and merged. Quota back around 05:46; Neon worked again at 05:48.
 - 2026-12-24 02:18: the same quota ended QA-UI-Table before its last run finished, so it has no report either. The orchestrator committed its files. 23 of its 42 tests failed at first: the suite continued runs before the menu was ready, and one scenario tapped so often that later taps were real moves. Both were faults of the suite and are fixed in it.
+
+## Final report
+
+### Commits
+
+| Milestone | Closing commit | QA merged |
+|---|---|---|
+| M0 Branch, spec, state file | `419f0b5` | - |
+| M1 Engine, render, audio | `4613746` | `cea7c81`, `517361e` |
+| M2 Scenes | `712bfb6` (code `6df1c7c`) | `f4c5b3a`, `01a21a4` |
+| M3 Browser QA, polish | the commit `v2(m3)` that adds this report (code `b1eb4a9`) | `b2e7163`, `449c8bf`, `93c543b`, `9ef9f6a` |
+
+### Models
+
+| Model | Tasks |
+|---|---|
+| Opus 5.6 Extra High | spec, types, merges, all fixes after QA, balance, gates |
+| Opus 5.6 Medium | re-check 1, taken over from Neon |
+| Neon Medium | builders A, B, C, D1, D2, D3; QA-Engine, QA-Render, QA-UI-Menus, QA-UI-Table; re-checks 2 and 3; final check |
+| Helium | none: no separate Tier 3 work was left when routing by tier arrived |
+
+One limit was hit: Neon at 02:17 and 02:18, back at 05:48. Both UI testers had written their tests but no report, so the orchestrator finished those two.
+
+### Balance
+
+Bot win rate over 8 rounds, 300 runs per cell, engine as of 02:45 (since then only display names of hands were added):
+
+| Deck | Ivory | Mint | Gold | Cursed |
+|---|---|---|---|---|
+| Street Hustler | 66.3% | 51.7% | 26.0% | 19.0% |
+| Heavy Metal | 90.0% | 79.0% | 59.3% | 43.3% |
+| Glass Cannon | 77.3% | 69.3% | 49.7% | 33.0% |
+| House Cursed | 96.0% | 93.0% | 81.3% | 67.7% |
+
+Cursed is below Gold on every deck. QA-Engine's own 100 runs per cell agree: Gold 22 / 54 / 43 / 76, Cursed 14 / 44 / 24 / 64.
+
+### Defects
+
+41 findings: 35 fixed, 6 rejected with a reason, 0 `BLOCKED`. Three repairs left a gap that the next check found (27 and 31, 28 and 36, 38 and 39). None came near the limit of three cycles.
+
+The fixes in `b1eb4a9` are covered by the tests QA wrote for them, which failed before and pass now. No agent looked at them again after that.
+
+### Not tested
+
+- Sound: only the scheduling is tested, nobody has listened to it.
+- Real phones and other browsers: touch is emulated, everything ran in Chromium.
+- Difficulty for people: the win rates are a bot's.
