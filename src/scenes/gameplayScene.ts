@@ -54,6 +54,7 @@ import {
 } from './heatGauge';
 import { HelpOverlay } from './helpOverlay';
 import { HoldRestart } from './holdRestart';
+import { Host } from './host';
 import { PauseOverlay } from './pauseOverlay';
 import {
   ACT_TILES,
@@ -134,7 +135,7 @@ export class GameplayScene implements Scene {
   private lastDieDragTarget: number | null = null;
   private readonly seq = new Sequencer();
   private readonly vfx: VfxManager;
-  private readonly host: Actor;
+  private readonly host: Host;
   private readonly hustler: Actor;
   private readonly relics: RelicTray;
   private readonly restart: HoldRestart;
@@ -154,8 +155,7 @@ export class GameplayScene implements Scene {
     this.relics = new RelicTray(game, false);
     this.restart = new HoldRestart(game);
     const round = roundDef(run.round);
-    const skullHost = round.boss === 'the_house' || (run.round > TOTAL_ROUNDS && round.boss !== null);
-    this.host = new Actor(game.assets, skullHost ? 'the_croupier_skull' : 'the_dealer');
+    this.host = new Host(game.assets, run.round);
     this.hustler = new Actor(game.assets, 'the_hustler');
     this.mood = round.boss ? 'boss' : round.act === 1 ? 'table' : 'deep';
     this.syncDice(true);
@@ -552,7 +552,7 @@ export class GameplayScene implements Scene {
   // --- Scripts ---------------------------------------------------------------------------------
 
   private *introduceRound(cursedIds: number[]): Script {
-    this.host.play(this.host.name === 'the_dealer' ? 'deal' : 'curse');
+    this.host.react('deal');
     yield 500;
     for (const id of cursedIds) yield* this.playCurse(id);
   }
@@ -571,7 +571,7 @@ export class GameplayScene implements Scene {
       gold: this.view.gold - cost,
     };
     this.hustler.play('roll');
-    if (opening && this.host.name === 'the_dealer') this.host.play('deal');
+    if (opening && !this.host.isSkull) this.host.react('deal');
     this.sound('rattle');
     if (cost > 0) {
       this.vfx.badge(`-$${cost}`, 'bad', 164, 142);
@@ -665,7 +665,7 @@ export class GameplayScene implements Scene {
     for (const dx of [-66, -22, 22, 66]) {
       this.vfx.play('vfx_curse_smoke', TRAY.x + TRAY.w / 2 + dx, DIE_Y + 8);
     }
-    this.host.play(this.host.name === 'the_dealer' ? 'win' : 'curse');
+    this.host.react('gloat');
     const def = AUDITS[kind];
     this.banner = {
       title: 'HOUSE AUDIT',
@@ -819,7 +819,7 @@ export class GameplayScene implements Scene {
       this.vfx.burst(center, DIE_Y + 10, 32, [C.goldHi, C.redHi, C.gold, C.bone100], 125);
       this.vfx.hitstop(160);
       this.vfx.shake(6);
-      this.host.play(this.host.name === 'the_dealer' ? 'lose' : 'curse');
+      this.host.react('flinch');
     } else if (share >= 0.4) {
       this.sound('crit');
       this.vfx.play('vfx_crit_explosion', center, DIE_Y + 8);
@@ -827,7 +827,7 @@ export class GameplayScene implements Scene {
       this.vfx.burst(center, DIE_Y + 10, 26, [C.goldHi, C.redHi, C.gold, C.bone100], 110);
       this.vfx.hitstop(90);
       this.vfx.shake(Math.min(6, 2.5 + share * 2));
-      this.host.play(this.host.name === 'the_dealer' ? 'lose' : 'curse');
+      this.host.react('flinch');
     } else {
       this.sound('land');
       this.sound('coin');
@@ -945,7 +945,7 @@ export class GameplayScene implements Scene {
   }
 
   private *playCurse(dieId: number): Script {
-    if (this.host.name === 'the_croupier_skull') this.host.play('curse');
+    if (this.host.isSkull) this.host.react('gloat');
     this.sound('curse');
     yield 220;
     const view = this.dieView(dieId);
@@ -978,7 +978,7 @@ export class GameplayScene implements Scene {
 
   private *playRoundClear(payout: Payout): Script {
     this.view = this.run;
-    this.host.play('lose', null);
+    this.host.react('beaten', null);
     this.hustler.play('win', null);
     this.sound('clear');
     const center = TRAY.x + TRAY.w / 2;
@@ -996,7 +996,7 @@ export class GameplayScene implements Scene {
 
   private *playVictory(): Script {
     this.view = this.run;
-    this.host.play('defeated', null);
+    this.host.react('beaten', null);
     this.hustler.play('win', null);
     this.sound('victory');
     for (let i = 0; i < 7; i++) {
@@ -1015,10 +1015,7 @@ export class GameplayScene implements Scene {
 
   private *playBust(): Script {
     this.view = this.run;
-    this.host.play(
-      this.host.name === 'the_dealer' ? 'win' : 'curse',
-      this.host.name === 'the_dealer' ? null : 'idle',
-    );
+    this.host.gloatOverBust();
     this.hustler.play('lose', null);
     this.sound('bust');
     this.bustBadge = true;

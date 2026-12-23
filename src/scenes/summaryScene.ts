@@ -10,6 +10,7 @@ import type { RunState } from '../types';
 import type { Game } from './game';
 import { openRun, quickRestart } from './flow';
 import { HoldRestart } from './holdRestart';
+import { Host } from './host';
 import { MainMenuScene } from './mainMenuScene';
 import { ACT_TILES, drawBackground, drawFrameBands } from './pieces';
 import type { Scene } from './sceneManager';
@@ -20,7 +21,7 @@ export class SummaryScene implements Scene {
   readonly mood: Mood;
   private readonly won: boolean;
   private readonly player: Actor;
-  private readonly house: Actor;
+  private readonly house: Host;
   private readonly vfx: VfxManager;
   private readonly restart: HoldRestart;
   private t = 0;
@@ -38,10 +39,9 @@ export class SummaryScene implements Scene {
     this.restart = new HoldRestart(game);
     this.player = new Actor(game.assets, 'the_hustler');
     this.player.play(this.won ? 'win' : 'lose', null);
-    const boss = roundDef(run.round).boss === 'the_house';
-    this.house = new Actor(game.assets, boss ? 'the_croupier_skull' : 'the_dealer');
-    if (this.won) this.house.play('defeated', null);
-    else this.house.play(boss ? 'curse' : 'win', boss ? 'idle' : null);
+    this.house = new Host(game.assets, run.round);
+    if (this.won) this.house.react('beaten', null);
+    else this.house.gloatOverBust();
     game.ui.focusId = this.won ? 'endless' : 'again';
   }
 

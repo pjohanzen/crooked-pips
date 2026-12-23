@@ -11,10 +11,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.engine.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:browser": "vite build && vitest run --config vitest.browser.config.ts",
     "sim": "vitest run --config vitest.sim.config.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "playwright-core": "1.63.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
