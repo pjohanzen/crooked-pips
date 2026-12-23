@@ -3,7 +3,8 @@ import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import type { HandRank, RunState } from '../types';
 import type { Game } from './game';
-import { HandsOverlay, HelpOverlay } from './helpOverlay';
+import { HandLevelsOverlay } from './handLevelsModal';
+import { HelpOverlay } from './helpOverlay';
 import { MainMenuScene } from './mainMenuScene';
 import { OptionsOverlay } from './optionsOverlay';
 import type { Overlay } from './sceneManager';
@@ -44,7 +45,7 @@ export class PauseOverlay implements Overlay {
 
     if (ui.button('resume', 'RESUME', 116, 88, 88, 'mint').clicked) this.back();
     if (ui.button('hands', 'HANDS', 71, 108, 87, 'slate').clicked) {
-      game.scenes.open(new HandsOverlay(game, this.rank));
+      game.scenes.open(new HandLevelsOverlay(game, run, this.rank));
     }
     if (ui.button('help', 'HELP', 162, 108, 87, 'slate').clicked) {
       game.scenes.open(new HelpOverlay(game));

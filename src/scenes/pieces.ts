@@ -1,13 +1,7 @@
 import { drawIdleAnim } from '../assets/spriteAnim';
-import {
-  CHEATS,
-  MATERIALS,
-  MAX_CHEATS,
-  MAX_RELICS,
-  RELICS,
-  pipValue,
-} from '../engine/catalog';
-import { faceMaterial } from '../engine/dice';
+import { CHEATS, EDITIONS, MATERIALS, MAX_CHEATS, RELICS, pipValue } from '../engine/catalog';
+import { FACE_SLOTS, faceMaterial, isModifiedFace, slotMaterial } from '../engine/dice';
+import { maxRelics, relicCurrent } from '../engine/relics';
 import { skullIsFriendly } from '../engine/scoring';
 import { relicRefund } from '../engine/shop';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
@@ -15,7 +9,19 @@ import { C } from '../render/palette';
 import type { Tooltip } from '../render/tooltipRenderer';
 import type { Rect } from '../render/tooltipRenderer';
 import type { Response, Ui } from '../render/ui';
-import type { CheatId, Die, Face, Material, RelicId, RelicInstance } from '../types';
+import type {
+  CheatId,
+  Die,
+  Edition,
+  Face,
+  FaceSlot,
+  HandRank,
+  Material,
+  RelicId,
+  RelicInstance,
+  RunState,
+  SkipTagId,
+} from '../types';
 import type { Game } from './game';
 
 export type Tile =
@@ -56,10 +62,18 @@ const RELIC_ANIMS: Partial<Record<RelicId, { name: string; rest: number }>> = {
   eye_amulet: { name: 'relic_eye_blink', rest: 2600 },
 };
 
-export function drawRelic(ui: Ui, id: RelicId, x: number, y: number): void {
-  const anim = RELIC_ANIMS[id];
+/** A relic at 24x24. Editions trace the still art, so only plain relics play their idle. */
+export function drawRelic(
+  game: Game,
+  id: RelicId,
+  edition: Edition | null,
+  x: number,
+  y: number,
+): void {
+  const { ui } = game;
+  const anim = edition ? undefined : RELIC_ANIMS[id];
   if (anim) drawIdleAnim(ui.g, ui.assets.anim(anim.name), ui.time, anim.rest, x, y);
-  else ui.sprite(`relic_${id}`, x, y);
+  else game.editions.relic(ui.g, id, edition, x, y, ui.time);
 }
 
 export function drawCheat(ui: Ui, id: CheatId, x: number, y: number): void {
@@ -70,12 +84,24 @@ export function drawCheat(ui: Ui, id: CheatId, x: number, y: number): void {
   }
 }
 
-export const relicTip = (id: RelicId, anchor: Rect, tag?: string): Tooltip => ({
-  anchor,
-  title: RELICS[id].name,
-  body: RELICS[id].text,
-  tag,
-});
+export const editionText = (edition: Edition): string =>
+  `^g${EDITIONS[edition].name}:^0 ${EDITIONS[edition].text}`;
+
+/** Pass `owned` and `run` for a relic in the tray, to show what it is worth right now. */
+export function relicTip(
+  relic: { id: RelicId; edition: Edition | null },
+  anchor: Rect,
+  extra: { tag?: string; owned?: RelicInstance; run?: RunState } = {},
+): Tooltip {
+  const { owned, run, tag } = extra;
+  const lines = [RELICS[relic.id].text];
+  const current = owned && run ? relicCurrent(owned, { gold: run.gold, heat: run.heat.value }) : null;
+  if (current) lines.push(`^yCURRENT: ${current.toUpperCase()}^0`);
+  if (relic.edition) lines.push(editionText(relic.edition));
+  if (owned?.confiscated) lines.push('^rConfiscated^0 until the round ends.');
+  return { anchor, title: RELICS[relic.id].name, body: lines.join('\n'), tag };
+}
+
 export const cheatTip = (id: CheatId, anchor: Rect, tag?: string): Tooltip => ({
   anchor,
   title: CHEATS[id].name,
@@ -102,6 +128,10 @@ export function dieTip(die: Die, relics: readonly RelicInstance[], anchor: Rect)
   if (die.clamped) lines.push('^bClamped:^0 pips count double.');
   if (die.sealed) lines.push('^rSealed:^0 +15 Pips, no shatter, no curse.');
   if (die.temp) lines.push('^vClone:^0 gone after this hand.');
+  if (die.steelGrowth > 0) lines.push(`^rPressed:^0 ×${(1 + die.steelGrowth).toFixed(2)} Mult.`);
+  if (die.edition) lines.push(editionText(die.edition));
+  const sculpted = FACE_SLOTS.filter((slot) => isModifiedFace(die, slot)).length;
+  if (sculpted > 0) lines.push(`^ySculpted:^0 ${sculpted} of 6 faces.`);
   return {
     anchor,
     title: def.name,
@@ -109,6 +139,73 @@ export function dieTip(die: Die, relics: readonly RelicInstance[], anchor: Rect)
     tag: special ? '6 pips' : `${pipValue(die.face)} pip${die.face === 1 ? '' : 's'}`,
   };
 }
+
+/** One side of a die as it would look facing up, with its edition and weight pip. */
+export function drawDieSide(game: Game, die: Die, slot: FaceSlot, x: number, y: number): void {
+  const material = slotMaterial(die, slot);
+  const { value, weight } = die.faces[slot];
+  game.dice.static(game.ui.g, material, value, x, y);
+  drawDieFinish(game, die, material, value, weight > 1, x, y);
+}
+
+/** Edition shine and weight pip, over a die that is already drawn at x, y. */
+export function drawDieFinish(
+  game: Game,
+  die: Die,
+  material: Material,
+  face: Face,
+  weighted: boolean,
+  x: number,
+  y: number,
+): void {
+  const { g, time } = game.ui;
+  if (die.edition) game.editions.dieEdition(g, `die_${material}_${face}`, die.edition, x, y, time);
+  if (weighted) game.editions.weightPip(g, x, y);
+}
+
+/** Which dice belong together in each hand. 0 is a die that does not score. */
+const HAND_PATTERN: Record<HandRank, readonly (0 | 1 | 2 | 3)[]> = {
+  high_die: [1, 0, 0, 0, 0],
+  pair: [1, 1, 0, 0, 0],
+  two_pair: [1, 1, 0, 2, 2],
+  three_kind: [1, 1, 1, 0, 0],
+  small_straight: [1, 1, 1, 1, 0],
+  full_house: [1, 1, 1, 2, 2],
+  large_straight: [1, 1, 1, 1, 1],
+  four_kind: [1, 1, 1, 1, 0],
+  five_kind: [1, 1, 1, 1, 1],
+  house_break: [3, 3, 3, 0, 0],
+};
+const PATTERN_COLORS = [C.slate300, C.red, C.blue, C.violet] as const;
+
+/** A 24x24 playbook: a bound page showing the shape of the hand. */
+export function drawPlaybook(ui: Ui, rank: HandRank, x: number, y: number): void {
+  const { g } = ui;
+  const box = (color: string, dx: number, dy: number, w: number, h: number): void => {
+    g.fillStyle = color;
+    g.fillRect(x + dx, y + dy, w, h);
+  };
+  box(C.ink, 3, 1, 18, 22);
+  box(C.wood, 4, 2, 3, 20);
+  box(C.bone100, 7, 2, 13, 20);
+  box(C.gold, 9, 4, 9, 1);
+  const straight = rank === 'small_straight' || rank === 'large_straight';
+  HAND_PATTERN[rank].forEach((group, i) => {
+    // Straights climb like stairs. Everything else sits as three dice over two.
+    if (straight) box(PATTERN_COLORS[group], 8 + i * 2, 17 - i * 2, 3, 3);
+    else box(PATTERN_COLORS[group], 8 + (i % 3) * 4, 8 + Math.floor(i / 3) * 5, 3, 4);
+  });
+}
+
+/** Existing art that stands for each skip tag. */
+export const TAG_ART: Record<SkipTagId, string> = {
+  tag_paradox: 'cheat_paradox_chip',
+  tag_vault: 'relic_gold_coin',
+  tag_forge: 'cheat_fixer_clamp',
+  tag_clearance: 'cheat_rigged_coupon',
+  tag_playbook: 'relic_crown',
+  tag_cooloff: 'cheat_mercury_vial',
+};
 
 /** 9x9 die used for the Eye Amulet's glimpse of the next face. */
 export function drawMiniDie(ui: Ui, material: Material, face: Face, x: number, y: number): void {
@@ -143,7 +240,11 @@ export function drawMiniDie(ui: Ui, material: Material, face: Face, x: number, y
 
 export type RelicAction = { type: 'move'; slot: number; to: number } | { type: 'sell'; slot: number };
 
-/** The five relic slots plus the popup for reordering and, in the shop, selling. */
+const TRAY_LEFT = 97;
+const TRAY_RIGHT = 248;
+const SLOT_PITCH = 28;
+
+/** The relic slots plus the popup for reordering and, in the shop, selling. */
 export class RelicTray {
   selected: number | null = null;
   private readonly pulses = new Map<number, number>();
@@ -151,14 +252,17 @@ export class RelicTray {
   private readonly drawnX = new Map<number, number>();
   private drawnAt = 0;
   private lastTarget: number | null = null;
+  private slots = 5;
 
   constructor(
     private readonly game: Game,
     private readonly sellable: boolean,
   ) {}
 
-  static slotRect(slot: number): Rect {
-    return { x: 97 + slot * 28, y: 9, w: 24, h: 24 };
+  /** Where a slot is. Smuggled relics add slots, which then move closer together to fit. */
+  slotRect(slot: number): Rect {
+    const room = Math.floor((TRAY_RIGHT - TRAY_LEFT - 24) / Math.max(1, this.slots - 1));
+    return { x: TRAY_LEFT + slot * Math.min(SLOT_PITCH, room), y: 9, w: 24, h: 24 };
   }
 
   pulse(uid: number): void {
@@ -166,7 +270,9 @@ export class RelicTray {
   }
 
   /** Click a relic to select it. Drag one to reorder: the row parts to show where it will land. */
-  draw(ui: Ui, relics: readonly RelicInstance[], interactive: boolean): RelicAction | null {
+  draw(ui: Ui, run: RunState, interactive: boolean): RelicAction | null {
+    const { relics } = run;
+    this.slots = maxRelics(relics);
     const from = interactive ? relics.findIndex((_, slot) => ui.drag(`relic${slot}`) !== null) : -1;
     const to = from < 0 ? -1 : this.slotUnder(ui.input.x, relics.length);
     if (from < 0) this.lastTarget = null;
@@ -177,8 +283,8 @@ export class RelicTray {
     const ease = 0.5 ** ((ui.time - this.drawnAt) / 45);
     this.drawnAt = ui.time;
 
-    for (let slot = 0; slot < MAX_RELICS; slot++) {
-      const rect = RelicTray.slotRect(slot);
+    for (let slot = 0; slot < this.slots; slot++) {
+      const rect = this.slotRect(slot);
       if (relics[slot]) {
         if (from >= 0) ui.sprite(slot === to ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y);
         continue;
@@ -192,13 +298,14 @@ export class RelicTray {
       });
     }
 
-    relics.forEach(({ uid, id }, slot) => {
-      const rect = RelicTray.slotRect(slot);
+    relics.forEach((relic, slot) => {
+      const { uid } = relic;
+      const rect = this.slotRect(slot);
       const r = ui.region(`relic${slot}`, rect, { disabled: !interactive, draggable: true });
       if (slot === from) return;
       // Everything between the gap it left and the slot it is over moves along by one.
       const shift = from < 0 ? 0 : slot > from && slot <= to ? -1 : slot < from && slot >= to ? 1 : 0;
-      const home = RelicTray.slotRect(slot + shift).x;
+      const home = this.slotRect(slot + shift).x;
       const drawn = home + ((this.drawnX.get(uid) ?? home) - home) * ease;
       this.drawnX.set(uid, drawn);
 
@@ -207,8 +314,8 @@ export class RelicTray {
       const lit = since < 320 || r.hot || this.selected === slot;
       const x = Math.round(drawn);
       if (from < 0) ui.sprite(lit ? 'panel_slot_active' : 'panel_slot_empty', x, rect.y - lift);
-      drawRelic(ui, id, x, rect.y - lift);
-      ui.tip(r, relicTip(id, rect));
+      this.drawHeld(relic, x, rect.y - lift);
+      ui.tip(r, relicTip(relic, rect, { owned: relic, run }));
       if (r.clicked) this.selected = slot;
     });
 
@@ -216,15 +323,20 @@ export class RelicTray {
     if (!held) return null;
     const x = Math.round(ui.input.x - 12);
     const y = Math.round(Math.max(3, Math.min(11, ui.input.y - 14)));
-    drawRelic(ui, held.id, x, y);
+    this.drawHeld(held, x, y);
     this.drawnX.set(held.uid, x);
     return ui.drag(`relic${from}`) === 'dropped' && to !== from ? { type: 'move', slot: from, to } : null;
   }
 
+  private drawHeld(relic: RelicInstance, x: number, y: number): void {
+    if (relic.confiscated) this.game.ui.sprite('panel_slot_locked', x, y);
+    else drawRelic(this.game, relic.id, relic.edition, x, y);
+  }
+
   /** The filled slot closest to `x`. */
   private slotUnder(x: number, count: number): number {
-    const { x: left, w } = RelicTray.slotRect(0);
-    const pitch = RelicTray.slotRect(1).x - left;
+    const { x: left, w } = this.slotRect(0);
+    const pitch = this.slotRect(1).x - left;
     return Math.max(0, Math.min(count - 1, Math.round((x - left - w / 2) / pitch)));
   }
 
@@ -242,7 +354,7 @@ export class RelicTray {
       if (ui.region('relic-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
         this.selected = null;
       }
-      const rect = RelicTray.slotRect(slot);
+      const rect = this.slotRect(slot);
       const w = this.sellable ? 100 : 42;
       const x = Math.max(89, Math.min(VIEW_W - 4 - w, rect.x + 12 - w / 2));
       const y = rect.y + 26;

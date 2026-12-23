@@ -1,12 +1,11 @@
 import type { Mood } from '../audio/soundEngine';
 import { DECKS, DECK_ORDER, STAKES, STAKE_ORDER } from '../engine/catalog';
-import { SEED_LENGTH, makeSeed, normaliseSeed } from '../engine/rng';
-import { createRun } from '../engine/runMachine';
+import { SEED_LENGTH, normaliseSeed } from '../engine/rng';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import type { DeckId, StakeId } from '../types';
 import type { Game } from './game';
-import { openRun } from './flow';
+import { startRun } from './flow';
 import { MainMenuScene } from './mainMenuScene';
 import { cheatTip, drawBackground, drawCheat, drawFrameBands, drawRelic, relicTip } from './pieces';
 import type { Scene } from './sceneManager';
@@ -66,7 +65,7 @@ export class NewRunScene implements Scene {
     let ix = x + 32 - items * 13;
     if (relic) {
       ui.sprite('panel_slot_empty', ix, y + 39);
-      drawRelic(ui, relic, ix, y + 39);
+      drawRelic(this.game, relic, null, ix, y + 39);
       ix += 26;
     }
     if (cheat) {
@@ -89,7 +88,7 @@ export class NewRunScene implements Scene {
     const r = ui.region('deck-info', rect, { disabled: true, nav: false });
     const relic = def.relics[0];
     const cheat = def.cheats[0];
-    if (relic) ui.tip(r, relicTip(relic, rect));
+    if (relic) ui.tip(r, relicTip({ id: relic, edition: null }, rect));
     else if (cheat) ui.tip(r, cheatTip(cheat, rect));
   }
 
@@ -142,12 +141,7 @@ export class NewRunScene implements Scene {
 
     const start = ui.button('start', 'START RUN', 188, 156, 112, 'mint');
     if (start.hot) ui.menuCursors(188, 156, 112);
-    if (start.clicked) {
-      const seed = this.seed || makeSeed(Math.random);
-      const run = createRun({ seed, deck: this.deck, stake: this.stake });
-      game.commit(run);
-      game.scenes.go(() => openRun(game, run, true));
-    }
+    if (start.clicked) startRun(game, this.deck, this.stake, this.seed);
   }
 
   private readSeed(ui: Ui): void {

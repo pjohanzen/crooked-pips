@@ -23,12 +23,14 @@ import {
 } from '../engine/runMachine';
 import { formatMult } from '../engine/scoring';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
+import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { VfxManager } from '../render/vfxManager';
 import type { CheatId, Die, GameEvent, Payout, RelicId, RunAction, RunState, ScoreStep } from '../types';
-import { type Game, formatNumber, formatShort } from './game';
-import { HandsOverlay, HelpOverlay } from './helpOverlay';
+import { type Game, formatNumber } from './game';
+import { HandLevelsOverlay } from './handLevelsModal';
+import { HelpOverlay } from './helpOverlay';
 import { PauseOverlay } from './pauseOverlay';
 import {
   ACT_TILES,
@@ -183,7 +185,7 @@ export class GameplayScene implements Scene {
     this.drawHost(ui);
     this.hustler.draw(g, HUSTLER.x, HUSTLER.y);
     this.drawSidebar(ui);
-    const moved = this.relics.draw(ui, this.view.relics, !this.seq.busy);
+    const moved = this.relics.draw(ui, this.view, !this.seq.busy);
     this.drawPreview(ui);
     ui.panel('table_tray_9slice', TRAY.x, TRAY.y, TRAY.w, TRAY.h);
     this.drawDice(ui);
@@ -258,7 +260,7 @@ export class GameplayScene implements Scene {
   }
 
   private showHands(): void {
-    this.game.scenes.open(new HandsOverlay(this.game, this.preview?.rank ?? null));
+    this.game.scenes.open(new HandLevelsOverlay(this.game, this.view, this.preview?.rank ?? null));
   }
 
   private clickDie(id: number): void {
@@ -322,7 +324,7 @@ export class GameplayScene implements Scene {
     }
     this.run = state;
     this.message = null;
-    this.game.commit(state);
+    this.game.commit(state, events);
 
     // Locks must feel instant, so they never queue behind an animation.
     if (first?.type === 'locked' || first?.type === 'unlocked' || first?.type === 'relic_moved') {
@@ -568,7 +570,7 @@ export class GameplayScene implements Scene {
     if (source.kind === 'relic') {
       this.relics.pulse(source.uid);
       const slot = this.view.relics.findIndex((r) => r.uid === source.uid);
-      const rect = RelicTray.slotRect(Math.max(0, slot));
+      const rect = this.relics.slotRect(Math.max(0, slot));
       x = rect.x + 12;
       y = rect.y + 24;
     }
@@ -651,7 +653,7 @@ export class GameplayScene implements Scene {
 
   private *playHeart(): Script {
     const slot = Math.max(0, this.view.relics.findIndex((r) => r.id === 'loaded_heart'));
-    const rect = RelicTray.slotRect(slot);
+    const rect = this.relics.slotRect(slot);
     this.pulseRelic('loaded_heart');
     this.sound('heart');
     this.vfx.play('vfx_sparkle_burst', rect.x + 12, rect.y + 12);
@@ -908,10 +910,10 @@ export class GameplayScene implements Scene {
     ui.rule(14, 35, 58);
 
     ui.text('GOAL', cx, 40, label);
-    ui.text(formatShort(run.goal), cx, 50, { align: 'center' });
+    ui.text(formatCompact(run.goal), cx, 50, { align: 'center' });
     ui.rule(14, 61, 58);
     ui.text('SCORE', cx, 65, label);
-    ui.text(formatShort(this.shownScore), cx, 75, { color: C.goldHi, align: 'center' });
+    ui.text(formatCompact(this.shownScore), cx, 75, { color: C.goldHi, align: 'center' });
     const ratio = this.shownScore / run.goal;
     const fill = ratio >= 1 ? 'bar_fill_mint' : boss ? 'bar_fill_violet' : 'bar_fill_gold';
     drawBar(ui.g, ui.assets.sprite('bar_frame_64x10'), ui.assets.sprite(fill), 11, 87, ratio);
@@ -1016,7 +1018,7 @@ export class GameplayScene implements Scene {
       ui.text(`+${formatNumber(c.total)}`, x + w / 2, y, { color: C.goldHi, align: 'center' });
       return;
     }
-    const pips = formatShort(c.pips);
+    const pips = formatCompact(c.pips);
     const mult = formatMult(c.mult);
     const right = x + w - 7;
     const multWidth = this.game.font.measure(mult);

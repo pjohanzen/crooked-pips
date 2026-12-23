@@ -41,6 +41,12 @@ export class DiceSprites {
     this.blit(g, this.lock.get(`${material}_${face}`)!, frame, x, y);
   }
 
+  /** How far the body of a locked die is lifted at `t`, for marks that must ride on it. */
+  lockBob(material: Material, t: number): number {
+    const def = this.assets.anim(`die_${material}_lock`);
+    return LOCK_BOB[Math.floor((t / 1000) * def.fps) % def.frames] ?? 0;
+  }
+
   drawPop(g: Ctx, material: Material, face: Face, t: number, x: number, y: number): boolean {
     const def = this.assets.anim(`die_${material}_pop`);
     const frame = Math.floor((t / 1000) * def.fps);

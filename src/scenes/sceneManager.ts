@@ -79,6 +79,8 @@ export class SceneManager {
       });
     }
     ui.end();
+    this.game.toasts.update(dt);
+    this.game.toasts.draw(ui);
     this.drawWipe();
   }
 

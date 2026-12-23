@@ -1,8 +1,5 @@
-import { HANDS, HAND_ORDER } from '../engine/catalog';
-import { formatMult } from '../engine/scoring';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
-import type { HandRank } from '../types';
 import type { Game } from './game';
 import type { Overlay } from './sceneManager';
 
@@ -61,42 +58,5 @@ export class HelpOverlay implements Overlay {
     const other = this.page === 0 ? 'CONTROLS' : 'RULES';
     if (ui.button('help-page', other, 70, 147, 72, 'slate').clicked) this.page = 1 - this.page;
     if (ui.button('help-done', 'GOT IT', 178, 147, 72, 'mint').clicked) this.back();
-  }
-}
-
-/** The hand table, strongest first, with the current hand marked. */
-export class HandsOverlay implements Overlay {
-  constructor(
-    private readonly game: Game,
-    private readonly current: HandRank | null,
-  ) {}
-
-  back(): void {
-    this.game.scenes.close();
-  }
-
-  draw(ui: Ui): void {
-    if (ui.input.takeKey('h')) {
-      this.back();
-      return;
-    }
-    ui.panel('panel_highlight_9s', 14, 8, 292, 164);
-    ui.text('HAND RANKS', 160, 15, { color: C.goldHi, align: 'center' });
-    ui.rule(24, 25, 272, C.slate500);
-    [...HAND_ORDER].reverse().forEach((rank, i) => {
-      const def = HANDS[rank];
-      const y = 29 + i * 12;
-      const active = rank === this.current;
-      if (active) {
-        ui.g.fillStyle = C.slate700;
-        ui.g.fillRect(21, y - 2, 278, 11);
-      }
-      ui.text(def.name, 24, y, { color: active ? C.goldHi : C.bone100 });
-      ui.text(def.hint, 120, y, { color: C.slate300 });
-      ui.text(`${def.pips}`, 270, y, { color: C.ice, align: 'right' });
-      ui.text('×', 273, y, { color: C.slate300 });
-      ui.text(formatMult(def.mult), 281, y, { color: C.redHi });
-    });
-    if (ui.button('hands-done', 'BACK', 128, 150, 64, 'mint').clicked) this.back();
   }
 }

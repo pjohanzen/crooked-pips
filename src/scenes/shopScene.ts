@@ -12,12 +12,14 @@ import {
 } from '../engine/catalog';
 import { applyAction } from '../engine/runMachine';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
+import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { VfxManager } from '../render/vfxManager';
 import type { RunAction, RunState } from '../types';
-import { type Game, formatShort } from './game';
-import { GameplayScene, approach } from './gameplayScene';
+import type { Game } from './game';
+import { openRun } from './flow';
+import { approach } from './gameplayScene';
 import { PauseOverlay } from './pauseOverlay';
 import {
   ACT_TILES,
@@ -92,7 +94,7 @@ export class ShopScene implements Scene {
     ui.g.save();
     ui.g.translate(this.vfx.offsetX, this.vfx.offsetY);
     this.drawSidebar(ui, next);
-    const moved = this.relics.draw(ui, this.run.relics, true);
+    const moved = this.relics.draw(ui, this.run, true);
     this.drawSign(ui);
     this.drawOffers(ui);
     this.drawInventory(ui);
@@ -121,7 +123,7 @@ export class ShopScene implements Scene {
     }
     this.run = state;
     this.quipBad = false;
-    this.game.commit(state);
+    this.game.commit(state, events);
     if (event?.type === 'bought') {
       this.sound('buy');
       this.broker.play('sold', null);
@@ -160,7 +162,7 @@ export class ShopScene implements Scene {
     ui.text(`${next} / ${TOTAL_ROUNDS}`, cx, 100, { color: C.goldHi, align: 'center' });
     ui.rule(14, 111, 58);
     ui.text('GOAL', cx, 116, { color: C.slate100, align: 'center' });
-    ui.text(formatShort(goalFor(next, run.stake)), cx, 126, { align: 'center' });
+    ui.text(formatCompact(goalFor(next, run.stake)), cx, 126, { align: 'center' });
     if (round.boss) {
       const boss = BOSSES[round.boss];
       const rect = { x: 11, y: 138, w: 64, h: 31 };
@@ -195,8 +197,8 @@ export class ShopScene implements Scene {
       label: 'RELIC',
       price: o.price,
       sold: o.sold,
-      draw: (x, y) => drawRelic(ui, o.id, x, y),
-      tip: (rect) => relicTip(o.id, rect, `$${o.price}`),
+      draw: (x, y) => drawRelic(this.game, o.id, o.edition, x, y),
+      tip: (rect) => relicTip(o, rect, { tag: `$${o.price}` }),
       buy: () => this.act({ type: 'BUY_RELIC', index }),
     }));
     const cheats = shop.cheats.map((o, index): OfferCard => ({
@@ -310,7 +312,7 @@ export class ShopScene implements Scene {
     const go = ui.button('next', 'NEXT ROUND', 206, 154, 105, 'mint');
     if (go.clicked && this.act({ type: 'NEXT_ROUND' })) {
       const run = this.run;
-      this.game.scenes.go(() => new GameplayScene(this.game, run, false));
+      this.game.scenes.go(() => openRun(this.game, run));
     }
   }
 

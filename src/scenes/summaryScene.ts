@@ -1,14 +1,13 @@
 import { Actor } from '../assets/spriteAnim';
 import type { Mood } from '../audio/soundEngine';
 import { DECKS, HANDS, STAKES, roundDef } from '../engine/catalog';
-import { makeSeed } from '../engine/rng';
-import { createRun } from '../engine/runMachine';
+import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { VfxManager } from '../render/vfxManager';
 import type { RunState } from '../types';
-import { type Game, formatNumber, formatShort } from './game';
-import { openRun } from './flow';
+import { type Game, formatNumber } from './game';
+import { quickRestart } from './flow';
 import { MainMenuScene } from './mainMenuScene';
 import { ACT_TILES, drawBackground, drawFrameBands } from './pieces';
 import type { Scene } from './sceneManager';
@@ -74,7 +73,7 @@ export class SummaryScene implements Scene {
     });
     const subtitle = this.won
       ? `${DECKS[run.deck].name} · ${STAKES[run.stake].name.split(' ')[0]}`
-      : `Round ${run.round} · ${formatShort(run.score)} of ${formatShort(run.goal)}`;
+      : `Round ${run.round} · ${formatCompact(run.score)} of ${formatCompact(run.goal)}`;
     ui.text(subtitle, 160, 29, { align: 'center', color: C.slate100 });
     ui.rule(80, 39, 160, C.slate500);
 
@@ -116,11 +115,7 @@ export class SummaryScene implements Scene {
 
     const again = ui.button('again', 'PLAY AGAIN', 70, 156, 88, 'mint');
     const menu = ui.button('menu', 'MAIN MENU', 162, 156, 88, 'slate');
-    if (again.clicked) {
-      const next = createRun({ seed: makeSeed(Math.random), deck: run.deck, stake: run.stake });
-      game.commit(next);
-      game.scenes.go(() => openRun(game, next));
-    }
+    if (again.clicked) quickRestart(game, run);
     if (menu.clicked) this.back();
   }
 }

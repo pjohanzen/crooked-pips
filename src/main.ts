@@ -3,6 +3,7 @@ import { BitmapFont } from './assets/bitmapFont';
 import { DiceSprites } from './assets/diceSprites';
 import { SoundEngine } from './audio/soundEngine';
 import { CanvasHost, VIEW_H, VIEW_W } from './render/canvasHost';
+import { EditionSprites } from './render/editionSprites';
 import { Input } from './render/input';
 import { C } from './render/palette';
 import { Ui } from './render/ui';
@@ -53,6 +54,7 @@ async function boot(): Promise<void> {
     assets,
     font,
     new DiceSprites(assets),
+    new EditionSprites(assets),
     input,
     ui,
     audio,
