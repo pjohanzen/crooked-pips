@@ -1,6 +1,7 @@
 import {
   CHEAT_ORDER,
   DECK_ORDER,
+  HAND_ORDER,
   MATERIAL_ORDER,
   RELIC_ORDER,
   STAKE_ORDER,
@@ -140,7 +141,7 @@ export class SaveStore {
       wins: count(raw.wins),
       bestRound: count(raw.bestRound),
       bestScore: count(raw.bestScore),
-      bestRank: typeof raw.bestRank === 'string' ? (raw.bestRank as HandRank) : null,
+      bestRank: HAND_ORDER.find((rank) => rank === raw.bestRank) ?? null,
       meta: parseMeta(raw.meta),
     };
   }

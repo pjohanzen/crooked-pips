@@ -41,34 +41,25 @@ export function endlessBoss(round: number): BossId | null {
   return ENDLESS_BOSS_ORDER[step % ENDLESS_BOSS_ORDER.length]!;
 }
 
-/** Short form for tight spots: 9,999 then 12.4K, 1.85M, 4.20B, 1.2E12. */
+/**
+ * Short form for tight spots: 9,999 then 12.4K, 1.85M, 4.20B, 1.2E12.
+ * Always rounds down, so a score just short of its goal never reads as if it got there.
+ */
 export function formatCompact(value: number): string {
   if (!Number.isFinite(value) || value < 0) return '0';
 
-  const n = Math.round(value);
+  const n = Math.floor(value);
   if (n < 1_000) return String(n);
-  if (n < 10_000) {
-    return `${Math.floor(n / 1_000)},${String(n % 1_000).padStart(3, '0')}`;
-  }
+  if (n < 10_000) return `${Math.floor(n / 1_000)},${String(n % 1_000).padStart(3, '0')}`;
   if (n >= 1e12) {
-    return n.toExponential(1).replace('e+', 'E');
+    const [mantissa, exponent] = n.toExponential().split('e+') as [string, string];
+    return `${mantissa.includes('.') ? mantissa.slice(0, 3) : `${mantissa}.0`}E${exponent}`;
   }
 
   const tier = n < 1e6 ? 0 : n < 1e9 ? 1 : 2;
-  const scaled = n / 10 ** ((tier + 1) * 3);
-  const suffix = COMPACT_SUFFIXES[tier]!;
-
-  if (scaled < 10) {
-    const rounded = Math.round(scaled * 100) / 100;
-    return rounded < 10 ? `${rounded.toFixed(2)}${suffix}` : `10.0${suffix}`;
-  }
-  if (scaled < 100) {
-    const rounded = Math.round(scaled * 10) / 10;
-    return rounded < 100 ? `${rounded.toFixed(1)}${suffix}` : `100${suffix}`;
-  }
-
-  const rounded = Math.round(scaled);
-  if (rounded < 1_000) return `${rounded}${suffix}`;
-  if (tier + 1 < COMPACT_SUFFIXES.length) return `1.00${COMPACT_SUFFIXES[tier + 1]!}`;
-  return '1.0E12';
+  const unit = 1_000 ** (tier + 1);
+  const decimals = n < unit * 10 ? 2 : n < unit * 100 ? 1 : 0;
+  // Cutting whole digits off first keeps 1,150,000 from turning into 1.14M.
+  const digits = Math.floor(n / (unit / 10 ** decimals));
+  return `${(digits / 10 ** decimals).toFixed(decimals)}${COMPACT_SUFFIXES[tier]!}`;
 }

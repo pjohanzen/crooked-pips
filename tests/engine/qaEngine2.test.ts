@@ -213,7 +213,7 @@ describe('7. playbooks and skip tags', () => {
     expect(r2.shop!.relics.every((r) => r.price === 1)).toBe(true);
   });
 
-  it.fails('DEFECT: claiming two tag_paradox tags in a row should not silently drop the second one', () => {
+  it('two tag_paradox tags in a row give two free Paradox relics', () => {
     const s0 = createRun({ seed: 'TWOPARADOX', deck: 'street_hustler', stake: 'ivory' });
     s0.stage = { tag: 'tag_paradox' };
     const s1 = applyAction(s0, { type: 'SKIP_ROUND' }).state;
@@ -226,11 +226,16 @@ describe('7. playbooks and skip tags', () => {
       payout: { base: 4, hands: 0, interest: 0, sweep: 0, overkill: 0, blazing: 0, total: 4 },
     };
     const shop = applyAction(cleared, { type: 'COLLECT' }).state;
-    const freeParadoxCount = shop.shop!.relics.filter(
-      (r) => r.edition === 'paradox' && r.price === 0,
-    ).length;
-    // Either both shop relic slots are free Paradox, OR one tag_paradox remains queued for the next shop.
-    expect(freeParadoxCount + shop.tags.filter((t) => t === 'tag_paradox').length).toBe(2);
+    const free = (state: RunState): string[] =>
+      state.shop!.relics.filter((r) => r.edition === 'paradox' && r.price === 0).map((r) => r.id);
+    expect(free(shop)).toHaveLength(2);
+    expect(shop.tags).toEqual([]);
+
+    // A third tag finds no room on the shelf and waits. Rerolls keep what was promised.
+    const crowded = applyAction({ ...cleared, gold: 50, tags: ['tag_paradox', 'tag_paradox', 'tag_paradox'] }, { type: 'COLLECT' }).state;
+    expect(crowded.tags).toEqual(['tag_paradox']);
+    const rerolled = applyAction(crowded, { type: 'REROLL_SHOP' }).state;
+    expect(free(rerolled)).toEqual(free(crowded));
   });
 });
 

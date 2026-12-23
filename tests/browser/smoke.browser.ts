@@ -38,10 +38,10 @@ const url = inject('gameUrl');
 beforeAll(() => launch().then(() => undefined));
 afterAll(quit);
 
-describe.each(DEVICES)('$name', (device) => {
+describe.concurrent.each(DEVICES)('$name', (device) => {
   /** Plays a scenario and fails it on any console error, warning, crash or missing file. */
   function scenario(name: string, saves: Parameters<typeof Player.open>[2], play: (p: Player) => Promise<void>): void {
-    it.concurrent(name, async () => {
+    it(name, async () => {
       const p = await Player.open(device, url, saves);
       try {
         await play(p);

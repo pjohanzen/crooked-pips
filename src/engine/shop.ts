@@ -81,24 +81,21 @@ function applyClearance(stock: Pick<ShopState, 'relics' | 'cheats' | 'die' | 'pl
   for (const p of stock.playbooks) cap(p);
 }
 
-/** Fresh stock. The reroll price is left to the caller so it can escalate within a visit. */
+/** Fresh stock around the relic offers that stay. The reroll price is left to the caller so it can escalate within a visit. */
 function rollStock(
   state: RunState,
   rng: Rng,
-  preservedParadox?: RelicOffer,
+  kept: readonly RelicOffer[] = [],
 ): Pick<ShopState, 'relics' | 'cheats' | 'die' | 'playbooks'> {
   const materials = MATERIAL_ORDER.filter((m) => MATERIALS[m].price !== null);
   const material = rng.pick<Material>(materials);
-  const pool = preservedParadox
-    ? relicPool(state).filter((id) => id !== preservedParadox.id)
-    : relicPool(state);
+  const pool = relicPool(state).filter((id) => !kept.some((offer) => offer.id === id));
   const rolledRelics: RelicOffer[] = rng
-    .sample<RelicId>(pool, preservedParadox ? RELIC_OFFERS - 1 : RELIC_OFFERS)
+    .sample<RelicId>(pool, RELIC_OFFERS - kept.length)
     .map((id) => ({ id, price: RELICS[id].price, sold: false, edition: rollEdition(rng) }));
-  const relics = preservedParadox ? [preservedParadox, ...rolledRelics] : rolledRelics;
 
   const stock: Pick<ShopState, 'relics' | 'cheats' | 'die' | 'playbooks'> = {
-    relics,
+    relics: [...kept, ...rolledRelics],
     cheats: rng
       .sample<CheatId>(CHEAT_ORDER, CHEAT_OFFERS)
       .map((id) => ({ id, price: CHEATS[id].price, sold: false })),
@@ -117,14 +114,14 @@ function rollStock(
 }
 
 export function openShop(state: RunState, rng: Rng): ShopState {
-  const hasParadox = state.tags.includes('tag_paradox');
-  if (hasParadox) {
-    state.tags = state.tags.filter((t) => t !== 'tag_paradox');
-  }
   const stock = rollStock(state, rng);
-  if (hasParadox && stock.relics[0]) {
-    stock.relics[0].edition = 'paradox';
-    stock.relics[0].price = 0;
+  // One free relic per tag. Tags the shelf has no room for wait for the next shop.
+  for (const offer of stock.relics) {
+    const tag = state.tags.indexOf('tag_paradox');
+    if (tag < 0) break;
+    state.tags.splice(tag, 1);
+    offer.edition = 'paradox';
+    offer.price = 0;
   }
   return {
     ...stock,
@@ -250,8 +247,8 @@ export function rerollShop(state: RunState, shop: ShopState, rng: Rng): GameEven
   if (state.gold < shop.rerollCost) return denied('Not enough gold');
   const cost = shop.rerollCost;
   state.gold -= cost;
-  const preserved = shop.relics.find((r) => !r.sold && r.edition === 'paradox' && r.price === 0);
-  Object.assign(shop, rollStock(state, rng, preserved));
+  const promised = shop.relics.filter((r) => !r.sold && r.edition === 'paradox' && r.price === 0);
+  Object.assign(shop, rollStock(state, rng, promised));
   shop.rerollCost = cost + 1;
   return [{ type: 'shop_rerolled', cost }];
 }

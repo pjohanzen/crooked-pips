@@ -106,7 +106,7 @@ describe('endless rules', () => {
       expect(formatCompact(950)).toBe('950');
       expect(formatCompact(3_800)).toBe('3,800');
       expect(formatCompact(9_999.4)).toBe('9,999');
-      expect(formatCompact(9_999.6)).toBe('10.0K');
+      expect(formatCompact(9_999.6)).toBe('9,999');
     });
 
     it('formats K, M, B with 3 significant digits and scientific notation from 1e12', () => {
@@ -119,13 +119,15 @@ describe('endless rules', () => {
       expect(formatCompact(4.5e15)).toBe('4.5E15');
     });
 
-    it('carries rounding across precision and suffix boundaries', () => {
-      expect(formatCompact(99_960)).toBe('100K');
-      expect(formatCompact(999_999)).toBe('1.00M');
-      expect(formatCompact(9_996_000)).toBe('10.0M');
-      expect(formatCompact(999_999_999)).toBe('1.00B');
-      expect(formatCompact(999_999_999_999)).toBe('1.0E12');
-      expect(formatCompact(9.96e12)).toBe('1.0E13');
+    it('rounds down, so a number never reads as more than it is', () => {
+      expect(formatCompact(99_960)).toBe('99.9K');
+      expect(formatCompact(999_999)).toBe('999K');
+      expect(formatCompact(9_996_000)).toBe('9.99M');
+      expect(formatCompact(999_999_999)).toBe('999M');
+      expect(formatCompact(999_999_999_999)).toBe('999B');
+      expect(formatCompact(9.96e12)).toBe('9.9E12');
+      // 1.15 * 100 is 114.99 in floating point.
+      expect(formatCompact(1_150_000)).toBe('1.15M');
     });
 
     it('is never longer than 7 characters for values up to 1e99', () => {

@@ -329,7 +329,7 @@ describe('QA 4: soundEngine', () => {
     expect(ctx.bufferSources).toHaveLength(0);
   });
 
-  it.fails('DEFECT: muted or sfxVolume 0 still schedules audible SFX nodes while sfx.gain decays from 1.0', () => {
+  it('starts no sound effect at all while muted or at volume 0', () => {
     const { engine, ctx } = makeUnlockedEngine();
     engine.configure(0, 0, true);
     ctx.oscillators.length = 0;
@@ -338,8 +338,6 @@ describe('QA 4: soundEngine', () => {
     engine.play('click');
     engine.chime(0, 'xmult');
 
-    // Either no SFX nodes should be scheduled when muted/volume 0,
-    // or sfx.gain must be synchronously set to 0 (not decaying from 1.0 via setTargetAtTime).
     expect(ctx.oscillators.length + ctx.bufferSources.length).toBe(0);
   });
 

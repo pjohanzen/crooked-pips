@@ -453,7 +453,7 @@ describe('4. die forge edge cases', () => {
     expect(f3.state).toBe(f2.state);
   });
 
-  it.fails('DEFECT: forge refuses out-of-range, fractional, and NaN face indices without throwing', () => {
+  it('forge refuses out-of-range, fractional, and NaN face indices without throwing', () => {
     const s = inShop(50);
     const badSlots = [-1, 6, 1.5, Number.NaN] as unknown as FaceSlot[];
     for (const slot of badSlots) {

@@ -362,9 +362,14 @@ export class SoundEngine {
     this.music.gain.setTargetAtTime(this.muted ? 0 : this.musicVolume ** 1.5 * 0.55, now, 0.05);
   }
 
+  /** Turned down to nothing: do not even start the notes. Music checks for itself in schedule(). */
+  private silent(bus: AudioNode): boolean {
+    return bus === this.sfx && (this.muted || this.sfxVolume <= 0);
+  }
+
   private tone(tone: Tone, bus: AudioNode | null = this.sfx, start?: number): void {
     const { ctx } = this;
-    if (!ctx || !bus || ctx.state !== 'running') return;
+    if (!ctx || !bus || ctx.state !== 'running' || this.silent(bus)) return;
     const at = (start ?? ctx.currentTime) + (tone.at ?? 0);
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
@@ -388,7 +393,7 @@ export class SoundEngine {
     start?: number,
   ): void {
     const { ctx } = this;
-    if (!ctx || !bus || !this.noise || ctx.state !== 'running') return;
+    if (!ctx || !bus || !this.noise || ctx.state !== 'running' || this.silent(bus)) return;
     const at = (start ?? ctx.currentTime) + delay;
     const source = ctx.createBufferSource();
     source.buffer = this.noise;

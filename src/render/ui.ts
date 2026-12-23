@@ -236,6 +236,7 @@ export class Ui {
       this.dimmer.width = VIEW_W;
       this.dimmer.height = VIEW_H;
       const d = this.dimmer.getContext('2d')!;
+      d.imageSmoothingEnabled = false;
       d.fillStyle = C.ink;
       for (let y = 0; y < VIEW_H; y++) {
         for (let x = y % 2; x < VIEW_W; x += 2) d.fillRect(x, y, 1, 1);

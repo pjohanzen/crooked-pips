@@ -8,6 +8,7 @@ import type {
   Payout,
   RelicId,
   RunAction,
+  RunPhase,
   RunState,
   ScoreResult,
   StakeId,
@@ -744,6 +745,10 @@ export function serializeRun(state: RunState): string {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const isKeyOf = <T extends object>(table: T, key: unknown): key is keyof T =>
+  typeof key === 'string' && Object.hasOwn(table, key);
+/** A finished run is never saved, so these are the phases a save can be in. */
+const RESUMABLE: readonly RunPhase[] = ['stage', 'playing', 'round_clear', 'shop'];
 
 function isDie(value: unknown): value is Die {
   if (!isRecord(value)) return false;
@@ -754,11 +759,10 @@ function isDie(value: unknown): value is Die {
     isRecord(f) &&
     face(f.value) &&
     (f.weight === 1 || f.weight === 2) &&
-    (f.materialOverride === undefined || String(f.materialOverride) in MATERIALS);
+    (f.materialOverride === undefined || isKeyOf(MATERIALS, f.materialOverride));
   return (
     isCount(value.id) &&
-    typeof value.material === 'string' &&
-    value.material in MATERIALS &&
+    isKeyOf(MATERIALS, value.material) &&
     face(value.face) &&
     slot(value.slot) &&
     slot(value.next) &&
@@ -766,6 +770,17 @@ function isDie(value: unknown): value is Die {
     value.faces.length === 6 &&
     value.faces.every(side)
   );
+}
+
+/** Whether `value` has every field `like` has, of the same kind. A null in `like` allows anything. */
+function hasShape(value: unknown, like: unknown): boolean {
+  if (value === undefined) return false;
+  if (like === null) return true;
+  if (Array.isArray(like)) return Array.isArray(value);
+  if (isRecord(like)) {
+    return isRecord(value) && Object.entries(like).every(([key, part]) => hasShape(value[key], part));
+  }
+  return typeof like === 'number' ? isCount(value) : typeof value === typeof like;
 }
 
 /** Returns null for anything that is not a run this version can resume. */
@@ -778,35 +793,21 @@ export function deserializeRun(text: string | null): RunState | null {
     return null;
   }
   if (!isRecord(raw) || raw.schemaVersion !== SCHEMA_VERSION) return null;
-  const resumable =
-    raw.phase === 'stage' ||
-    raw.phase === 'playing' ||
-    raw.phase === 'round_clear' ||
-    raw.phase === 'shop';
+  if (!isKeyOf(DECKS, raw.deck) || !isKeyOf(STAKES, raw.stake)) return null;
+  const fresh = createRun({ seed: '', deck: raw.deck, stake: raw.stake });
+  const open = { stage: null, forge: null, stash: null, shop: null, payout: null };
   const valid =
-    resumable &&
-    typeof raw.seed === 'string' &&
-    typeof raw.deck === 'string' &&
-    raw.deck in DECKS &&
-    typeof raw.stake === 'string' &&
-    raw.stake in STAKES &&
-    isCount(raw.round) &&
+    hasShape(raw, { ...fresh, ...open }) &&
+    RESUMABLE.some((phase) => phase === raw.phase) &&
     Number.isInteger(raw.round) &&
-    raw.round >= 1 &&
-    [raw.goal, raw.score, raw.gold, raw.handsLeft, raw.rerollsLeft, raw.nextDieId].every(isCount) &&
+    Number(raw.round) >= 1 &&
     Array.isArray(raw.dice) &&
     raw.dice.length > 0 &&
     raw.dice.every(isDie) &&
     Array.isArray(raw.relics) &&
-    raw.relics.every((r) => isRecord(r) && typeof r.id === 'string' && r.id in RELICS) &&
+    raw.relics.every((r) => isRecord(r) && isKeyOf(RELICS, r.id)) &&
     Array.isArray(raw.cheats) &&
-    raw.cheats.every((c) => typeof c === 'string' && c in CHEATS) &&
-    isRecord(raw.rng) &&
-    isRecord(raw.stats) &&
-    isRecord(raw.heat) &&
-    isRecord(raw.handLevels) &&
-    Array.isArray(raw.relicPool) &&
-    Array.isArray(raw.tags) &&
+    raw.cheats.every((c) => isKeyOf(CHEATS, c)) &&
     (raw.phase !== 'stage' || isRecord(raw.stage)) &&
     (raw.phase !== 'shop' || isRecord(raw.shop)) &&
     (raw.phase !== 'round_clear' || isRecord(raw.payout));
