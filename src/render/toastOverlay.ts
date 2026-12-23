@@ -39,6 +39,8 @@ export class ToastOverlay {
   private readonly queue: ToastItem[] = [];
   private current: ToastItem | null = null;
   private elapsed = 0;
+  /** Set while a hand is being scored, so an unlock never gives the result away. */
+  held = false;
 
   push(toast: ToastItem): void {
     if (!this.current) {
@@ -50,7 +52,7 @@ export class ToastOverlay {
   }
 
   update(dt: number): void {
-    if (!this.current || !Number.isFinite(dt) || dt <= 0) return;
+    if (!this.current || this.waiting || !Number.isFinite(dt) || dt <= 0) return;
     this.elapsed += dt;
     if (this.elapsed >= TOTAL_MS) {
       this.current = this.queue.shift() ?? null;
@@ -60,7 +62,7 @@ export class ToastOverlay {
 
   draw(ui: Ui): void {
     const toast = this.current;
-    if (!toast) return;
+    if (!toast || this.waiting) return;
 
     const iconImg = toast.icon && ui.assets.images.has(toast.icon) ? ui.assets.sprite(toast.icon) : null;
     const iconW = iconImg ? iconImg.width : 0;
@@ -105,6 +107,11 @@ export class ToastOverlay {
     for (let i = 0; i < lines.length; i++) {
       ui.text(lines[i]!, x + textOffset, textY + 10 + i * LINE_HEIGHT, { color: C.bone500 });
     }
+  }
+
+  /** Only a toast that has not started to slide in waits. One already on its way is let through. */
+  private get waiting(): boolean {
+    return this.held && this.elapsed === 0;
   }
 
   get active(): boolean {

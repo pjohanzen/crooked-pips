@@ -27,7 +27,7 @@ import { cascadeDelay } from '../render/cascade';
 import { Odometer, formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
-import { VfxManager } from '../render/vfxManager';
+import { type BadgeTone, VfxManager } from '../render/vfxManager';
 import type {
   AuditKind,
   CheatId,
@@ -187,6 +187,8 @@ export class GameplayScene implements Scene {
     const live = this.vfx.update(dt * speed);
     this.seq.update(live);
     if (!this.seq.busy) this.rush = false;
+    // Neither the count nor the payout card should have an unlock sliding over it.
+    this.game.toasts.held = this.seq.busy || this.clear !== null;
 
     this.updateDice(live);
     this.scoreOdo.update(dt * speed);
@@ -437,7 +439,10 @@ export class GameplayScene implements Scene {
       this.preview = previewHand(state);
       return true;
     }
-    if (first?.type !== 'collected') this.seq.run(this.playEvents(events));
+    if (first?.type !== 'collected') {
+      this.seq.run(this.playEvents(events));
+      this.game.toasts.held = true;
+    }
     return true;
   }
 
@@ -664,7 +669,7 @@ export class GameplayScene implements Scene {
     const def = AUDITS[kind];
     this.banner = {
       title: 'HOUSE AUDIT',
-      lines: [def.name, ...this.game.font.wrap(def.text, 196)],
+      lines: [def.name, ...this.game.font.wrap(def.text, 208)],
       boss: true,
     };
     yield 1600;
@@ -712,7 +717,7 @@ export class GameplayScene implements Scene {
       this.relics.pulse(uid);
       const rect = this.relics.slotRect(slot);
       const text = relicCurrent(relic, { gold: this.view.gold, heat: this.view.heat.value }) ?? 'GROWS';
-      this.vfx.badge(text, 'good', rect.x + 12, rect.y + 24, 800);
+      this.vfx.swapBadge(text, 'good', rect.x + 12, rect.y + 24, 800);
       this.sound('relic');
     }
     yield 120;
@@ -876,27 +881,30 @@ export class GameplayScene implements Scene {
     }
     const view = 'dieId' in source && source.dieId !== undefined ? this.dieView(source.dieId) : undefined;
     if (view && source.kind === 'die') x = view.x + 12;
+    // Relics sit right above the running score, so their labels may not stack down over it.
+    const float = (tone: BadgeTone): void =>
+      source.kind === 'relic' ? this.vfx.swapBadge(label, tone, x, y) : this.vfx.badge(label, tone, x, y);
 
     switch (effect) {
       case 'pips':
         if (view) this.pop(view);
-        this.vfx.badge(label, 'pips', x, y);
+        float('pips');
         this.game.audio.chime(link, 'pips');
         break;
       case 'mult_add':
-        this.vfx.badge(label, 'mult', x, y);
+        float('mult');
         this.game.audio.chime(link, 'mult');
         break;
       case 'mult_mul':
         if (view) this.pop(view);
-        this.vfx.badge(label, 'mult', x, y);
+        float('mult');
         this.vfx.play('vfx_sparkle_burst', x, source.kind === 'relic' ? y - 12 : DIE_Y + 12);
         this.game.audio.chime(link, 'xmult');
         this.vfx.hitstop(45);
         this.vfx.shake(Math.min(4.5, 1.4 + link * 0.22));
         break;
       case 'gold':
-        this.vfx.badge(label, 'gold', x, y);
+        float('gold');
         if (view) this.vfx.play('vfx_coin_fountain', view.x + 12, DIE_Y + 2);
         this.sound('coin');
         break;
@@ -909,12 +917,12 @@ export class GameplayScene implements Scene {
         this.sound('relic');
         break;
       case 'bonus_roll':
-        this.vfx.badge(label, 'good', x, y);
+        float('good');
         this.sound('relic');
         break;
       case 'skull_bad':
         if (view) this.vfx.play('vfx_curse_smoke', view.x + 12, DIE_Y + 8);
-        this.vfx.badge(label, 'curse', x, y);
+        float('curse');
         this.sound('curse');
         this.vfx.shake(2);
         break;
@@ -925,7 +933,7 @@ export class GameplayScene implements Scene {
           this.vfx.play('vfx_sparkle_burst', view.x + 12, DIE_Y + 12, { delay: 120 });
         }
         this.pulseRelic('skull_token');
-        this.vfx.badge(label, 'good', x, y);
+        float('good');
         this.game.audio.chime(link, 'xmult');
         this.vfx.hitstop(45);
         this.vfx.shake(Math.min(4.5, 1.4 + link * 0.22));
@@ -1292,8 +1300,11 @@ export class GameplayScene implements Scene {
     ui.rule(14, 31, 58);
 
     // GOAL on one line; turns crimson under an Audited Goal.
-    ui.text('GOAL', 12, 35, { color: auditedGoal ? C.redHi : C.slate100 });
-    ui.text(formatCompact(run.goal), 74, 35, {
+    const goalText = formatCompact(run.goal);
+    // 1.2E12 and longer need every pixel between the borders.
+    const inset = goalText.length > 5 ? 0 : 2;
+    ui.text('GOAL', 11 + inset, 35, { color: auditedGoal ? C.redHi : C.slate100 });
+    ui.text(goalText, 75 - inset, 35, {
       color: auditedGoal ? C.redHi : C.bone100,
       align: 'right',
     });
@@ -1355,7 +1366,6 @@ export class GameplayScene implements Scene {
     const goldStr = goldVal > 9999 ? `$${formatCompact(goldVal)}` : `$${goldVal}`;
     ui.text('GOLD', 13, 109, { color: C.slate100, outline: flamesActive });
     ui.text(goldStr, 73, 109, { color: C.goldHi, align: 'right', outline: flamesActive });
-    ui.rule(14, 120, 58);
 
     drawHeatGauge(ui, run, this.shownHeat, flamesActive);
     drawMultBox(ui, gaugeState);

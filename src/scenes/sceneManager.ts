@@ -97,6 +97,7 @@ export class SceneManager {
     this.pending = null;
     this.closeAll();
     this.game.ui.reset();
+    this.game.toasts.held = false;
     if (create) {
       this.scene = create();
       this.game.audio.setMood(this.scene.mood);

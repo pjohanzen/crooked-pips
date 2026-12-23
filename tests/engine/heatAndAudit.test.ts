@@ -111,6 +111,18 @@ describe('heat rules', () => {
       expect(state.heat.cheatsThisHand).toBe(0);
     });
 
+    it('nets a big honest hand into one smaller vent, so honest play never starts an audit', () => {
+      const big = { modifiedFaces: 0, triggers: 7, overkill: true, cleared: false };
+      const ivory = run({ heat: { ...createHeat(), value: 95 } });
+      expect(heatFromHand(ivory, big, new Rng(1))).toEqual([
+        { type: 'heat', from: 95, to: 90, reason: 'honest' },
+      ]);
+      const cursed = run({ stake: 'cursed', heat: { ...createHeat(), value: 95 } });
+      heatFromHand(cursed, big, new Rng(1));
+      expect(cursed.heat).toMatchObject({ value: 92.5, audit: null });
+      expect(heatFromHand(run(), big, new Rng(1))).toEqual([]);
+    });
+
     it('caps Heat at 99 on a clearing hand without starting an audit or using Heat Sink', () => {
       const state = run({
         relics: relics('heat_sink'),

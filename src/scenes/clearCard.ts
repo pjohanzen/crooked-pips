@@ -90,7 +90,7 @@ export class ClearCard {
     ui.modal(() => {
       ui.panel('panel_highlight_9s', x, y, w, h);
       ui.text('HIGH-ROLLER STASH', x + w / 2, y + 8, { color: C.goldHi, align: 'center' });
-      ui.text('You survived the audit. Take one.', x + w / 2, y + 19, {
+      ui.text('Audit survived. Take one.', x + w / 2, y + 19, {
         color: C.bone500,
         align: 'center',
       });
@@ -108,11 +108,6 @@ export class ClearCard {
       ui.sprite('chip_gold_stack', goldX + Math.round((cardW - 16) / 2), cardY + 12);
       ui.text(`+$${STASH_GOLD}`, goldX + cardW / 2, cardY + 34, { color: C.goldHi, align: 'center' });
       this.drawMiniButton(ui, 'TAKE GOLD', goldX + 8, cardY + 50, cardW - 16, 'gold', goldR.hot, goldR.held, false);
-      ui.tip(goldR, {
-        anchor: goldRect,
-        title: `+$${STASH_GOLD} Gold`,
-        body: 'Straight to your bankroll.',
-      });
       if (goldR.clicked) result = { type: 'claim_stash', choice: 'gold' };
 
       // Relic card (only when stash.relic is present)

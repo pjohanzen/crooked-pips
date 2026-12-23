@@ -27,6 +27,9 @@ const BADGE_SPRITES: Record<string, string> = {
   'BUST!': 'badge_bust',
 };
 
+/** How long a badge takes to pop up. */
+const RISE_MS = 140;
+
 interface Strip {
   name: string;
   x: number;
@@ -83,6 +86,16 @@ export class VfxManager {
     const near = this.badges.filter((b) => b.from === y && Math.abs(b.x - x) < 16 && b.t < 400);
     const row = [0, 1, 2].find((n) => !near.some((b) => b.row === n)) ?? 0;
     this.badges.push({ label, tone, x, y: y + row * 12, from: y, row, t: 0, life });
+  }
+
+  /** A badge that takes the place of any it would cover, for a row with no room to stack. */
+  swapBadge(label: string, tone: BadgeTone, x: number, y: number, life = 750): void {
+    const reach = (text: string): number => this.font.measure(text) / 2 + 4;
+    this.badges = this.badges.filter(
+      (b) => b.from !== y || Math.abs(b.x - x) >= reach(b.label) + reach(label),
+    );
+    // It starts already risen: popping up from below would cross what the row must not cover.
+    this.badges.push({ label, tone, x, y, from: y, row: 0, t: RISE_MS, life: life + RISE_MS });
   }
 
   burst(x: number, y: number, count: number, colors: readonly string[], power = 60): void {
@@ -167,7 +180,7 @@ export class VfxManager {
     for (const b of this.badges) {
       // Pop up fast, hang, then blink out: alpha fades would leave the palette.
       if (b.life - b.t < 160 && Math.floor(b.t / 40) % 2 === 0) continue;
-      const rise = 10 * Math.min(1, b.t / 140) + 5 * (b.t / b.life);
+      const rise = 10 * Math.min(1, b.t / RISE_MS) + 5 * (b.t / b.life);
       this.drawBadge(g, b.label, b.tone, b.x, b.y - rise);
     }
   }

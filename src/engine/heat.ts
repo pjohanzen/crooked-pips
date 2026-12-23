@@ -147,22 +147,17 @@ export interface HandHeat {
 
 /** Call after a hand has scored. Raises or vents Heat and may start an audit. */
 export function heatFromHand(state: RunState, hand: HandHeat, rng: Rng): GameEvent[] {
-  const events: GameEvent[] = [];
-  const bigHand = hand.triggers >= HEAT_BIG_HAND_TRIGGERS || hand.overkill;
-  const gain =
-    hand.modifiedFaces * HEAT_MODIFIED_FACE_GAIN + (bigHand ? HEAT_BIG_HAND_GAIN : 0);
-
-  if (gain > 0) {
-    const cap = hand.cleared ? HEAT_CLEAR_CAP : HEAT_AUDIT;
-    events.push(...raiseHeat(state, gain, 'score', rng, cap));
-  }
-
-  if (state.heat.cheatsThisHand === 0 && hand.modifiedFaces === 0) {
-    events.push(...lowerHeat(state, HEAT_HONEST_VENT, 'honest'));
-  }
-
+  const honest = state.heat.cheatsThisHand === 0 && hand.modifiedFaces === 0;
   state.heat.cheatsThisHand = 0;
-  return events;
+  const bigHand = hand.triggers >= HEAT_BIG_HAND_TRIGGERS || hand.overkill ? HEAT_BIG_HAND_GAIN : 0;
+
+  if (honest) {
+    // A big honest hand still vents, only less, so honest play never starts an audit.
+    const kept = roundHeat(bigHand * STAKES[state.stake].heatGain);
+    return lowerHeat(state, HEAT_HONEST_VENT - kept, 'honest');
+  }
+  const gain = hand.modifiedFaces * HEAT_MODIFIED_FACE_GAIN + bigHand;
+  return raiseHeat(state, gain, 'score', rng, hand.cleared ? HEAT_CLEAR_CAP : HEAT_AUDIT);
 }
 
 export function bribeCost(state: RunState): number {
