@@ -11,6 +11,7 @@ import type {
   SkipTagId,
   StakeId,
 } from '../types';
+import { endlessBoss, endlessGoal } from './endless';
 
 /**
  * Text uses ^-codes for colour: ^y gold, ^g mint, ^r red, ^b blue, ^v violet, ^0 default.
@@ -28,6 +29,7 @@ export const TOTAL_ROUNDS = 8;
 export const PAYOUT_BASE = 4;
 export const INTEREST_STEP = 5;
 export const INTEREST_CAP = 5;
+export const TAX_HAVEN_INTEREST_CAP = 15;
 export const SHOP_REROLL_COST = 3;
 export const COUPON_GOLD = 6;
 export const RELIC_REFUND = 0.5;
@@ -226,9 +228,9 @@ export const MATERIALS: Record<Material, MaterialDef> = {
   },
   cursed: {
     name: 'Cursed Die',
-    text: '^r×2.5 Mult^0 when a 4, 5 or 6 scores.',
+    text: '^r×2 Mult^0 when a 4, 5 or 6 scores.',
     specialName: 'Skull',
-    specialText: '^v×0.75 Mult^0, even if unscored.',
+    specialText: '^v×0.65 Mult^0, even if unscored.',
     price: 4,
   },
 };
@@ -624,7 +626,7 @@ export const STAKES: Record<StakeId, StakeDef> = {
     shopRerollCost: SHOP_REROLL_COST,
     rerollPenalty: 0,
     cursedDice: 0,
-    curseRounds: [8],
+    curseRounds: [],
     heatGain: 1,
   },
   mint: {
@@ -634,25 +636,25 @@ export const STAKES: Record<StakeId, StakeDef> = {
     shopRerollCost: 4,
     rerollPenalty: 0,
     cursedDice: 0,
-    curseRounds: [8],
+    curseRounds: [],
     heatGain: 1,
   },
   gold: {
     name: 'Gold Stake',
-    text: 'Goals ×1.5. One less reroll per hand.',
+    text: 'Goals ×1.5, $4 shop rerolls, 1 less reroll per hand.',
     goalMult: 1.5,
-    shopRerollCost: SHOP_REROLL_COST,
+    shopRerollCost: 4,
     rerollPenalty: 1,
     cursedDice: 0,
-    curseRounds: [8],
+    curseRounds: [],
     heatGain: 1,
   },
   cursed: {
     name: 'Cursed Stake',
-    text: 'Goals ×1.85. One die starts Cursed. Curses in rounds 4, 6, 8.',
-    goalMult: 1.85,
-    shopRerollCost: SHOP_REROLL_COST,
-    rerollPenalty: 0,
+    text: 'Goals ×1.95, -1 reroll, $4 shop, 1 Cursed die, R4/6/8 hex, +25% Heat.',
+    goalMult: 1.95,
+    shopRerollCost: 4,
+    rerollPenalty: 1,
     cursedDice: 1,
     curseRounds: [4, 6, 8],
     heatGain: 1.25,
@@ -671,7 +673,7 @@ export const ROUNDS: readonly RoundDef[] = [
   { goal: 1200, act: 2, boss: null },
   { goal: 2200, act: 2, boss: 'loaded_house' },
   { goal: 3800, act: 2, boss: null },
-  { goal: 6500, act: 3, boss: 'tax_collector' },
+  { goal: 6500, act: 3, boss: null },
   { goal: 11000, act: 3, boss: null },
   { goal: 18000, act: 4, boss: 'the_house' },
 ];
@@ -692,9 +694,12 @@ export const BOSSES: Record<BossId, { name: string; text: string }> = {
 };
 
 export function roundDef(round: number): RoundDef {
+  if (!Number.isInteger(round) || round < 1) {
+    throw new RangeError(`Round ${round} does not exist`);
+  }
   const def = ROUNDS[round - 1];
-  if (!def) throw new RangeError(`Round ${round} does not exist`);
-  return def;
+  if (def) return def;
+  return { goal: endlessGoal(round), act: 4, boss: endlessBoss(round) };
 }
 
 export function goalFor(round: number, stake: StakeId): number {

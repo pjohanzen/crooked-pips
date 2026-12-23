@@ -84,12 +84,12 @@ describe('materials', () => {
     expect(r.steps.filter((s) => s.effect === 'retrigger')).toHaveLength(1);
     expect(r.bonusRerolls).toBe(1);
   });
-  it('cursed dice give x2.5 on 4 to 6 only', () => {
-    expect(score(dice('cursed:4', 'ivory:4')).mult).toBe(1.5 * 2.5);
+  it('cursed dice give x2 on 4 to 6 only', () => {
+    expect(score(dice('cursed:4', 'ivory:4')).mult).toBe(1.5 * 2);
     expect(score(dice('cursed:3', 'ivory:3')).mult).toBe(1.5);
   });
   it('skulls hurt even when unscored', () => {
-    expect(score(dice('cursed:S', 'ivory:5', 'ivory:5')).mult).toBe(1.5 * 0.75);
+    expect(score(dice('cursed:S', 'ivory:5', 'ivory:5')).mult).toBeCloseTo(1.5 * 0.65);
   });
   it('skull token and wax seal both invert the skull', () => {
     const token = score(dice('cursed:S', 'ivory:5', 'ivory:5'), { relics: ['skull_token'] });
@@ -101,8 +101,12 @@ describe('materials', () => {
 });
 
 describe('relics', () => {
-  it('gold coin pays for every 6 and gold trigger', () => {
-    expect(score(dice('ivory:6', 'ivory:6', 'ivory:2'), { relics: ['gold_coin'] }).gold).toBe(2);
+  it('gold coin pays for every 6 and gold trigger in the relic pass', () => {
+    const sixes = score(dice('ivory:6', 'ivory:6', 'ivory:2'), { relics: ['gold_coin'] });
+    expect(sixes.gold).toBe(2);
+    expect(sixes.steps.filter((s) => s.source.kind === 'relic' && s.source.relic === 'gold_coin')).toEqual([
+      expect.objectContaining({ effect: 'gold', label: '+$2', gold: 2 }),
+    ]);
     expect(score(dice('gold:2', 'ivory:2'), { relics: ['gold_coin'] }).gold).toBe(3);
   });
   it('hourglass turns unused rerolls into 15 pips each', () => {
@@ -161,7 +165,9 @@ describe('cheat marks', () => {
     tray[0]!.sealed = true;
     expect(score(tray, { random: () => 0 }).shatteredIds).toEqual([]);
   });
-  it('paradox adds its mult before the dice score', () => {
-    expect(score(dice('glass:5', 'ivory:5'), { paradoxMult: 1 }).mult).toBe(5);
+  it('paradox adds its mult before the dice score with +MULT label', () => {
+    const r = score(dice('glass:5', 'ivory:5'), { paradoxMult: 1 });
+    expect(r.mult).toBe(5);
+    expect(r.steps[1]).toMatchObject({ effect: 'mult_add', label: '+1 MULT' });
   });
 });

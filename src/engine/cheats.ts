@@ -7,6 +7,7 @@ import type { Rng } from './rng';
 /** Why a cheat cannot be used right now, or null when it can. */
 export function cheatBlocker(state: RunState, cheat: CheatId, die?: Die): string | null {
   if (state.phase !== 'playing') return 'Not now';
+  if (state.heat.audit === 'watched_hands') return 'The House is watching';
   if (CHEATS[cheat].needsRoll && !state.rolled) return 'Roll first';
   if (cheat === 'the_splitter' && state.dice.length >= MAX_DICE) return 'Tray is full';
   if (!die) return null;

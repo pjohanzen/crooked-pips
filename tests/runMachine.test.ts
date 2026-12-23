@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { goalFor } from '../src/engine/catalog';
+import { goalFor, roundDef } from '../src/engine/catalog';
 import {
   applyAction,
   computePayout,
@@ -7,19 +7,23 @@ import {
   deserializeRun,
   previewHand,
   rerollsPerHand,
+  rollCost,
   serializeRun,
 } from '../src/engine/runMachine';
-import type { DeckId, RelicId, RunAction, RunState, StakeId } from '../src/types';
-import { dice, ivory, relicIds, relics, rolledRun, run } from './helpers';
+import type { DeckId, Die, RelicId, RunAction, RunState, StakeId } from '../src/types';
+import { dice, ivory, relicIds, relics, rolledRun as helperRolledRun, run } from './helpers';
 
 const act = (state: RunState, action: RunAction) => applyAction(state, action);
 const start = (deck: DeckId = 'street_hustler', stake: StakeId = 'ivory', seed = 'SEED') =>
-  createRun({ seed, deck, stake });
+  act(createRun({ seed, deck, stake }), { type: 'PLAY_ROUND' }).state;
+const rolledRun = (tray: Die[], patch: Partial<RunState> = {}): RunState =>
+  helperRolledRun(tray, { phase: 'playing', ...patch });
 const materials = (s: RunState) => s.dice.map((d) => d.material);
 /** Same state moved to another round with a goal that cannot be met. */
 const atRound = (state: RunState, round: number): RunState => {
   const shop = { ...state, phase: 'shop' as const, round: round - 1, shop: {} as never };
-  return { ...act(shop, { type: 'NEXT_ROUND' }).state, goal: 1e9 };
+  const stage = act(shop, { type: 'NEXT_ROUND' }).state;
+  return { ...act(stage, { type: 'PLAY_ROUND' }).state, goal: 1e9 };
 };
 
 describe('new runs', () => {
@@ -48,11 +52,12 @@ describe('new runs', () => {
     expect(base.map((_, i) => goalFor(i + 1, 'ivory'))).toEqual(base);
     expect(goalFor(1, 'mint')).toBe(375);
     expect(goalFor(8, 'gold')).toBe(27000);
-    expect(goalFor(8, 'cursed')).toBe(33300);
+    expect(goalFor(8, 'cursed')).toBe(35100);
   });
 
   it('apply stake rules', () => {
     expect(start('street_hustler', 'gold').rerollsLeft).toBe(2);
+    expect(start('street_hustler', 'cursed').rerollsLeft).toBe(2);
     expect(materials(start('street_hustler', 'cursed')).filter((m) => m === 'cursed')).toHaveLength(1);
     const clear = { base: 4, hands: 0, interest: 0, sweep: 0, overkill: 0, blazing: 0, total: 4 };
     const shopCost = (stake: StakeId) =>
@@ -60,14 +65,17 @@ describe('new runs', () => {
         .state.shop!.rerollCost;
     expect(shopCost('ivory')).toBe(3);
     expect(shopCost('mint')).toBe(4);
+    expect(shopCost('gold')).toBe(4);
+    expect(shopCost('cursed')).toBe(4);
   });
 });
 
 describe('determinism', () => {
   const play = (seed: string): string => {
     let s = createRun({ seed, deck: 'glass_cannon', stake: 'ivory' });
-    for (let i = 0; i < 40 && s.phase !== 'bust' && s.phase !== 'victory'; i++) {
-      if (s.phase === 'round_clear') s = act(s, { type: 'COLLECT' }).state;
+    for (let i = 0; i < 60 && s.phase !== 'bust' && s.phase !== 'victory'; i++) {
+      if (s.phase === 'stage') s = act(s, { type: 'PLAY_ROUND' }).state;
+      else if (s.phase === 'round_clear') s = act(s, { type: 'COLLECT' }).state;
       else if (s.phase === 'shop') s = act(s, { type: 'NEXT_ROUND' }).state;
       else {
         s = act(s, { type: 'ROLL' }).state;
@@ -222,12 +230,18 @@ describe('round flow', () => {
     expect(computePayout(run({ gold: 99, handsLeft: 0 })).interest).toBe(5);
   });
 
-  it('goes clear, shop, next round', () => {
+  it('goes clear, shop, stage, next round', () => {
     const cleared = act(rolledRun(ivory(6, 6), { goal: 10, gold: 5 }), { type: 'KEEP' }).state;
-    expect(cleared).toMatchObject({ phase: 'round_clear', payout: { total: 4 + 3 + 1 } });
+    // base 4 + hands 3 + interest 1 + sweep 3 + overkill 4 = 15
+    expect(cleared).toMatchObject({
+      phase: 'round_clear',
+      payout: { base: 4, hands: 3, interest: 1, sweep: 3, overkill: 4, blazing: 0, total: 15 },
+    });
     const shop = act(cleared, { type: 'COLLECT' }).state;
-    expect(shop).toMatchObject({ phase: 'shop', gold: 13 });
-    const next = act(shop, { type: 'NEXT_ROUND' }).state;
+    expect(shop).toMatchObject({ phase: 'shop', gold: 20 });
+    const stage = act(shop, { type: 'NEXT_ROUND' }).state;
+    expect(stage).toMatchObject({ phase: 'stage', round: 2, goal: 650 });
+    const next = act(stage, { type: 'PLAY_ROUND' }).state;
     expect(next).toMatchObject({ phase: 'playing', round: 2, goal: 650, score: 0, handsLeft: 4 });
   });
 
@@ -266,14 +280,10 @@ describe('boss rules', () => {
     expect(s.dice.filter((d) => d.jammed)).toHaveLength(1);
   });
 
-  it('Tax Collector charges $1 after the first reroll', () => {
-    let s = { ...atRound(start(), 6), gold: 1 };
-    s = act(s, { type: 'ROLL' }).state;
-    s = act(s, { type: 'ROLL' }).state;
-    expect(s.gold).toBe(1);
-    s = act(s, { type: 'ROLL' }).state;
-    expect(s.gold).toBe(0);
-    expect(act(s, { type: 'ROLL' }).events[0]).toMatchObject({ type: 'denied' });
+  it('round 6 has no boss; Tax Collector only appears in endless (supplied by endless.ts)', () => {
+    // Agent A's endlessBoss supplies 'tax_collector' on endless rounds; round 6 is now boss-free.
+    expect(roundDef(6).boss).toBeNull();
+    expect(rollCost(rolledRun(ivory(1, 2), { round: 6, rerollsUsed: 1 }))).toBe(0);
   });
 
   it('The House curses one die per hand and it wears off', () => {
@@ -301,20 +311,26 @@ describe('boss rules', () => {
 });
 
 describe('saves', () => {
-  it('round-trip in every resumable phase', () => {
+  it('round-trip in every resumable phase including stage and endless', () => {
+    const stage = createRun({ seed: 'SAVE', deck: 'street_hustler', stake: 'ivory' });
+    expect(deserializeRun(serializeRun(stage))).toEqual(stage);
     const playing = act(start(), { type: 'ROLL' }).state;
     expect(deserializeRun(serializeRun(playing))).toEqual(playing);
     const cleared = act(rolledRun(ivory(6, 6), { goal: 10 }), { type: 'KEEP' }).state;
     expect(deserializeRun(serializeRun(cleared))).toEqual(cleared);
     const shop = act(cleared, { type: 'COLLECT' }).state;
     expect(deserializeRun(serializeRun(shop))).toEqual(shop);
+    const endless = { ...playing, round: 11, won: true };
+    expect(deserializeRun(serializeRun(endless))).toEqual(endless);
   });
 
   it('reject junk, old versions and finished runs', () => {
     expect(deserializeRun(null)).toBeNull();
     expect(deserializeRun('{oops')).toBeNull();
     expect(deserializeRun('[]')).toBeNull();
+    expect(deserializeRun(JSON.stringify({ version: 1, phase: 'playing' }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), schemaVersion: 1 }))).toBeNull();
+    expect(deserializeRun(JSON.stringify({ ...start(), phase: 'stage', stage: null }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), phase: 'bust' }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), relics: [{ id: 'nope' }] }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), dice: [] }))).toBeNull();
