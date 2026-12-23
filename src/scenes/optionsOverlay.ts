@@ -6,7 +6,7 @@ import type { Overlay } from './sceneManager';
 type Tab = 'audio' | 'video' | 'game';
 const TABS: readonly Tab[] = ['audio', 'video', 'game'];
 const SPEEDS = [1, 2, 4] as const;
-const ROW_Y = (row: number): number => 66 + row * 18;
+const ROW_Y = (row: number): number => 61 + row * 18;
 
 /** Layout follows sprites/menu/mockups/options_modal_mockup_320x180.png. */
 export class OptionsOverlay implements Overlay {
@@ -19,14 +19,14 @@ export class OptionsOverlay implements Overlay {
   }
 
   draw(ui: Ui): void {
-    const { settings } = this.game;
+    const { settings, profile } = this.game;
     const before = JSON.stringify(settings);
-    ui.panel('panel_highlight_9s', 67, 23, 186, 134);
-    ui.text('OPTIONS', 160, 30, { color: C.goldHi, align: 'center' });
+    ui.panel('panel_highlight_9s', 67, 18, 186, 144);
+    ui.text('OPTIONS', 160, 25, { color: C.goldHi, align: 'center' });
     TABS.forEach((tab, i) => {
-      if (ui.tab(`tab-${tab}`, tab, this.tab === tab, 80 + i * 52, 42)) this.tab = tab;
+      if (ui.tab(`tab-${tab}`, tab, this.tab === tab, 80 + i * 52, 37)) this.tab = tab;
     });
-    ui.rule(76, 57, 168, C.slate500);
+    ui.rule(76, 52, 168, C.slate500);
 
     if (this.tab === 'audio') {
       this.label(ui, 'SFX VOL', 0);
@@ -60,7 +60,28 @@ export class OptionsOverlay implements Overlay {
       }
       this.label(ui, 'SCREEN SHAKE', 1);
       if (ui.checkbox('shake', settings.shake, 208, ROW_Y(1) - 2)) settings.shake = !settings.shake;
-      ui.text('Click to rush the scoring.', 160, ROW_Y(2) + 2, {
+      this.label(ui, 'UNLOCK ALL', 2);
+      const tip = {
+        anchor: { x: 80, y: ROW_Y(2) - 2, w: 147, h: 14 },
+        title: 'Unlock All',
+        body: 'Every relic can appear in new runs. Feats still count.',
+      };
+      const labelHit = ui.region('unlock-all-label', { x: 80, y: ROW_Y(2) - 2, w: 116, h: 12 }, {
+        disabled: true,
+        nav: false,
+      });
+      ui.tip(labelHit, tip);
+      const tx = 201;
+      const ty = ROW_Y(2) - 2;
+      const toggleHit = ui.region('unlock-all', { x: tx - 2, y: ty - 2, w: 30, h: 16 });
+      ui.sprite(profile.meta.unlockAll ? 'toggle_on' : 'toggle_off', tx, ty);
+      if (toggleHit.hot) ui.focusMark(tx, ty, 26, 12);
+      ui.tip(toggleHit, tip);
+      if (toggleHit.clicked) {
+        profile.meta.unlockAll = !profile.meta.unlockAll;
+        this.game.save.saveProfile(profile);
+      }
+      ui.text('Click to rush the scoring.', 160, 120, {
         color: C.slate300,
         align: 'center',
         shadow: null,
@@ -68,7 +89,7 @@ export class OptionsOverlay implements Overlay {
     }
 
     if (JSON.stringify(settings) !== before) this.game.applySettings();
-    if (ui.button('done', 'DONE', 128, 136, 64, 'mint').clicked) this.back();
+    if (ui.button('done', 'DONE', 128, 138, 64, 'mint').clicked) this.back();
   }
 
   private label(ui: Ui, text: string, row: number): void {

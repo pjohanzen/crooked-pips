@@ -10,7 +10,9 @@ import {
   RELICS,
   RELIC_ORDER,
   STAKE_ORDER,
+  TOTAL_ROUNDS,
 } from '../engine/catalog';
+import { FEATS, FEAT_ORDER, unlockedRelics } from '../engine/metaProfile';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -76,14 +78,21 @@ export class CollectionScene implements Scene {
     }
   }
 
-  private detail(ui: Ui, detail: Detail, found: number, total: number): void {
-    ui.text(detail.title, 195, 38, { color: C.goldHi });
-    if (detail.tag) ui.text(detail.tag, 195, 49, { color: C.slate300 });
+  private detail(ui: Ui, detail: Detail, found: number, total: number, extraFooter?: string): void {
+    ui.text(detail.title, 195, 37, { color: C.goldHi });
+    if (detail.tag) ui.text(detail.tag, 195, 48, { color: C.slate300 });
+    const bodyY = detail.tag ? 59 : 50;
     this.game.font.wrap(detail.body, 110).forEach((line, i) => {
-      ui.text(line, 195, 62 + i * 9, { color: C.bone500 });
+      ui.text(line, 195, bodyY + i * 9, { color: C.bone500 });
     });
-    ui.rule(194, 157, 112);
-    ui.text(`Found ${found}/${total}`, 250, 161, { align: 'center', color: C.slate300 });
+    if (extraFooter) {
+      ui.rule(194, 148, 112);
+      ui.text(`Found ${found}/${total}`, 250, 152, { align: 'center', color: C.slate300 });
+      ui.text(extraFooter, 250, 161, { align: 'center', color: C.slate300 });
+    } else {
+      ui.rule(194, 157, 112);
+      ui.text(`Found ${found}/${total}`, 250, 161, { align: 'center', color: C.slate300 });
+    }
   }
 
   private drawDice(ui: Ui): void {
@@ -116,25 +125,42 @@ export class CollectionScene implements Scene {
 
   private drawRelics(ui: Ui): void {
     const seen = this.game.profile.relics;
+    const unlocked = new Set(unlockedRelics(this.game.profile.meta));
     RELIC_ORDER.forEach((id, i) => {
-      const rect = { x: 24 + (i % 4) * 40, y: 45 + Math.floor(i / 4) * 40, w: 24, h: 24 };
+      const rect = { x: 17 + (i % 6) * 27, y: 35 + Math.floor(i / 6) * 27, w: 24, h: 24 };
       const r = ui.region(`codex-${id}`, rect);
       if (r.hot) this.relic = id;
+      const isUnlocked = unlocked.has(id);
       const known = seen.includes(id);
-      ui.sprite(this.relic === id ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y);
-      if (known) drawRelic(this.game, id, null, rect.x, rect.y);
-      else ui.text('?', rect.x + 12, rect.y + 9, { color: C.slate500, align: 'center' });
+      const selected = this.relic === id;
+      if (!isUnlocked) {
+        ui.sprite('panel_slot_locked', rect.x, rect.y);
+        this.game.editions.silhouette(ui.g, id, C.slate500, rect.x, rect.y);
+        if (selected) ui.focusMark(rect.x + 1, rect.y + 1, 22, 22);
+      } else {
+        ui.sprite(selected ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y);
+        if (known) drawRelic(this.game, id, null, rect.x, rect.y);
+        else ui.text('?', rect.x + 12, rect.y + 9, { color: C.slate500, align: 'center' });
+      }
     });
+    const isUnlocked = unlocked.has(this.relic);
     const known = seen.includes(this.relic);
     const def = RELICS[this.relic];
-    this.detail(
-      ui,
-      known
-        ? { title: def.name, body: def.text, tag: `Relic · $${def.price}` }
-        : { title: '???', body: 'Not seen yet. The Broker deals in secrets.' },
-      seen.length,
-      RELIC_ORDER.length,
-    );
+    let info: Detail;
+    if (!isUnlocked) {
+      const featId = FEAT_ORDER.find((f) => FEATS[f].relic === this.relic);
+      const feat = featId ? FEATS[featId] : null;
+      info = {
+        title: 'LOCKED',
+        tag: feat?.name,
+        body: feat?.text ?? 'Complete a feat to unlock this relic.',
+      };
+    } else if (known) {
+      info = { title: def.name, body: def.text, tag: `Relic · $${def.price}` };
+    } else {
+      info = { title: '???', body: 'Not seen yet. The Broker deals in secrets.' };
+    }
+    this.detail(ui, info, seen.length, RELIC_ORDER.length, `Unlocked ${unlocked.size}/${RELIC_ORDER.length}`);
   }
 
   private drawCheats(ui: Ui): void {
@@ -170,10 +196,15 @@ export class CollectionScene implements Scene {
     const p = this.game.profile;
     ui.panel('panel_dark_9s', 8, 30, 134, 142);
     ui.text('Your stats', 75, 38, { color: C.goldHi, align: 'center' });
+    const bestRound = p.bestRound
+      ? p.bestRound > TOTAL_ROUNDS
+        ? `R${p.bestRound}`
+        : `${p.bestRound}/${TOTAL_ROUNDS}`
+      : '-';
     const rows: [string, string][] = [
       ['Runs', formatCompact(p.runs)],
       ['Wins', formatCompact(p.wins)],
-      ['Best round', p.bestRound ? `${p.bestRound}/8` : '-'],
+      ['Best round', bestRound],
       ['Best hand', p.bestScore ? formatCompact(p.bestScore) : '-'],
     ];
     rows.forEach(([label, value], i) => {
