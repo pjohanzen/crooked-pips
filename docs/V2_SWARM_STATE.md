@@ -41,7 +41,7 @@ On a usage limit: note it above, give the task to the next model, never skip QA.
 | QA-UI-Menus, QA-UI-Table | Neon Medium | tests done, quota ran out before the reports; finished by the orchestrator |
 | Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium; done, 8 defects, suite `bbf6fa5` |
 | Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium | done, 7 defects, suite `d4bf8fd` |
-| Re-check of the fixes in `ce8bf88` (input order, cancelled presses) | Neon Medium | running since 06:03, third and last cycle |
+| Re-check of the fixes in `ce8bf88` (input order, cancelled presses) | Neon Medium | running since 06:02, third and last cycle |
 
 ## Starting point
 

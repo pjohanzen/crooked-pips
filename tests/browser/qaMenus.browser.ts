@@ -401,10 +401,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       const afterDrag = await readSettings(p);
       expect(afterDrag.sfx).toBeGreaterThan(0.8);
 
-      await p.key('Tab', 100);
-      await p.key('Tab', 100);
-      await p.key('Tab', 100);
-      await p.key('Tab', 100);
+      // From the AUDIO tab, where the keyboard starts: VIDEO, GAME, the slider.
+      for (let i = 0; i < 3; i++) await p.key('Tab', 100);
       await p.key('ArrowLeft', 150);
       const afterKey = await readSettings(p);
       expect(afterKey.sfx).toBeLessThan(afterDrag.sfx);
