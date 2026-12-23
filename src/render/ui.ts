@@ -202,6 +202,8 @@ export class Ui {
     });
     // A covered screen may use the same ids as what covers it. Only the top one answers.
     if (this.layer !== this.liveLayer) return { hot: false, held: false, clicked: false, inspected: false };
+    // It may have gone dim in the last frame, after `begin` could know.
+    if (this.input.pressed && this.heldId === id && disabled && !options.eager) this.tooEarly = true;
     const clicked = this.clickedId === id;
     const denied = disabled || this.refused;
     if (clicked) this.playSound(denied ? 'denied' : 'click');
@@ -435,6 +437,7 @@ export class Ui {
     if (current && this.focusVisible && input.hasKey('Enter', ' ')) {
       input.takeKey('Enter', ' ');
       this.clickedId = current.id;
+      this.refused = false;
       return;
     }
     // Sliders use left and right themselves.

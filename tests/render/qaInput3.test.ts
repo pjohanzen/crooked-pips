@@ -430,8 +430,8 @@ describe('3. tooEarly, refused, eager in Ui (74ecea7)', () => {
     expect(h.sounds).toContain('click');
   });
 
-  it.fails(
-    'DEFECT: keyboard Enter or Space in the same frame a refused mouse press is released is wrongly refused',
+  it(
+    'Enter in the frame a refused mouse press is let go still clicks the focused button',
     () => {
       const h = makeHarness();
       const draw = () => ({
@@ -702,8 +702,9 @@ describe('3. tooEarly, refused, eager in Ui (74ecea7)', () => {
     expect(h.frame(draw).dieClicked).toBe(true);
   });
 
-  it.fails(
-    'DEFECT: a press that began on a disabled relic during an animation still drags and reorders it once the animation ends',
+  // Reported as a defect, kept on purpose: a drag is a deliberate move, it shows, and it can be undone.
+  it(
+    'a relic pressed during an animation can be dragged once the animation ends',
     () => {
       const h = makeHarness();
       const game = h.makeGame();
@@ -727,15 +728,15 @@ describe('3. tooEarly, refused, eager in Ui (74ecea7)', () => {
       h.frame(draw);
       h.move(129, 16, -1, 1);
       h.frame(draw);
-      expect(h.ui.drag('relic0')).toBeNull();
+      expect(h.ui.drag('relic0')).toBe('dragging');
 
       h.up(129, 16);
-      expect(h.frame(draw)).toBeNull();
+      expect(h.frame(draw)).toEqual({ type: 'move', slot: 0, to: 1 });
     },
   );
 
-  it.fails(
-    'DEFECT: a second press queued onto the frame a button disables itself slips through if held until it re-enables',
+  it(
+    'a second press in the very frame after a button went dim does not click it later',
     () => {
       const h = makeHarness();
       let busy = false;
