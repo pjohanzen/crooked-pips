@@ -9,7 +9,7 @@ Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Op
 | M0 Branch, state file, frozen types | COMPLETED | `419f0b5`; types frozen in `43521f2` |
 | M1 Engine, render, audio | COMPLETED | `4613746`; builds `7f3b302` (A), `bd73f0d` (B), `bfa66d0` (C); QA `cea7c81`, `517361e` |
 | M2 Scenes | COMPLETED | `6df1c7c`; builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3); QA `f4c5b3a`, `01a21a4` |
-| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Re-check 1 done, its defects fixed in `5276f21`. Re-check 2 done, its defects fixed in `ce8bf88`. Left: a short re-check 3 of `ce8bf88`, then the final gate | |
+| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Re-check 1 done, its defects fixed in `5276f21`. Re-check 2 done, its defects fixed in `ce8bf88`. Re-check 3 done, its defects fixed in `565aa64`; the browser suite found one more, fixed in `74ecea7`. Left: a last short check of these two fixes, then the final gate | |
 
 ## Model Health
 
@@ -41,7 +41,8 @@ On a usage limit: note it above, give the task to the next model, never skip QA.
 | QA-UI-Menus, QA-UI-Table | Neon Medium | tests done, quota ran out before the reports; finished by the orchestrator |
 | Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium; done, 8 defects, suite `bbf6fa5` |
 | Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium | done, 7 defects, suite `d4bf8fd` |
-| Re-check of the fixes in `ce8bf88` (input order, cancelled presses) | Neon Medium | running since 06:02, third and last cycle |
+| Re-check of the fixes in `ce8bf88` (input order, cancelled presses) | Neon Medium | done, 2 defects, suite `cdda496` |
+| Check of the last two input fixes, `565aa64` and `74ecea7` | Neon Medium | running since 06:20 |
 
 ## Starting point
 
@@ -153,8 +154,11 @@ Small fixes were made by the orchestrator directly. QA proves each defect with a
 | 33 | QA re-check 2 | minor | Two taps within one frame: both were lost. The second now waits one frame | fixed `ce8bf88` |
 | 34 | QA re-check 2 | minor | A long press still fired after the finger had slid off | fixed `ce8bf88` |
 | 35 | QA re-check 2 | minor | Options had no starting focus for the keyboard | fixed `ce8bf88` |
+| 36 | QA re-check 3 | major | Letting go of a die or relic and moving the mouse away within the same frame lost the click and dropped it as if dragged. The slot a relic or die lands on was also read too late (found by the orchestrator while fixing) | fixed `565aa64` |
+| 37 | QA re-check 3 | minor | A key or right click in the last frame of a scene change reached the new scene | fixed `565aa64` |
+| 38 | Browser suite, desktop double-tap scenario | major | Double-tapping ROLL at 1x could spend two rerolls: the second press hurried the dice and was let go when ROLL was live again. Reproduced in 2 of 2 runs with a 160 ms press; it was there before this branch | fixed `74ecea7` |
 
 ## Quota log
 
-- 2026-12-24 02:17: the Neon quota ran out during QA-UI-Menus, after its last green run and before its report. The orchestrator committed its files, read the findings from its tests and merged. Quota back around 05:46.
+- 2026-12-24 02:17: the Neon quota ran out during QA-UI-Menus, after its last green run and before its report. The orchestrator committed its files, read the findings from its tests and merged. Quota back around 05:46; Neon worked again at 05:48.
 - 2026-12-24 02:18: the same quota ended QA-UI-Table before its last run finished, so it has no report either. The orchestrator committed its files. 23 of its 42 tests failed at first: the suite continued runs before the menu was ready, and one scenario tapped so often that later taps were real moves. Both were faults of the suite and are fixed in it.
