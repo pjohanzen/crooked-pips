@@ -5,10 +5,7 @@ import {
   AUDITS,
   BOSSES,
   CHEATS,
-  HANDS,
-  MATERIALS,
   MAX_CHEATS,
-  RELICS,
   STAKES,
   TOTAL_ROUNDS,
   roundDef,
@@ -1612,6 +1609,3 @@ export function approach(value: number, target: number, dt: number, halfLife: nu
   const next = target + (value - target) * 0.5 ** (dt / halfLife);
   return Math.abs(next - target) < 0.5 ? target : next;
 }
-
-// Referenced by tests to make sure every material and relic has copy the tooltips can show.
-export const TOOLTIP_SOURCES = { MATERIALS, RELICS, HANDS };
