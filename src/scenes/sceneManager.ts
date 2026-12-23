@@ -64,7 +64,7 @@ export class SceneManager {
 
     if (input.takeKey('Escape') || input.cancelled) {
       const top = this.overlays.at(-1);
-      if (ui.cancelDrag()) input.cancelled = false;
+      if (ui.cancelDrag() || (input.cancelled && ui.inspectAtPointer())) input.cancelled = false;
       else if (top) top.overlay.back();
       else this.scene?.back();
     }

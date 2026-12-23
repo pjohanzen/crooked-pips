@@ -13,6 +13,7 @@ interface Region extends Rect {
   disabled: boolean;
   nav: boolean;
   draggable: boolean;
+  inspectable: boolean;
 }
 
 export interface Response {
@@ -20,6 +21,8 @@ export interface Response {
   hot: boolean;
   held: boolean;
   clicked: boolean;
+  /** Right-clicked, or pressed and held without moving. Only for inspectable regions. */
+  inspected: boolean;
 }
 
 export interface RegionOptions {
@@ -28,6 +31,8 @@ export interface RegionOptions {
   nav?: boolean;
   /** Holding and moving drags it. A press that never moves is still a click. */
   draggable?: boolean;
+  /** Reports right-clicks and long presses as `inspected`. A long press is then not a click. */
+  inspectable?: boolean;
 }
 
 export type Skin = 'vermilion' | 'mint' | 'gold' | 'slate' | 'dark';
@@ -43,6 +48,7 @@ const LABEL_COLOR: Record<Skin, string> = {
 const TOOLTIP_DELAY = 260;
 /** Logical pixels the pointer may wander before a press becomes a drag. */
 const DRAG_SLOP = 3;
+const LONG_PRESS_MS = 420;
 
 /**
  * Small immediate-mode UI. Scenes declare widgets while drawing; hits are resolved against the
@@ -68,6 +74,8 @@ export class Ui {
   private clickedId: string | null = null;
   private dragId: string | null = null;
   private droppedId: string | null = null;
+  private inspectedId: string | null = null;
+  private pressedAt = 0;
   private pressX = 0;
   private pressY = 0;
   private lastHot: string | null = null;
@@ -105,8 +113,10 @@ export class Ui {
       this.heldId = this.hotId;
       this.pressX = input.x;
       this.pressY = input.y;
+      this.pressedAt = this.time;
     }
     this.trackDrag(top);
+    this.trackLongPress(top);
     if (input.released) {
       if (this.dragId !== null) this.droppedId = this.dragId;
       else if (this.heldId !== null && this.heldId === this.hotId) this.clickedId = this.hotId;
@@ -124,6 +134,7 @@ export class Ui {
   }
 
   end(): void {
+    this.inspectedId = null;
     if (this.tooltip) drawTooltip(this.g, this.assets, this.font, this.tooltip);
     const hot = this.regions.find((r) => r.id === this.hotId);
     document.body.style.cursor = this.dragId ? 'grabbing' : hot && !hot.disabled ? 'pointer' : 'default';
@@ -143,6 +154,7 @@ export class Ui {
     this.clickedId = null;
     this.dragId = null;
     this.droppedId = null;
+    this.inspectedId = null;
     this.focusId = focus;
     this.navEnabled = true;
   }
@@ -156,6 +168,7 @@ export class Ui {
       disabled,
       nav: options.nav ?? true,
       draggable: options.draggable ?? false,
+      inspectable: options.inspectable ?? false,
     });
     const clicked = this.clickedId === id;
     if (clicked) this.playSound(disabled ? 'denied' : 'click');
@@ -163,12 +176,25 @@ export class Ui {
       hot: this.activeId() === id,
       held: !disabled && this.heldId === id && this.hotId === id,
       clicked: clicked && !disabled,
+      inspected: this.inspectedId === id && !disabled,
     };
   }
 
   /** Whether a draggable region is on the move, or was let go of this frame. */
   drag(id: string): 'dragging' | 'dropped' | null {
     return this.droppedId === id ? 'dropped' : this.dragId === id ? 'dragging' : null;
+  }
+
+  /** Call before begin on a right-click. Returns false when nothing under the pointer inspects. */
+  inspectAtPointer(): boolean {
+    const { x, y } = this.input;
+    const top = this.regions.reduce((max, r) => Math.max(max, r.layer), 0);
+    const hit = this.regions
+      .filter((r) => r.layer === top && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+      .at(-1);
+    if (!hit?.inspectable || hit.disabled) return false;
+    this.inspectedId = hit.id;
+    return true;
   }
 
   /** Puts back whatever is being dragged. Returns false if nothing was. */
@@ -338,6 +364,15 @@ export class Ui {
   private activeId(): string | null {
     if (this.dragId !== null) return this.dragId;
     return this.focusVisible ? this.focusId : this.hotId;
+  }
+
+  private trackLongPress(top: readonly Region[]): void {
+    if (this.heldId === null || this.dragId !== null || !this.input.down) return;
+    if (this.time - this.pressedAt < LONG_PRESS_MS) return;
+    const held = top.find((r) => r.id === this.heldId && r.inspectable && !r.disabled);
+    if (!held) return;
+    this.inspectedId = held.id;
+    this.heldId = null;
   }
 
   private trackDrag(top: readonly Region[]): void {

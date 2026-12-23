@@ -17,6 +17,7 @@ export class Input {
   keys: KeyPress[] = [];
   pasted = '';
   private left = false;
+  private readonly heldKeys = new Set<string>();
 
   constructor(host: CanvasHost, onGesture: () => void) {
     const track = (e: PointerEvent): void => {
@@ -59,15 +60,28 @@ export class Input {
         e.preventDefault();
       }
       // Held keys may repeat for navigation and typing, never for actions.
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (e.repeat && !/^(Arrow|Backspace)/.test(e.key)) return;
-      this.keys.push({ key: e.key.length === 1 ? e.key.toLowerCase() : e.key, shift: e.shiftKey });
+      this.heldKeys.add(key);
+      this.keys.push({ key, shift: e.shiftKey });
     });
+    window.addEventListener('keyup', (e) =>
+      this.heldKeys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key),
+    );
     window.addEventListener('paste', (e) => (this.pasted = e.clipboardData?.getData('text') ?? ''));
-    window.addEventListener('blur', () => (this.down = false));
+    window.addEventListener('blur', () => {
+      this.down = false;
+      this.heldKeys.clear();
+    });
   }
 
   hasKey(...names: string[]): boolean {
     return this.keys.some((k) => names.includes(k.key));
+  }
+
+  /** Whether a key is being held down right now. */
+  isHeld(key: string): boolean {
+    return this.heldKeys.has(key);
   }
 
   /** Reads a key and removes it, so nothing further down the stack reacts to it. */
