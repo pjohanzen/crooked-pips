@@ -8,6 +8,8 @@ import type { Game } from './game';
 import type { Overlay } from './sceneManager';
 
 const DESCENDING: readonly HandRank[] = [...HAND_ORDER].reverse();
+/** Space between a hand's name and its level on the table. */
+export const LABEL_GAP = 5;
 
 /** Formats the bottom hint and next-level delta for a hand row, fitting within maxChars. */
 export function handNextLine(rank: HandRank, maxWidth: number, measure: (s: string) => number): string {
@@ -16,6 +18,21 @@ export function handNextLine(rank: HandRank, maxWidth: number, measure: (s: stri
   const full = `${def.hint.toUpperCase()}. NEXT LEVEL: ${delta}`;
   if (measure(full) <= maxWidth) return full;
   return `${def.hint.toUpperCase()}. NEXT: ${delta}`;
+}
+
+/** What the table says left of a hand's numbers. Growing numbers shorten the name, then drop the level, then the name. */
+export function handLabel(
+  rank: HandRank,
+  level: number,
+  room: number,
+  measure: (s: string) => number,
+): { name: string; tag: string } {
+  const { name, shortName = name } = HANDS[rank];
+  const tag = `LV.${level}`;
+  for (const n of [name, shortName]) {
+    if (measure(n) + LABEL_GAP + measure(tag) <= room) return { name: n, tag };
+  }
+  return { name: measure(shortName) <= room ? shortName : '', tag: '' };
 }
 
 /** The hand table, strongest first: level, upgraded base and times played. */

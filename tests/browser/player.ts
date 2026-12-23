@@ -30,8 +30,11 @@ export interface Saves {
 }
 
 const RUN_KEY = 'crooked-pips.run';
+const SETTINGS_KEY = 'crooked-pips.settings';
 const PROFILE_KEY = 'crooked-pips.profile';
 const CONTINUE: Spot = [160, 108];
+/** Loading, the wipe and the menu's entrance. A tap that comes earlier is lost when many pages load at once. */
+const MENU_MS = 1200;
 /** 4X, so the scoring cascade does not hold the scenarios up. */
 const SETTINGS = { sfx: 0.7, music: 0.5, muted: false, crt: false, integerScale: true, speed: 4, shake: true };
 
@@ -73,7 +76,7 @@ export class Player {
     player.listen();
 
     const storage: Record<string, string> = {
-      'crooked-pips.settings': JSON.stringify(SETTINGS),
+      [SETTINGS_KEY]: JSON.stringify(SETTINGS),
       [PROFILE_KEY]: JSON.stringify(saves.profile ?? { runs: 3 }),
     };
     if (saves.run) storage[RUN_KEY] = JSON.stringify(saves.run);
@@ -83,9 +86,23 @@ export class Player {
       for (const [key, value] of entries) localStorage.setItem(key, value);
     }, Object.entries(storage));
     await page.goto(url, { waitUntil: 'networkidle' });
-    await player.wait(1200);
+    await player.wait(MENU_MS);
     if (saves.run) await player.tap(CONTINUE, 900);
     return player;
+  }
+
+  /** Reloads the page and continues the saved run, after swapping in another run or speed when given. */
+  async reload(saves: { run?: RunState; speed?: 1 | 2 | 4 } = {}): Promise<void> {
+    if (saves.speed) await this.setSpeed(saves.speed);
+    if (saves.run) await this.write(RUN_KEY, saves.run);
+    await this.page.reload({ waitUntil: 'networkidle' });
+    await this.wait(MENU_MS);
+    await this.tap(CONTINUE, 900);
+  }
+
+  /** Changes the saved speed. The game reads it on the next reload. */
+  setSpeed(speed: 1 | 2 | 4): Promise<void> {
+    return this.write(SETTINGS_KEY, { ...SETTINGS, speed });
   }
 
   private listen(): void {
@@ -173,6 +190,10 @@ export class Player {
 
   private read<T>(key: string): Promise<T | null> {
     return this.page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
+  }
+
+  private write(key: string, value: object): Promise<void> {
+    return this.page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify(value)] as const);
   }
 
   /** The saved run. Throws when there is none, because then the scenario went wrong. */

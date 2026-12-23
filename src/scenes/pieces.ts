@@ -1,5 +1,5 @@
 import { drawIdleAnim } from '../assets/spriteAnim';
-import { CHEATS, EDITIONS, MATERIALS, MAX_CHEATS, RELICS, pipValue } from '../engine/catalog';
+import { AUDITS, CHEATS, EDITIONS, MATERIALS, MAX_CHEATS, RELICS, pipValue } from '../engine/catalog';
 import { FACE_SLOTS, faceMaterial, isModifiedFace, slotMaterial } from '../engine/dice';
 import { maxRelics, relicCurrent } from '../engine/relics';
 import { skullIsFriendly } from '../engine/scoring';
@@ -330,7 +330,7 @@ export class RelicTray {
 
   private drawHeld(relic: RelicInstance, x: number, y: number): void {
     if (relic.confiscated) this.game.ui.sprite('panel_slot_locked', x, y);
-    else drawRelic(this.game, relic.id, relic.edition, x, y);
+    drawRelic(this.game, relic.id, relic.edition, x, y);
   }
 
   /** The filled slot closest to `x`. */
@@ -393,7 +393,13 @@ export function drawCheatDock(
   cheats: readonly CheatId[],
   x: number,
   y: number,
-  options: { active: number | null; interactive: boolean; usable?: (id: CheatId) => boolean },
+  options: {
+    active: number | null;
+    interactive: boolean;
+    usable?: (id: CheatId) => boolean;
+    /** Watched Hands: the cheats stay in sight behind red frames. */
+    locked?: boolean;
+  },
 ): (Response & { slot: number }) | null {
   ui.panel('panel_dark_9s', x, y, 128, 32);
   let clicked: (Response & { slot: number }) | null = null;
@@ -401,7 +407,7 @@ export function drawCheatDock(
     const rect = { x: x + 7 + slot * 30, y: y + 4, w: 24, h: 24 };
     const id = cheats[slot];
     if (!id) {
-      ui.sprite('panel_slot_empty', rect.x, rect.y);
+      ui.sprite(options.locked ? 'panel_slot_locked' : 'panel_slot_empty', rect.x, rect.y);
       const empty = ui.region(`cheat${slot}`, rect, { disabled: true, nav: false });
       ui.tip(empty, {
         anchor: rect,
@@ -415,9 +421,12 @@ export function drawCheatDock(
     const r = ui.region(`cheat${slot}`, rect, { disabled: !options.interactive || !usable });
     const active = options.active === slot;
     const lift = active ? 2 : r.hot && usable ? 1 : 0;
-    ui.sprite(active || (r.hot && usable) ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y - lift);
+    const frame = active || (r.hot && usable) ? 'panel_slot_active' : 'panel_slot_empty';
+    ui.sprite(options.locked ? 'panel_slot_locked' : frame, rect.x, rect.y - lift);
     drawCheat(ui, id, rect.x, rect.y - lift);
-    ui.tip(r, cheatTip(id, rect));
+    const tip = cheatTip(id, rect);
+    if (options.locked) tip.body += `\n^r${AUDITS.watched_hands.name}:^0 ${AUDITS.watched_hands.text}`;
+    ui.tip(r, tip);
     if (r.clicked) clicked = { ...r, slot };
   }
   return clicked;

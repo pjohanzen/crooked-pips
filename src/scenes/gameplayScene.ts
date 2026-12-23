@@ -5,7 +5,6 @@ import {
   AUDITS,
   BOSSES,
   CHEATS,
-  MAX_CHEATS,
   STAKES,
   TOTAL_ROUNDS,
   roundDef,
@@ -33,18 +32,20 @@ import type {
   CheatId,
   Die,
   GameEvent,
+  HandRank,
   HeatTier,
   Payout,
   RelicId,
   RunAction,
   RunState,
+  ScoreResult,
   ScoreStep,
 } from '../types';
 import { ClearCard } from './clearCard';
 import { openRun } from './flow';
 import { BagOverlay } from './forgeModal';
 import type { Game } from './game';
-import { HandLevelsOverlay } from './handLevelsModal';
+import { HandLevelsOverlay, LABEL_GAP, handLabel } from './handLevelsModal';
 import {
   drawBlazingTrayBorder,
   drawHeatFlames,
@@ -90,7 +91,7 @@ interface DieView {
 }
 
 interface Cascade {
-  name: string;
+  rank: HandRank;
   pipsOdo: Odometer;
   multOdo: Odometer;
   scoreBefore: number;
@@ -493,7 +494,7 @@ export class GameplayScene implements Scene {
         yield 160;
         break;
       case 'scored':
-        yield* this.playCascade(event.result.steps, event.result.total, event.result.shatteredIds);
+        yield* this.playCascade(event.result);
         break;
       case 'heat':
         yield* this.playHeat(event.from, event.to);
@@ -753,14 +754,14 @@ export class GameplayScene implements Scene {
     yield 220;
   }
 
-  private *playCascade(steps: ScoreStep[], total: number, shattered: number[]): Script {
+  private *playCascade({ rank, steps, total, shatteredIds: shattered }: ScoreResult): Script {
     const { ui } = this.game;
     const [base, ...rest] = steps;
     if (!base) return;
     const scoreBefore = this.view.score;
     const goal = this.view.goal;
     this.cascade = {
-      name: base.label,
+      rank,
       pipsOdo: new Odometer(base.pips),
       multOdo: new Odometer(base.mult),
       scoreBefore,
@@ -1404,20 +1405,10 @@ export class GameplayScene implements Scene {
       }
       return;
     }
-    const pipsText = formatCompact(p.pips);
-    const multText = formatMult(p.mult);
-    const rightText = `^b${pipsText}^0 × ^r${multText}^0`;
-    const numW = this.game.font.measure(`${pipsText} × ${multText}`);
-    if (this.game.font.measure(p.name) + numW + 8 <= rect.w - 14) {
-      ui.text(p.name, rect.x + 7, y, { color: C.goldHi });
-    }
-    ui.text(rightText, rect.x + rect.w - 7, y, {
-      color: C.slate300,
-      align: 'right',
-    });
+    this.drawHandLine(ui, p.rank, p, rect.x, y, rect.w);
     ui.tip(r, {
       anchor: rect,
-      title: p.name,
+      title: `${p.name} LV.${p.level}`,
       body: 'Your dice and relics add to this once you ^yKeep^0. Click for all hands.',
     });
   }
@@ -1427,23 +1418,39 @@ export class GameplayScene implements Scene {
       ui.text(`+${formatCompact(c.total)}`, x + w / 2, y, { color: C.goldHi, align: 'center' });
       return;
     }
-    const pips = formatCompact(c.pipsOdo.value);
-    const mult = formatMult(c.multOdo.value);
-    const right = x + w - 7;
-    const multWidth = this.game.font.measure(mult);
-    const numbers = this.game.font.measure(`${pips} × ${mult}`);
-    // Long combos need the room more than the hand's name does.
-    if (this.game.font.measure(c.name) + numbers + 8 <= w - 14) {
-      ui.text(c.name, x + 7, y, { color: C.goldHi });
-    }
-    const pipHop = ui.time - c.pipsAt < 90 ? 1 : 0;
-    const multHop = ui.time - c.multAt < 90 ? 1 : 0;
-    ui.text(mult, right, y - multHop, { color: multHop ? C.bone100 : C.redHi, align: 'right' });
-    ui.text('×', right - multWidth - 7, y, { color: C.slate300, align: 'right' });
-    ui.text(pips, right - multWidth - 19, y - pipHop, {
-      color: pipHop ? C.bone100 : C.ice,
-      align: 'right',
+    this.drawHandLine(ui, c.rank, { pips: c.pipsOdo.value, mult: c.multOdo.value }, x, y, w, {
+      pips: ui.time - c.pipsAt < 90,
+      mult: ui.time - c.multAt < 90,
     });
+  }
+
+  /** The hand's name and level on the left, its pips × mult on the right. A number that just changed hops. */
+  private drawHandLine(
+    ui: Ui,
+    rank: HandRank,
+    value: { pips: number; mult: number },
+    x: number,
+    y: number,
+    w: number,
+    hop = { pips: false, mult: false },
+  ): void {
+    const measure = (s: string): number => this.game.font.measure(s);
+    const pips = formatCompact(value.pips);
+    const mult = formatMult(value.mult);
+    const left = x + 5;
+    const right = x + w - 5;
+    const cross = right - measure(mult) - 3;
+    const pipsRight = cross - measure('×') - 3;
+    const room = pipsRight - measure(pips) - 4 - left;
+
+    const level = this.view.handLevels[rank];
+    const { name, tag } = handLabel(rank, level, room, measure);
+    ui.text(name, left, y, { color: C.goldHi });
+    ui.text(tag, left + measure(name) + LABEL_GAP, y, { color: level > 1 ? C.mintHi : C.slate300 });
+
+    ui.text(mult, right, y - (hop.mult ? 1 : 0), { color: hop.mult ? C.bone100 : C.redHi, align: 'right' });
+    ui.text('×', cross, y, { color: C.slate300, align: 'right' });
+    ui.text(pips, pipsRight, y - (hop.pips ? 1 : 0), { color: hop.pips ? C.bone100 : C.ice, align: 'right' });
   }
 
   private drawDock(ui: Ui): void {
@@ -1451,12 +1458,8 @@ export class GameplayScene implements Scene {
     const clicked = drawCheatDock(ui, this.view.cheats, 135, 115, {
       active: this.targeting?.slot ?? null,
       interactive: !this.seq.busy && this.run.phase === 'playing' && !watched,
+      locked: watched,
     });
-    if (watched) {
-      for (let slot = 0; slot < MAX_CHEATS; slot++) {
-        ui.sprite('panel_slot_locked', 135 + 7 + slot * 30, 115 + 4);
-      }
-    }
     if (clicked) this.clickCheat(clicked.slot);
   }
 

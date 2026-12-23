@@ -45,6 +45,8 @@ export const GLASS_CRACK_SHATTER_ODDS = 0.5;
 
 export interface HandDef {
   name: string;
+  /** For the table, when a high level leaves no room for the whole name. */
+  shortName?: string;
   pips: number;
   mult: number;
   hint: string;
@@ -98,6 +100,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   three_kind: {
     name: 'Three of a Kind',
+    shortName: '3 of a Kind',
     pips: 60,
     mult: 2.5,
     hint: '3 alike',
@@ -107,6 +110,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   small_straight: {
     name: 'Small Straight',
+    shortName: 'S. Straight',
     pips: 80,
     mult: 3,
     hint: '4 in a row',
@@ -125,6 +129,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   large_straight: {
     name: 'Large Straight',
+    shortName: 'L. Straight',
     pips: 130,
     mult: 4,
     hint: '5 in a row',
@@ -134,6 +139,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   four_kind: {
     name: 'Four of a Kind',
+    shortName: '4 of a Kind',
     pips: 160,
     mult: 4.5,
     hint: '4 alike',
