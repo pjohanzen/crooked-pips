@@ -9,7 +9,7 @@ Spec: [V2_SPEC.md](V2_SPEC.md). Branch: `feat/crooked-pips-v2`. Orchestrator: Op
 | M0 Branch, state file, frozen types | COMPLETED | `419f0b5`; types frozen in `43521f2` |
 | M1 Engine, render, audio | COMPLETED | `4613746`; builds `7f3b302` (A), `bd73f0d` (B), `bfa66d0` (C); QA `cea7c81`, `517361e` |
 | M2 Scenes | COMPLETED | `6df1c7c`; builds `453620a` (D1), `af85066` (D2), `6f89acd` (D3); QA `f4c5b3a`, `01a21a4` |
-| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Left: one Neon Medium agent re-checks the fixes of `ea73aab` and `6df1c7c`, then the final gate | |
+| M3 Browser QA at 1280x720 and 412x915, polish | IN_PROGRESS: suite green. Re-check 1 done, its defects fixed in `5276f21`. Left: Neon Medium re-checks `5276f21`, then the final gate | |
 
 ## Model Health
 
@@ -39,7 +39,8 @@ On a usage limit: note it above, give the task to the next model, never skip QA.
 | Builders A, B, C, D1, D2, D3 | Neon Medium | done, before routing by tier existed |
 | QA-Engine, QA-Render | Neon Medium | done, with reports |
 | QA-UI-Menus, QA-UI-Table | Neon Medium | tests done, quota ran out before the reports; finished by the orchestrator |
-| Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium, running |
+| Re-check of the fixes in `ea73aab` and `6df1c7c` | Opus 5.6 Medium | failover from Neon Medium; done, 8 defects, suite `bbf6fa5` |
+| Re-check of the fixes in `5276f21` (input, layers, focus) | Neon Medium, after 05:46 | pending |
 
 ## Starting point
 
@@ -96,6 +97,20 @@ dist/assets/index-se5vuJMq.js  183.57 kB │ gzip: 63.19 kB
 
 66 scenarios at each of the two viewports. The run before it, on the same code, failed 67 of 132: the project folder syncs with iCloud Drive, which renamed files in `dist/` while the tests were served from there (`index 2.html`, answers of `<!doctype` where JSON was expected). The suite now builds into a temporary folder of its own.
 
+### After re-check 1, `8cfa538`
+
+`npx tsc --noEmit && npm test && npm run build` exited 0 on `5276f21` (since then only test time limits changed):
+
+```
+ Test Files  23 passed (23)
+      Tests  353 passed (353)
+   Duration  11.14s
+✓ 58 modules transformed.
+dist/assets/index-WOpWnGeU.js  183.90 kB │ gzip: 63.34 kB
+```
+
+Browser suite on `8cfa538`, as two halves of 4 pages at the same time, both exited 0: `Tests  90 passed (90)` and `Tests  105 passed (105)`, 195 together. Three runs before it had 8 to 12 tests fail, all but one by the clock: too many pages at once, while another project was compiling on the same computer. Time limits are longer now, checks are the same.
+
 ## Defects
 
 Small fixes were made by the orchestrator directly. QA proves each defect with a test, which stays in the suite.
@@ -121,6 +136,15 @@ Small fixes were made by the orchestrator directly. QA proves each defect with a
 | 17 | QA-UI-Table | minor | The line above the dice did not show the hand's level, which the spec asks for | fixed `6df1c7c` |
 | 18 | QA-UI-Table | rejected | "Hot Hand flames are invisible": they show in every screenshot of a loaded table. The proof compared pictures of the main menu, because the suite tapped CONTINUE too early | now a normal test |
 | 19 | Orchestrator, from that suite's screenshots | major | The red frame of a confiscated relic or a watched cheat covered its icon, so nobody could see which relic was taken | fixed `6df1c7c` |
+| 20 | QA re-check | major | In the shop, a second tap on ► of the relic pop-up sold the relic: the pop-up followed the relic and SELL slid under the finger. It now stays put | fixed `5276f21` |
+| 21 | QA re-check | major | Pause, Options, Help, Bag and Hands ignored the keyboard when opened on the table | fixed `5276f21` |
+| 22 | QA re-check | minor | Keyboard focus was lost when an overlay closed | fixed `5276f21` |
+| 23 | QA re-check | minor | At high levels the level was missing before KEEP (first at Crooked Flush 18). Hands now have short names for that | fixed `5276f21` |
+| 24 | QA re-check | minor | A tap between the two faces of the Vial put the Vial away | fixed `5276f21` |
+| 25 | QA re-check | minor | On a portrait phone, a tap on the black area did not close a pop-up | fixed `5276f21` |
+| 26 | QA re-check | minor | A right click during a drag did not put the relic back | fixed `5276f21` |
+| 27 | QA re-check | minor | The hand's name blinked out and back in during a cascade | fixed `5276f21` |
+| 28 | Orchestrator, from a flaky test of that suite | major | A quick flick on a relic or die was ignored, because a press was matched to where the pointer was one frame later. 8 of 8 loops failed before, 0 of 16 after | fixed `5276f21` |
 
 ## Quota log
 
