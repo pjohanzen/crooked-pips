@@ -8,9 +8,10 @@ import {
   identicalFaces,
 } from '../../src/engine/diceForge';
 import { Rng } from '../../src/engine/rng';
-import { applyAction, deserializeRun, serializeRun } from '../../src/engine/runMachine';
+import { applyAction, createRun, deserializeRun, serializeRun } from '../../src/engine/runMachine';
 import type { ForgeOp, RunState } from '../../src/types';
 import { dice, ivory, relics, rolledRun } from '../helpers';
+import { play } from './bot';
 
 describe('diceForge', () => {
   describe('faceOdds', () => {
@@ -219,5 +220,110 @@ describe('the forge in the shop', () => {
     // Two sixes, one of them weighted: 3 chances in 7.
     const sixes = die.faces.reduce((sum, f, i) => sum + (f.value === 6 ? seen[i]! : 0), 0);
     expect(sixes / rolls).toBeCloseTo(3 / 7, 1.7);
+  });
+
+  it('gives The Forger one free Forge per shop visit, uses it before gold, drops leftovers on NEXT_ROUND, and blocks FORGE_DONE in shop', () => {
+    const forgerRun = createRun({ seed: 'FORGER', deck: 'the_forger', stake: 'ivory' });
+    const cleared = applyAction(
+      { ...forgerRun, phase: 'playing', stage: null, rolled: true, goal: 10, dice: ivory(6, 6, 1, 2, 3) },
+      { type: 'KEEP' },
+    ).state;
+    const shop = applyAction(cleared, { type: 'COLLECT' }).state;
+    expect(shop.phase).toBe('shop');
+    expect(shop.forge).toEqual({ free: 1 });
+
+    // Non-Forger decks do not get a free Forge in the shop.
+    expect(inShop().forge).toBeNull();
+
+    // FORGE_DONE must not throw away the free Forge in the shop.
+    const deniedDone = applyAction(shop, { type: 'FORGE_DONE' });
+    expect(deniedDone.events[0]).toMatchObject({ type: 'denied' });
+    expect(deniedDone.state).toBe(shop);
+    expect(deniedDone.state.forge).toEqual({ free: 1 });
+
+    // Free Forge works even at $0 gold and runs before paid Forges.
+    const brokeShop = { ...shop, gold: 0 };
+    const freeStep = applyAction(brokeShop, {
+      type: 'FORGE',
+      op: { kind: 'carve', dieId: 1, slot: 0, value: 6 },
+    });
+    expect(freeStep.events).toEqual([{ type: 'forged', kind: 'carve', dieId: 1, cost: 0 }]);
+    expect(freeStep.state.forge).toBeNull();
+    expect(freeStep.state.gold).toBe(0);
+    expect(freeStep.state.stats.forges).toBe(1);
+
+    // A second Forge in the same visit costs gold as usual and increments stats.forges.
+    const paidStep = applyAction(
+      { ...freeStep.state, gold: 10 },
+      { type: 'FORGE', op: { kind: 'weight', dieId: 1, slot: 0 } },
+    );
+    expect(paidStep.events).toEqual([{ type: 'forged', kind: 'weight', dieId: 1, cost: 5 }]);
+    expect(paidStep.state.gold).toBe(5);
+    expect(paidStep.state.stats.forges).toBe(2);
+
+    // Unused free Forge is dropped by NEXT_ROUND and never opens on stage.
+    const nextStage = applyAction(shop, { type: 'NEXT_ROUND' }).state;
+    expect(nextStage.phase).toBe('stage');
+    expect(nextStage.forge).toBeNull();
+  });
+
+  it('gives The Forger its free Forge on ENTER_ENDLESS, keeps Forge Tag working on stage, and counts all forges in stats.forges', () => {
+    // ENTER_ENDLESS
+    const forgerRun = createRun({ seed: 'ENDLESS-FORGER', deck: 'the_forger', stake: 'ivory' });
+    const won = applyAction(
+      {
+        ...forgerRun,
+        round: 8,
+        phase: 'playing',
+        stage: null,
+        rolled: true,
+        goal: 10,
+        dice: ivory(6, 6, 1, 2, 3),
+      },
+      { type: 'KEEP' },
+    ).state;
+    expect(won.phase).toBe('victory');
+    const endlessShop = applyAction(won, { type: 'ENTER_ENDLESS' }).state;
+    expect(endlessShop.phase).toBe('shop');
+    expect(endlessShop.forge).toEqual({ free: 1 });
+
+    // Forge Tag on stage screen works as before for The Forger.
+    const stageWithTag: RunState = {
+      ...forgerRun,
+      phase: 'stage',
+      round: 1,
+      stage: { tag: 'tag_forge' },
+    };
+    const skipped = applyAction(stageWithTag, { type: 'SKIP_ROUND' }).state;
+    expect(skipped.phase).toBe('stage');
+    expect(skipped.forge).toEqual({ free: 2 });
+
+    const forgedOnStage = applyAction(skipped, {
+      type: 'FORGE',
+      op: { kind: 'carve', dieId: 1, slot: 0, value: 6 },
+    }).state;
+    expect(forgedOnStage.forge).toEqual({ free: 1 });
+    expect(forgedOnStage.stats.forges).toBe(1);
+
+    // FORGE_DONE still closes the Forge Tag on the stage screen.
+    const closed = applyAction(forgedOnStage, { type: 'FORGE_DONE' }).state;
+    expect(closed.forge).toBeNull();
+
+    // Denied Forge does not increment stats.forges.
+    const denied = applyAction(inShop(0), {
+      type: 'FORGE',
+      op: { kind: 'carve', dieId: 1, slot: 0, value: 6 },
+    });
+    expect(denied.events[0]).toMatchObject({ type: 'denied' });
+    expect(denied.state.stats.forges).toBe(0);
+  });
+
+  it('bot plays deterministically with The Forger and Six-Shooter', () => {
+    expect(play('the_forger', 'ivory', 'BOT-DET-1')).toEqual(
+      play('the_forger', 'ivory', 'BOT-DET-1'),
+    );
+    expect(play('six_shooter', 'ivory', 'BOT-DET-2')).toEqual(
+      play('six_shooter', 'ivory', 'BOT-DET-2'),
+    );
   });
 });
