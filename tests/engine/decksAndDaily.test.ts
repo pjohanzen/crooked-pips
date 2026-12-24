@@ -74,7 +74,7 @@ describe('new decks', () => {
     const shooter = createRun({ seed: 'SHOOTER', deck: 'six_shooter', stake: 'ivory' });
     expect(shooter.dice).toHaveLength(6);
     expect(shooter.dice.every((d) => d.material === 'ivory')).toBe(true);
-    expect(shooter.gold).toBe(4);
+    expect(shooter.gold).toBe(6);
     expect(shooter.relics).toEqual([]);
     expect(shooter.cheats).toEqual([]);
     expect(shooter.handsLeft).toBe(3);

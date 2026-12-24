@@ -29,7 +29,7 @@ const atRound = (state: RunState, round: number): RunState => {
 
 describe('new runs', () => {
   it('set up the four decks', () => {
-    expect(start('street_hustler')).toMatchObject({ gold: 6, cheats: ['mercury_vial'], relics: [] });
+    expect(start('street_hustler')).toMatchObject({ gold: 10, cheats: ['mercury_vial'], relics: [] });
     expect(relicIds(start('heavy_metal'))).toEqual(['padlock']);
     expect(start('heavy_metal')).toMatchObject({ gold: 4, cheats: [] });
     expect(materials(start('heavy_metal'))).toEqual(['ivory', 'ivory', 'ivory', 'steel', 'steel']);
