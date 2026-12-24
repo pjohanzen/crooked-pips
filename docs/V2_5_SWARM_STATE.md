@@ -87,6 +87,20 @@ gate exit 0
 
 The balance test (7 decks x 4 stakes x 300 runs) is part of it.
 
+### Balance (21:01, `RUNS=300 npm run sim`, 8,400 runs of the test bot)
+
+| Deck | Ivory | Mint | Gold | Cursed |
+|---|---|---|---|---|
+| Street Hustler | 78.0% | 68.3% | 41.7% | 28.0% |
+| Heavy Metal | 91.7% | 83.7% | 60.0% | 42.3% |
+| Glass Cannon | 75.0% | 68.3% | 47.0% | 30.0% |
+| House Cursed | 93.0% | 90.7% | 73.0% | 39.7% |
+| The Forger (unlock) | 56.0% | 40.7% | 18.3% | 10.0% |
+| Six-Shooter (unlock) | 64.3% | 54.0% | 29.7% | 22.0% |
+| High Roller (unlock) | 84.7% | 76.3% | 46.7% | 33.7% |
+
+House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starter's 28.0%). Every deck is strictly harder from Ivory to Cursed. These are the bot's win rates, people will differ.
+
 ## Defects
 
 | # | Found by | Severity | Defect | Status |
