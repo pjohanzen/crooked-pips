@@ -48,3 +48,12 @@ it('counts the second of two quick taps too', () => {
   }
   expect(ran).toBe(2);
 });
+
+it('ignores a press that began before there was anything to tap', () => {
+  const { tapNow } = input;
+  input.tapNow = null;
+  emit('pointerdown', 12, 12);
+  input.tapNow = tapNow;
+  emit('pointerup', 12, 12);
+  expect(ran).toBe(0);
+});

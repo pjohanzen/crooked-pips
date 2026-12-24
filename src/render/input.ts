@@ -41,7 +41,8 @@ export class Input {
    * only then. The scene on screen sets it again every frame.
    */
   tapNow: { rect: Rect; run: () => void } | null = null;
-  private downAt = { x: -1, y: -1 };
+  /** The press now down began on that `rect`. One that began before it was there is meant for something else. */
+  private onTapNow = false;
   private left = false;
   private readonly heldKeys = new Set<string>();
 
@@ -93,7 +94,7 @@ export class Input {
       }
       if (e.button === 0) {
         canvas.setPointerCapture(e.pointerId);
-        this.downAt = host.toLogical(e.clientX, e.clientY);
+        this.onTapNow = this.tapNow !== null && inside(this.tapNow.rect, host.toLogical(e.clientX, e.clientY));
       }
       press(e);
     });
@@ -105,10 +106,8 @@ export class Input {
         return;
       }
       release(e);
-      const { tapNow, downAt } = this;
-      if (e.button === 0 && tapNow && inside(tapNow.rect, downAt) && inside(tapNow.rect, host.toLogical(e.clientX, e.clientY))) {
-        tapNow.run();
-      }
+      const { tapNow, onTapNow } = this;
+      if (e.button === 0 && onTapNow && tapNow && inside(tapNow.rect, host.toLogical(e.clientX, e.clientY))) tapNow.run();
     });
     canvas.addEventListener('pointercancel', () => {
       this.claimedId = null;
