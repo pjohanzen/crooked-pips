@@ -22,6 +22,7 @@ export const DEVICES: Device[] = [
 
 interface SavedProfile {
   wins: number;
+  onboardingDone: boolean;
   meta: MetaProfile;
 }
 export interface Saves {
