@@ -8,7 +8,7 @@ Spec: [V2_5_SPEC.md](V2_5_SPEC.md). Branch: `feat/crooked-pips-v2.5`, from `feat
 
 | Milestone | Status | Commit |
 |---|---|---|
-| M0 Branch, audit of `b1eb4a9`, frozen types | IN_PROGRESS: types done, audit running | `f719998` |
+| M0 Branch, audit of `b1eb4a9`, frozen types | COMPLETED | `f719998`, audit merged after it |
 | M1 Engine and audio (A, B, C), cross-QA, balance | IN_PROGRESS | |
 | M2 Scenes and itch build (D, E, F) | - | |
 | M3 Browser QA, nested subpath | - | |
@@ -28,9 +28,9 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Task | Ran on | Outcome |
 |---|---|---|
 | Spec, frozen types and catalog, merges, balance, gates | Opus 5.6 Extra High | running |
-| Audit of `b1eb4a9` | Neon High, because the orchestrator wrote that commit | running |
+| Audit of `b1eb4a9` | Neon High, because the orchestrator wrote that commit | done: no defect, 17 tests added |
 | Worker A: seven boss rules, free Forge, bot | Neon Medium | running since 15:19 |
-| Worker B: Daily, run summary, profile, deck tests | Helium | running since 15:19 |
+| Worker B: Daily, run summary, profile, deck tests | Helium | done 15:21 (`6fa5d5b`), waits for peer QA |
 | Worker C: audio, gamepad | Neon Medium | running since 15:19 |
 | Worker F: itch build and nested subpath test (early: touches no game code) | Helium | running since 15:20 |
 
@@ -48,6 +48,12 @@ Points the spec leaves open, or where it meets the code as it is.
 - **Skull Curse** is the display name of `boss_croupier_curse`: "Croupier's" is too wide for the shop's boss box.
 
 ## Gate results
+
+### M0 (15:24)
+
+`npx tsc --noEmit` exit 0, `npx tsc --noEmit -p tsconfig.engine.json` exit 0, `npx vitest run --exclude '**/stakeBalance*'`: 26 files, 423 tests passed. `stakeBalance.test.ts` is left out here on purpose: the new decks have no balance yet, that is part of M1.
+
+**Audit of `b1eb4a9`** (double-tap and refused presses): clean. No defect a player can reach. The auditor followed both changes through `ui.ts`, the table, shop, Forge, payout card and scene changes, and checked that no screen uses the same button name twice on one layer. 17 tests were added (`tests/render/auditB1eb4a9.test.ts`).
 
 ## Defects
 

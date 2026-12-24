@@ -20,3 +20,14 @@ export function bossFor(run: Pick<RunState, 'round' | 'bossOrder'>, round = run.
   if (!roundDef(round).boss) return null;
   return run.bossOrder[bossIndex(round) % run.bossOrder.length] ?? null;
 }
+
+/** The first boss from `from` on. There always is one: Endless keeps bringing them. */
+export function nextBoss(
+  run: Pick<RunState, 'round' | 'bossOrder'>,
+  from = run.round,
+): { round: number; rule: BossRuleId } {
+  for (let round = from; ; round++) {
+    const rule = bossFor(run, round);
+    if (rule) return { round, rule };
+  }
+}
