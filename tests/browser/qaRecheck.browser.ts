@@ -313,9 +313,9 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
   scenario('the keyboard works in Pause in the shop', { run: shop() }, optionsByKeyboard);
   scenario('the keyboard works in Pause on the table', { run: qa.dragTable() }, optionsByKeyboard);
 
-  /** Goes once round PLAY, SKIP, BAG and HANDS, then presses Enter on PLAY. */
+  /** Goes once round the boss preview, PLAY, SKIP, BAG and HANDS, then presses Enter on PLAY. */
   const playByKeyboard = async (p: Player, between: () => Promise<void>): Promise<void> => {
-    for (let i = 0; i < 4; i++) await p.key('Tab', 100);
+    for (let i = 0; i < 5; i++) await p.key('Tab', 100);
     await between();
     await p.key('Enter', 700);
     expect(await phase(p)).toBe('playing');

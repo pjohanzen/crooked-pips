@@ -1,10 +1,12 @@
 import { Actor, drawAnim } from '../assets/spriteAnim';
 import type { Mood } from '../audio/soundEngine';
 import { STAKES, STAKE_ORDER } from '../engine/catalog';
+import { dailyKey } from '../engine/dailyRun';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { CollectionScene } from './collectionScene';
+import { dailyStatus } from './dailyText';
 import type { Game } from './game';
 import { openRun } from './flow';
 import { HelpOverlay } from './helpOverlay';
@@ -16,6 +18,7 @@ import type { Scene } from './sceneManager';
 const MENU_X = 116;
 const MENU_Y = 80;
 const ROW = 19;
+const DAILY_X = 10;
 
 /** Layout follows sprites/menu/mockups/main_menu_mockup_320x180.png. */
 export class MainMenuScene implements Scene {
@@ -61,7 +64,6 @@ export class MainMenuScene implements Scene {
     drawAnim(ui.g, assets.anim('logo_crooked_pips_anim'), ui.time, 60, 3);
     ui.sprite('menu_divider_96x5', 112, 74);
 
-    drawAnim(ui.g, assets.anim('relic_gold_coin_spin'), ui.time, 30, 81);
     drawAnim(ui.g, assets.anim('cheat_paradox_chip_spin'), ui.time, 265, 81);
     this.hustler.draw(ui.g, 18, 116);
     this.dealer.draw(ui.g, 254, 116);
@@ -82,6 +84,7 @@ export class MainMenuScene implements Scene {
     });
 
     this.drawUtilities(ui);
+    this.drawDaily(ui);
     this.drawMenu(ui);
   }
 
@@ -108,6 +111,15 @@ export class MainMenuScene implements Scene {
     const full = ui.utilButton('fullscreen', 'fullscreen', 296, 8);
     tip(full, 296, 'Fullscreen', 'Click to switch.');
     if (full.clicked) game.toggleFullscreen();
+  }
+
+  private drawDaily(ui: Ui): void {
+    const { game } = this;
+    const daily = ui.button('daily', 'DAILY', DAILY_X, MENU_Y, 88, 'gold');
+    dailyStatus(game.profile.daily, dailyKey(new Date())).forEach(({ text, color }, i) => {
+      ui.text(text, DAILY_X + 44, MENU_Y + 21 + i * 9, { color, align: 'center' });
+    });
+    if (daily.clicked) game.scenes.go(() => new NewRunScene(game, 'daily'));
   }
 
   private drawMenu(ui: Ui): void {

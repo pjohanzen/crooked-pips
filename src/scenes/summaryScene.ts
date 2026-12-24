@@ -2,20 +2,38 @@ import { Actor } from '../assets/spriteAnim';
 import type { Mood } from '../audio/soundEngine';
 import { DECKS, HANDS, STAKES, roundDef } from '../engine/catalog';
 import { applyAction } from '../engine/runMachine';
+import { summarizeRun } from '../engine/summary';
 import { formatCompact } from '../render/numberFormat';
-import { C } from '../render/palette';
+import { C, type PaletteColor } from '../render/palette';
 import type { Ui } from '../render/ui';
 import { VfxManager } from '../render/vfxManager';
-import type { RunState } from '../types';
+import type { RunState, RunSummaryStats } from '../types';
+import { copyText } from './clipboard';
+import { longDate } from './dailyText';
 import type { Game } from './game';
 import { openRun, quickRestart } from './flow';
 import { HoldRestart } from './holdRestart';
 import { Host } from './host';
 import { MainMenuScene } from './mainMenuScene';
-import { ACT_TILES, drawBackground, drawFrameBands } from './pieces';
+import { ACT_TILES, drawBackground, drawFrameBands, drawRelic, relicTip } from './pieces';
 import type { Scene } from './sceneManager';
 
 const ROW_MS = 110;
+const COPIED_MS = 1000;
+const PANEL = { x: 8, y: 46, w: 304, h: 102 };
+/** Left edge of the labels, left edge of the hand names, right edge of the values. */
+const COLUMNS = { label: 16, name: 116, value: 304 };
+const ROW_Y = 53;
+const ROW_PITCH = 11;
+const RELICS = { x: 16, y: 116, w: 200 };
+const BUTTON_Y = 153;
+
+interface Row {
+  label: string;
+  name?: string;
+  value: string;
+  color: PaletteColor;
+}
 
 export class SummaryScene implements Scene {
   readonly mood: Mood;
@@ -26,13 +44,17 @@ export class SummaryScene implements Scene {
   private readonly restart: HoldRestart;
   private t = 0;
   private confetti = 0;
-  private copied = 0;
+  private readonly stats: RunSummaryStats;
+  private readonly rows: Row[];
+  private copy: { label: string; until: number } | null = null;
 
   constructor(
     private readonly game: Game,
     private readonly run: RunState,
   ) {
     this.won = run.phase === 'victory';
+    this.stats = summarizeRun(run);
+    this.rows = this.statRows();
     this.mood = this.won ? 'shop' : 'menu';
     this.vfx = new VfxManager(game.assets, game.font);
     this.vfx.shakeEnabled = false;
@@ -63,59 +85,97 @@ export class SummaryScene implements Scene {
   }
 
   back(): void {
-    this.game.scenes.go(() => new MainMenuScene(this.game));
+    if (this.revealed) this.game.scenes.go(() => new MainMenuScene(this.game));
+    else this.reveal();
+  }
+
+  /** The rows, then the relics, then the seed. The buttons follow once all of it is there. */
+  private get steps(): number {
+    return Math.floor(this.t / ROW_MS);
+  }
+  private get revealed(): boolean {
+    return this.steps > this.rows.length + 2;
+  }
+  private reveal(): void {
+    this.t = (this.rows.length + 3) * ROW_MS;
   }
 
   draw(ui: Ui): void {
-    const { run, game } = this;
+    const { run } = this;
+    if (!this.revealed && (ui.input.pressed || ui.input.keys.length > 0)) this.reveal();
     drawBackground(ui, ACT_TILES[roundDef(run.round).act]);
     drawFrameBands(ui);
+    // Everything that moves stays behind the numbers.
     this.vfx.drawUnder(ui.g);
+    this.player.draw(ui.g, 14, 9);
+    this.house.draw(ui.g, 258, 9);
+    this.vfx.drawOver(ui.g);
+    this.drawHead(ui);
 
-    const panelY = this.won ? 6 : 12;
-    const panelH = this.won ? 128 : 134;
-    ui.panel(this.won ? 'panel_highlight_9s' : 'panel_dark_9s', 70, panelY, 180, panelH);
-    ui.text(this.won ? 'YOU BROKE THE HOUSE' : 'THE HOUSE WINS', 160, panelY + 6, {
-      align: 'center',
-      color: this.won ? C.goldHi : C.redHi,
+    ui.panel(this.won ? 'panel_highlight_9s' : 'panel_dark_9s', PANEL.x, PANEL.y, PANEL.w, PANEL.h);
+    this.rows.slice(0, this.steps).forEach((row, i) => {
+      const y = ROW_Y + i * ROW_PITCH;
+      ui.text(row.label, COLUMNS.label, y, { color: C.slate100 });
+      if (row.name) ui.text(row.name, COLUMNS.name, y, { color: C.mintHi });
+      ui.text(row.value, COLUMNS.value, y, { color: row.color, align: 'right' });
     });
-    const subtitle = this.won
-      ? `${DECKS[run.deck].name} · ${STAKES[run.stake].name.split(' ')[0]}`
-      : `Round ${run.round} · ${formatCompact(run.score)} of ${formatCompact(run.goal)}`;
-    ui.text(subtitle, 160, panelY + 16, { align: 'center', color: C.slate100 });
-    ui.rule(80, panelY + 25, 160, C.slate500);
+    ui.rule(COLUMNS.label, 109, COLUMNS.value - COLUMNS.label, C.slate500);
+    if (this.steps > this.rows.length) this.drawRelics(ui);
+    if (this.steps > this.rows.length + 1) {
+      ui.text(`SEED ${run.seed}`, 265, 114, { align: 'center', color: C.gold });
+    }
+    if (this.revealed) this.drawButtons(ui);
+    this.restart.draw(ui);
+  }
 
-    const rows = this.statRows();
-    const rowY0 = panelY + 29;
-    const rowPitch = 10;
-    rows.slice(0, Math.floor(this.t / ROW_MS)).forEach(([label, value, color], i) => {
-      ui.text(label, 82, rowY0 + i * rowPitch, { color: C.slate100 });
-      ui.text(value, 238, rowY0 + i * rowPitch, { color, align: 'right' });
+  private drawHead(ui: Ui): void {
+    const { run } = this;
+    const lines: [string, PaletteColor][] = [
+      this.won ? ['YOU BROKE THE HOUSE', C.goldHi] : ['THE HOUSE WINS', C.redHi],
+      [`${DECKS[run.deck].name} · ${STAKES[run.stake].name.split(' ')[0]}`, C.bone100],
+      [
+        this.won ? `Round ${run.round}` : `Round ${run.round} · ${formatCompact(run.score)} of ${formatCompact(run.goal)}`,
+        C.slate100,
+      ],
+    ];
+    if (run.daily !== null) lines.push([`DAILY · ${longDate(run.daily)}`, C.goldHi]);
+    const pitch = lines.length > 3 ? 9 : 11;
+    lines.forEach(([text, color], i) => {
+      ui.text(text, 160, (lines.length > 3 ? 8 : 10) + i * pitch, { align: 'center', color, outline: true });
     });
+  }
 
-    const seedRuleY = panelY + panelH - 19;
-    const rect = { x: 82, y: seedRuleY + 1, w: 156, h: 13 };
-    const seed = ui.region('seed', rect);
-    ui.rule(80, seedRuleY, 160, C.slate700);
-    ui.text(ui.time < this.copied ? 'COPIED!' : `SEED ${run.seed}`, 160, seedRuleY + 5, {
-      align: 'center',
-      color: seed.hot ? C.goldHi : C.gold,
+  private drawRelics(ui: Ui): void {
+    const { relics } = this.stats;
+    if (relics.length === 0) {
+      ui.text('No relics', RELICS.x, RELICS.y + 9, { color: C.slate300 });
+      return;
+    }
+    // Smuggled relics bring their own slots, so there may be more than fit side by side.
+    const pitch = Math.min(28, Math.floor((RELICS.w - 24) / Math.max(1, relics.length - 1)));
+    relics.forEach((relic, i) => {
+      const rect = { x: RELICS.x + i * pitch, y: RELICS.y, w: 24, h: 24 };
+      const r = ui.region(`final-relic${i}`, rect);
+      ui.sprite(r.hot ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y);
+      drawRelic(this.game, relic.id, relic.edition, rect.x, rect.y);
+      ui.tip(r, relicTip(relic, rect));
     });
-    ui.tip(seed, { anchor: rect, title: 'Copy seed', body: 'Paste it into New Run to replay it.' });
-    if (seed.clicked) {
-      navigator.clipboard?.writeText(run.seed).then(
-        () => (this.copied = ui.time + 1200),
-        () => {},
-      );
+  }
+
+  private drawButtons(ui: Ui): void {
+    const { run, game } = this;
+    const label = this.copy && ui.time < this.copy.until ? this.copy.label : 'COPY SEED';
+    // No tooltip: it would cover the seed, which must stay readable when copying fails.
+    const copy = ui.button('seed', label, 226, 124, 78, 'slate');
+    if (copy.clicked) {
+      void copyText(run.seed).then((done) => {
+        this.copy = { label: done ? 'COPIED!' : 'COPY FAILED', until: ui.time + COPIED_MS };
+      });
     }
 
-    this.player.draw(ui.g, 14, 106);
-    this.house.draw(ui.g, 260, 106);
-    if (!this.won) this.vfx.drawBadge(ui.g, 'BUST!', 'bad', 38, 92);
-    this.vfx.drawOver(ui.g);
-
+    const retry = run.daily === null ? 'QUICK RESTART' : 'RETRY DAILY';
     if (this.won) {
-      const endless = ui.button('endless', 'ENTER ENDLESS (ROUND 9)', 70, 136, 180, 'gold');
+      const endless = ui.button('endless', 'ENTER ENDLESS (ROUND 9)', 8, BUTTON_Y, 148, 'gold');
       if (endless.clicked) {
         const { state, events } = applyAction(run, { type: 'ENTER_ENDLESS' });
         if (events[0]?.type !== 'denied') {
@@ -123,35 +183,32 @@ export class SummaryScene implements Scene {
           game.scenes.go(() => openRun(game, state));
         }
       }
-      const again = ui.button('again', 'QUICK RESTART', 70, 157, 88, 'mint');
-      const menu = ui.button('menu', 'MAIN MENU', 162, 157, 88, 'slate');
-      if (again.clicked) quickRestart(game, run);
-      if (menu.clicked) this.back();
-    } else {
-      const again = ui.button('again', 'QUICK RESTART', 70, 154, 88, 'mint');
-      const menu = ui.button('menu', 'MAIN MENU', 162, 154, 88, 'slate');
-      if (again.clicked) quickRestart(game, run);
-      if (menu.clicked) this.back();
     }
-    this.restart.draw(ui);
+    const [againX, againW, menuX, menuW] = this.won ? [159, 88, 250, 62] : [8, 150, 162, 150];
+    const again = ui.button('again', retry, againX, BUTTON_Y, againW, 'mint');
+    const menu = ui.button('menu', 'MAIN MENU', menuX, BUTTON_Y, menuW, 'slate');
+    if (again.clicked) quickRestart(game, run);
+    if (menu.clicked) this.back();
   }
 
-  private statRows(): [string, string, string][] {
-    const s = this.run.stats;
-    const extras: [string, string, string][] = [];
-    if (s.auditsSurvived > 0) extras.push(['Audits survived', formatCompact(s.auditsSurvived), C.redHi]);
-    if (s.roundsSkipped > 0) extras.push(['Rounds skipped', formatCompact(s.roundsSkipped), C.mintHi]);
-
-    const rows: [string, string, string][] = [
-      ['Best hand', formatCompact(s.bestScore), C.goldHi],
-      ['', s.bestRank ? HANDS[s.bestRank].name : '-', C.mintHi],
-      ['Total score', formatCompact(s.totalScore), C.bone100],
-      ['Hands kept', formatCompact(s.handsPlayed), C.bone100],
+  private statRows(): Row[] {
+    const { bestHand, mostPlayed, forges, auditsSurvived } = this.stats;
+    return [
+      {
+        label: 'Best hand',
+        name: bestHand ? HANDS[bestHand.rank].name : undefined,
+        value: bestHand ? formatCompact(bestHand.score) : '-',
+        color: C.goldHi,
+      },
+      {
+        label: 'Most played',
+        name: mostPlayed ? HANDS[mostPlayed.rank].name : undefined,
+        value: mostPlayed ? `×${formatCompact(mostPlayed.count)}` : '-',
+        color: C.bone100,
+      },
+      { label: 'Total score', value: formatCompact(this.run.stats.totalScore), color: C.bone100 },
+      { label: 'Forges', value: formatCompact(forges), color: C.bone100 },
+      { label: 'Audits survived', value: formatCompact(auditsSurvived), color: C.bone100 },
     ];
-    if (extras.length === 0) rows.push(['Rerolls', formatCompact(s.rerolls), C.bone100]);
-    rows.push(['Gold earned', `$${formatCompact(s.goldEarned)}`, C.goldHi]);
-    rows.push(['Cheats used', formatCompact(s.cheatsUsed), C.violetHi]);
-    if (extras.length < 2) rows.push(['Dice shattered', formatCompact(s.diceShattered), C.ice]);
-    return [...rows, ...extras].slice(0, 8);
   }
 }

@@ -1,6 +1,6 @@
 import { Actor } from '../assets/spriteAnim';
 import type { Mood, SfxName } from '../audio/soundEngine';
-import { bossFor } from '../engine/bosses';
+import { nextBoss } from '../engine/bosses';
 import {
   BOSSES,
   EDITIONS,
@@ -183,7 +183,7 @@ export class ShopScene implements Scene {
     } else if (event?.type === 'forged') {
       // ForgeOverlay plays its own forge sound.
       this.quip = pick(QUIPS.forged);
-      if (event.cost > 0) this.vfx.badge(`-$${event.cost}`, 'gold', 43, 74);
+      this.vfx.badge(event.cost > 0 ? `-$${event.cost}` : 'FREE!', event.cost > 0 ? 'gold' : 'good', 43, 74);
     }
     return true;
   }
@@ -204,7 +204,6 @@ export class ShopScene implements Scene {
     });
     ui.rule(14, 80, 58);
 
-    const bossId = bossFor(run, next);
     if (next > TOTAL_ROUNDS) {
       ui.text('ENDLESS', cx, 83, { color: C.violetHi, align: 'center' });
       ui.text(`${next}`, cx, 92, { color: C.goldHi, align: 'center' });
@@ -221,22 +220,39 @@ export class ShopScene implements Scene {
     const heatColor = tier === 'blazing' ? C.redHi : tier === 'hot' ? C.goldHi : C.slate300;
     ui.text(`HEAT ${Math.round(run.heat.value)}%`, cx, 126, { color: heatColor, align: 'center' });
 
-    if (bossId) {
-      const boss = BOSSES[bossId];
-      const rect = { x: 11, y: 138, w: 64, h: 31 };
+    this.drawNextBoss(ui, cx, next);
+  }
+
+  /** Always there: red when the next round is the boss, quiet while it is further away. */
+  private drawNextBoss(ui: Ui, cx: number, next: number): void {
+    const { round, rule } = nextBoss(this.run, next);
+    const boss = BOSSES[rule];
+    const rect = { x: 11, y: 138, w: 64, h: 31 };
+    const r = ui.region('next-boss', rect);
+    const lines = this.game.font.wrap(boss.name, 56);
+    if (round === next) {
       ui.g.fillStyle = C.blood;
       ui.g.fillRect(13, 140, 60, 27);
-      const lines = this.game.font.wrap(boss.name, 56);
       // Short names leave room for the skull above them, long ones for it beside the first line.
       if (lines.length === 1) ui.sprite('icon_skull', 37, 141);
       lines.forEach((line, i) => {
         ui.text(line, cx, (lines.length === 1 ? 156 : 145) + i * 11, { color: C.redHi, align: 'center' });
       });
-      const r = ui.region('next-boss', rect, { disabled: true, nav: false });
-      ui.tip(r, { anchor: rect, title: `Boss: ${boss.name}`, body: boss.text, titleColor: C.redHi });
     } else {
-      ui.text('NO BOSS', cx, 150, { color: C.slate500, align: 'center' });
+      ui.rule(14, 137, 58);
+      ui.text(`BOSS R${round}`, cx, 141, { color: C.slate100, align: 'center' });
+      lines.forEach((line, i) => {
+        ui.text(line, cx, (lines.length === 1 ? 155 : 151) + i * 9, { color: C.redHi, align: 'center' });
+      });
     }
+    if (r.hot && ui.focusVisible) ui.focusMark(13, 140, 60, 27);
+    ui.tip(r, {
+      anchor: rect,
+      title: `Boss: ${boss.name}`,
+      tag: `R${round}`,
+      body: boss.text,
+      titleColor: C.redHi,
+    });
   }
 
   private drawSign(ui: Ui): void {
@@ -412,12 +428,14 @@ export class ShopScene implements Scene {
     });
     if (reroll.clicked) this.act({ type: 'REROLL_SHOP' });
 
+    const freeForges = this.run.forge?.free ?? 0;
     const forge = ui.button('forge', 'FORGE', 169, 154, 60, 'vermilion');
     ui.tip(forge, {
       anchor: { x: 169, y: 154, w: 60, h: 18 },
       title: 'Dice Forge',
-      body: 'Carve, clone, stamp or weight faces on your dice.',
+      body: `Carve, clone, stamp or weight faces on your dice.${freeForges > 0 ? `\n^g${freeForges} free this visit.^0` : ''}`,
     });
+    if (freeForges > 0) this.vfx.drawBadge(ui.g, `${freeForges} FREE`, 'gold', 211, 143);
     if (forge.clicked) this.game.scenes.open(new ForgeOverlay(this.game, this.forgeHost()));
 
     const go = ui.button('next', 'NEXT ROUND', 233, 154, 78, 'mint');
