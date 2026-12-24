@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
-// Relative base so the built bundle also runs from a Tauri / file-like origin.
+// Relative base for itch.io sub-path / archive builds; root base for normal dev and web builds.
 export default defineConfig({
-  base: './',
+  base: process.env.BUILD_TARGET === 'itch' ? './' : '/',
   build: { target: 'es2022', assetsInlineLimit: 0 },
   server: { port: 5173 },
   test: { include: ['tests/**/*.test.ts'], environment: 'node' },
