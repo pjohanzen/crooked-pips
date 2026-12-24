@@ -270,7 +270,7 @@ describe('QA 4: soundEngine', () => {
     const { engine, ctx } = makeUnlockedEngine();
 
     const pitches: number[] = [];
-    for (let hit = 0; hit < 20; hit++) {
+    for (let hit = 0; hit < 12; hit++) {
       const before = ctx.oscillators.length;
       engine.chime(hit, 'pips');
       const osc = ctx.oscillators[before]!;
@@ -278,17 +278,17 @@ describe('QA 4: soundEngine', () => {
       pitches.push(freq);
     }
 
-    // Strictly ascending through the entire ladder up to the B7 cap (hit 19).
+    // Strictly ascending through the 12-step pentatonic ladder (hits 0..11).
     for (let i = 1; i < pitches.length; i++) {
       expect(pitches[i]!, `hit ${i} should be higher than hit ${i - 1}`).toBeGreaterThan(pitches[i - 1]!);
     }
 
-    // Resetting for a new hand (index 0) returns to the exact starting pitch (C5 = 523.25 Hz).
+    // Resetting for a new hand (index 0) returns to the exact starting pitch (C4 = 261.63 Hz).
     const beforeReset = ctx.oscillators.length;
     engine.chime(0, 'pips');
     const resetFreq = ctx.oscillators[beforeReset]!.frequency.calls[0]!.value;
     expect(resetFreq).toBeCloseTo(pitches[0]!, 6);
-    expect(resetFreq).toBeCloseTo(440 * 2 ** ((72 - 69) / 12), 4);
+    expect(resetFreq).toBeCloseTo(440 * 2 ** ((60 - 69) / 12), 4);
   });
 
   it('plays a lower bass punch for xMult chimes', () => {

@@ -34,11 +34,22 @@ export type Mood = 'menu' | 'table' | 'deep' | 'boss' | 'shop';
 
 /** Major pentatonic, in semitones. The scoring cascade climbs this. */
 const PENTATONIC = [0, 2, 4, 7, 9];
-const CHIME_ROOT = 72;
-/** Top index of the pentatonic ladder (MIDI 100 = E7); above this it climbs in semitones. */
-const CHIME_LADDER_TOP = 12;
-/** MIDI 107 (B7 = 3951 Hz), safely under 4 kHz. */
-const CHIME_MAX_MIDI = 107;
+/** C4 (261.63 Hz); 12 pentatonic steps top out at D6 (1174.66 Hz), under 1320 Hz. */
+const CHIME_ROOT = 60;
+const CHIME_STEPS = 12;
+/** MIDI 88 (E6 = 1318.51 Hz): hard ceiling for every cascade note, added fifth included. */
+const CHIME_MAX_MIDI = 88;
+
+const MASTER_CUTOFF_HZ = 3200;
+const MASTER_Q = Math.SQRT1_2;
+const MASTER_GAIN = 0.85;
+const RESUME_COOLDOWN_MS = 200;
+const TEST_SOUND_COOLDOWN_S = 0.78;
+
+interface AudioGlobals {
+  AudioContext?: typeof AudioContext;
+  webkitAudioContext?: typeof AudioContext;
+}
 
 interface Song {
   bpm: number;
@@ -105,6 +116,21 @@ const ARP = [0, 2, 1, 3, -1, 2, 1, -1];
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
+function audioContextCtor(): typeof AudioContext | undefined {
+  const globals = globalThis as AudioGlobals;
+  return globals.AudioContext ?? globals.webkitAudioContext;
+}
+
+function setParam(param: AudioParam | undefined, value: number): void {
+  if (param) param.value = value;
+}
+
+function swallow(promise: Promise<void> | undefined): void {
+  if (promise && typeof promise.catch === 'function') {
+    void promise.catch(() => {});
+  }
+}
+
 interface Tone {
   type: OscillatorType;
   from: number;
@@ -128,27 +154,53 @@ export class SoundEngine {
   private step = 0;
   private nextStepAt = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private onVisibility: (() => void) | null = null;
+  private resuming = false;
+  private lastResumeAt = -Infinity;
+  private testSoundUntil = -Infinity;
+  private disposed = false;
 
   /** Call from a real input event: browsers refuse audio before one. */
   unlock(): void {
+    if (this.disposed) return;
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+      this.safeResume(this.ctx);
       return;
     }
-    if (typeof AudioContext === 'undefined') return;
-    const ctx = new AudioContext();
-    const master = ctx.createDynamicsCompressor();
-    master.threshold.value = -14;
-    master.ratio.value = 6;
-    master.connect(ctx.destination);
+    const Ctor = audioContextCtor();
+    if (!Ctor) return;
+    let ctx: AudioContext;
+    try {
+      ctx = new Ctor();
+    } catch {
+      return;
+    }
+
+    const masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass';
+    masterFilter.frequency.value = MASTER_CUTOFF_HZ;
+    masterFilter.Q.value = MASTER_Q;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = MASTER_GAIN;
+
+    const limiter = ctx.createDynamicsCompressor();
+    setParam(limiter.threshold, -12);
+    setParam(limiter.knee, 12);
+    setParam(limiter.ratio, 12);
+    setParam(limiter.attack, 0.003);
+    setParam(limiter.release, 0.1);
+
+    masterFilter.connect(masterGain).connect(limiter).connect(ctx.destination);
+
     this.ctx = ctx;
     this.sfx = ctx.createGain();
-    this.sfx.connect(master);
+    this.sfx.connect(masterFilter);
     this.music = ctx.createGain();
     this.musicFilter = ctx.createBiquadFilter();
     this.musicFilter.type = 'lowpass';
     this.musicFilter.connect(this.music);
-    this.music.connect(master);
+    this.music.connect(masterFilter);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -157,10 +209,16 @@ export class SoundEngine {
     this.applyVolumes();
     this.nextStepAt = ctx.currentTime + 0.1;
     this.timer = setInterval(() => this.schedule(), 40);
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) void ctx.suspend();
-      else void ctx.resume();
-    });
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      this.onVisibility = () => {
+        if (this.isHidden()) this.safeSuspend(ctx);
+        else this.safeResume(ctx);
+      };
+      document.addEventListener('visibilitychange', this.onVisibility);
+    }
+
+    this.safeResume(ctx);
   }
 
   configure(sfx: number, music: number, muted: boolean): void {
@@ -176,63 +234,67 @@ export class SoundEngine {
     this.step = 0;
   }
 
+  /** Short Options preview: rattle, thud, three rising chimes, and a coin. */
+  testSound(): void {
+    this.unlock();
+    const { ctx, sfx } = this;
+    if (!ctx || !sfx || ctx.state !== 'running' || this.silent(sfx)) return;
+    if (ctx.currentTime < this.testSoundUntil) return;
+    this.testSoundUntil = ctx.currentTime + TEST_SOUND_COOLDOWN_S;
+
+    this.playRattle(0);
+    this.playLand(0.16);
+    this.playChime(5, 'pips', 0.26);
+    this.playChime(7, 'pips', 0.34);
+    this.playChime(9, 'mult', 0.42);
+    this.playCoin(0.54);
+  }
+
   dispose(): void {
-    if (this.timer) clearInterval(this.timer);
-    void this.ctx?.close();
+    this.disposed = true;
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    if (this.onVisibility && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      this.onVisibility = null;
+    }
+    try {
+      swallow(this.ctx?.close());
+    } catch {
+      // Closing an already broken context must never throw.
+    }
   }
 
   /** One link in the scoring cascade: higher `index`, higher note. */
   chime(index: number, kind: boolean | ChimeKind = false): void {
-    const step = Math.max(0, Math.floor(index));
-    const ladderNote =
-      step <= CHIME_LADDER_TOP
-        ? CHIME_ROOT + 12 * Math.floor(step / PENTATONIC.length) + PENTATONIC[step % PENTATONIC.length]!
-        : CHIME_ROOT +
-          12 * Math.floor(CHIME_LADDER_TOP / PENTATONIC.length) +
-          PENTATONIC[CHIME_LADDER_TOP % PENTATONIC.length]! +
-          (step - CHIME_LADDER_TOP);
-    const note = Math.min(ladderNote, CHIME_MAX_MIDI);
-    const resolved: ChimeKind = typeof kind === 'boolean' ? (kind ? 'mult' : 'pips') : kind;
-
-    this.tone({ type: 'triangle', from: hz(note), length: 0.22, gain: 0.3 });
-    this.tone({ type: 'square', from: hz(note), length: 0.07, gain: 0.07 });
-    if (resolved === 'mult') {
-      const fifth = Math.min(note + 7, CHIME_MAX_MIDI);
-      this.tone({ type: 'triangle', from: hz(fifth), at: 0.04, length: 0.24, gain: 0.2 });
-    } else if (resolved === 'xmult') {
-      const punch = Math.min(0.85, 0.55 + step * 0.025);
-      const snap = Math.min(0.35, 0.18 + step * 0.01);
-      this.tone({ type: 'sine', from: 130, to: 40, length: 0.22, gain: punch });
-      this.hiss(900, 0.06, snap);
-    }
+    this.playChime(index, kind, 0);
   }
 
   play(name: SfxName): void {
     switch (name) {
       case 'hover':
-        this.tone({ type: 'square', from: 880, length: 0.025, gain: 0.05 });
+        this.tone({ type: 'triangle', from: 660, length: 0.025, gain: 0.055 });
         break;
       case 'click':
-        this.tone({ type: 'square', from: 520, to: 260, length: 0.05, gain: 0.14 });
-        this.hiss(3200, 0.02, 0.12);
+        this.tone({ type: 'square', from: 520, to: 260, length: 0.05, gain: 0.13 });
+        this.hiss(1900, 0.02, 0.1);
         break;
       case 'denied':
         this.tone({ type: 'square', from: 160, length: 0.07, gain: 0.14 });
         this.tone({ type: 'square', from: 120, at: 0.08, length: 0.1, gain: 0.14 });
         break;
       case 'rattle':
-        for (let i = 0; i < 7; i++) {
-          this.hiss(1500 + Math.random() * 1800, 0.018, 0.22, i * 0.05 + Math.random() * 0.02);
-        }
+        this.playRattle(0);
         break;
       case 'land':
-        this.tone({ type: 'sine', from: 230 + Math.random() * 50, to: 90, length: 0.07, gain: 0.4 });
-        this.hiss(1100, 0.03, 0.25);
+        this.playLand(0);
         break;
       case 'lock':
-        this.tone({ type: 'square', from: 1250, length: 0.02, gain: 0.16 });
-        this.tone({ type: 'square', from: 780, at: 0.035, length: 0.05, gain: 0.18 });
-        this.hiss(4200, 0.03, 0.22, 0.03);
+        this.tone({ type: 'square', from: 960, length: 0.02, gain: 0.13 });
+        this.tone({ type: 'square', from: 620, at: 0.035, length: 0.05, gain: 0.16 });
+        this.hiss(2100, 0.03, 0.16, 0.03);
         break;
       case 'unlock':
         this.tone({ type: 'square', from: 700, to: 1050, length: 0.05, gain: 0.12 });
@@ -242,8 +304,7 @@ export class SoundEngine {
         this.tone({ type: 'triangle', from: 1320, at: 0.13, length: 0.2, gain: 0.22 });
         break;
       case 'coin':
-        this.tone({ type: 'square', from: 988, length: 0.06, gain: 0.13 });
-        this.tone({ type: 'square', from: 1319, at: 0.055, length: 0.2, gain: 0.13 });
+        this.playCoin(0);
         break;
       case 'crit':
         this.tone({ type: 'sine', from: 170, to: 36, length: 0.55, gain: 0.95 });
@@ -254,13 +315,14 @@ export class SoundEngine {
         for (let i = 0; i < 7; i++) {
           this.tone({
             type: 'triangle',
-            from: 1800 + Math.random() * 2600,
+            from: 1100 + Math.random() * 1200,
             at: i * 0.025,
             length: 0.12,
-            gain: 0.13,
+            gain: 0.11,
           });
         }
-        this.hiss(5200, 0.28, 0.4);
+        this.hiss(2200, 0.22, 0.28);
+        this.hiss(1400, 0.14, 0.2, 0.03);
         break;
       case 'curse':
         this.hiss(700, 0.6, 0.35);
@@ -272,7 +334,7 @@ export class SoundEngine {
         this.tone({ type: 'triangle', from: 990, at: 0.05, length: 0.14, gain: 0.2 });
         break;
       case 'buy':
-        this.play('coin');
+        this.playCoin(0);
         this.tone({ type: 'triangle', from: 1568, at: 0.13, length: 0.25, gain: 0.2 });
         break;
       case 'jam':
@@ -320,29 +382,29 @@ export class SoundEngine {
         [0, 7, 12, 14, 19].forEach((n, i) =>
           this.tone({ type: 'triangle', from: hz(67 + n), at: i * 0.06, length: 0.26, gain: 0.22 }),
         );
-        this.hiss(3800, 0.16, 0.14, 0.12);
+        this.hiss(2400, 0.16, 0.14, 0.12);
         break;
       case 'tick':
         this.tone({ type: 'triangle', from: 1100, to: 800, length: 0.018, gain: 0.035 });
         break;
       case 'forge':
         this.tone({ type: 'sine', from: 220, to: 80, length: 0.09, gain: 0.45 });
-        this.tone({ type: 'square', from: 1420, length: 0.14, gain: 0.14 });
-        this.tone({ type: 'triangle', from: 2180, length: 0.2, gain: 0.16 });
-        this.tone({ type: 'triangle', from: 3050, at: 0.01, length: 0.12, gain: 0.09 });
-        this.hiss(4800, 0.05, 0.2);
+        this.tone({ type: 'square', from: 980, length: 0.14, gain: 0.11 });
+        this.tone({ type: 'triangle', from: 1480, length: 0.2, gain: 0.14 });
+        this.tone({ type: 'triangle', from: 2120, at: 0.01, length: 0.12, gain: 0.07 });
+        this.hiss(2200, 0.05, 0.16);
         break;
       case 'heat':
-        [1200, 2000, 3200, 4400].forEach((freq, i) => this.hiss(freq, 0.08, 0.16, i * 0.045));
+        [900, 1400, 1900, 2400].forEach((freq, i) => this.hiss(freq, 0.08, 0.14, i * 0.045));
         this.tone({ type: 'sawtooth', from: 180, to: 420, length: 0.22, gain: 0.07 });
         break;
       case 'bribe':
-        this.play('coin');
+        this.playCoin(0);
         this.tone({ type: 'triangle', from: 220, to: 130, at: 0.1, length: 0.22, gain: 0.24 });
         break;
       case 'skip':
         this.hiss(900, 0.08, 0.18);
-        this.hiss(2400, 0.09, 0.16, 0.04);
+        this.hiss(2200, 0.09, 0.15, 0.04);
         this.tone({ type: 'triangle', from: 280, to: 640, length: 0.12, gain: 0.14 });
         break;
       case 'stash':
@@ -352,6 +414,95 @@ export class SoundEngine {
           this.tone({ type: 'triangle', from: hz(76 + n), at: 0.12 + i * 0.055, length: 0.18, gain: 0.18 }),
         );
         break;
+    }
+  }
+
+  private playChime(index: number, kind: boolean | ChimeKind, offset: number): void {
+    const step = Math.max(0, Math.floor(index));
+    const clamped = Math.min(step, CHIME_STEPS - 1);
+    const note = Math.min(
+      CHIME_ROOT + 12 * Math.floor(clamped / PENTATONIC.length) + PENTATONIC[clamped % PENTATONIC.length]!,
+      CHIME_MAX_MIDI,
+    );
+    const resolved: ChimeKind = typeof kind === 'boolean' ? (kind ? 'mult' : 'pips') : kind;
+    const over = step >= CHIME_STEPS;
+    const breathe = over ? (step % 2 === 0 ? 1 : 0.84) : 1;
+
+    this.tone({ type: 'triangle', from: hz(note), at: offset, length: 0.22, gain: 0.3 * breathe });
+    this.tone({ type: 'square', from: hz(note), at: offset, length: 0.07, gain: 0.07 * breathe });
+    if (over) {
+      // Keep long combos alive without pushing above the ceiling.
+      const lowNote = step % 2 === 0 ? note - 12 : note - 17;
+      this.tone({ type: 'triangle', from: hz(lowNote), at: offset + 0.02, length: 0.24, gain: 0.14 });
+    }
+    if (resolved === 'mult') {
+      const fifth = note + 7 <= CHIME_MAX_MIDI ? note + 7 : note - 5;
+      this.tone({ type: 'triangle', from: hz(fifth), at: offset + 0.04, length: 0.24, gain: 0.2 * breathe });
+    } else if (resolved === 'xmult') {
+      const punch = Math.min(0.85, 0.55 + step * 0.025);
+      const snap = Math.min(0.35, 0.18 + step * 0.01);
+      this.tone({ type: 'sine', from: 130, to: 40, at: offset, length: 0.22, gain: punch });
+      this.hiss(900, 0.06, snap, offset);
+    }
+  }
+
+  private playRattle(offset: number): void {
+    for (let i = 0; i < 4; i++) {
+      this.hiss(1100 + Math.random() * 1000, 0.02, 0.18, offset + i * 0.032 + Math.random() * 0.012);
+    }
+  }
+
+  private playLand(offset: number): void {
+    const pitch = 0.88 + Math.random() * 0.24;
+    const bounce = 0.038 + Math.random() * 0.016;
+    this.tone({ type: 'triangle', from: 240 * pitch, to: 95 * pitch, at: offset, length: 0.055, gain: 0.34 });
+    this.hiss(950 * pitch, 0.02, 0.16, offset);
+    this.tone({ type: 'triangle', from: 290 * pitch, to: 120 * pitch, at: offset + bounce, length: 0.04, gain: 0.2 });
+    this.hiss(1250 * pitch, 0.015, 0.1, offset + bounce);
+  }
+
+  private playCoin(offset: number): void {
+    this.tone({ type: 'square', from: 988, at: offset, length: 0.06, gain: 0.13 });
+    this.tone({ type: 'square', from: 1319, at: offset + 0.055, length: 0.2, gain: 0.13 });
+  }
+
+  private isHidden(): boolean {
+    return typeof document !== 'undefined' && Boolean(document.hidden);
+  }
+
+  private safeResume(ctx: AudioContext): void {
+    if (this.disposed || this.isHidden()) return;
+    const state: string = ctx.state;
+    if (state !== 'suspended' && state !== 'interrupted') return;
+    const now = Date.now();
+    if (this.resuming && now - this.lastResumeAt < RESUME_COOLDOWN_MS) return;
+    this.resuming = true;
+    this.lastResumeAt = now;
+    try {
+      const pending = ctx.resume();
+      if (pending && typeof pending.then === 'function') {
+        void pending.then(
+          () => {
+            this.resuming = false;
+          },
+          () => {
+            this.resuming = false;
+          },
+        );
+      } else {
+        this.resuming = false;
+      }
+    } catch {
+      this.resuming = false;
+    }
+  }
+
+  private safeSuspend(ctx: AudioContext): void {
+    if (this.disposed || ctx.state === 'closed') return;
+    try {
+      swallow(ctx.suspend());
+    } catch {
+      // Ignore suspend failures when the browser already paused the tab.
     }
   }
 
