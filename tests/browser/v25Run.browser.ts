@@ -135,6 +135,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     await see(p, 'NOT PLAYED YET');
     await p.tap(DAILY_BUTTON, 700);
     const card = await see(p, 'PLAY DAILY');
+    expect(card).toContain('NEW RUN');
     expect(card).toContain(DECKS[deck].name.toUpperCase());
     await p.shot('daily_card');
     await p.tap(START_RUN, 900);
@@ -165,6 +166,11 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     const menu = await see(p, 'STREAK 2');
     expect(menu.some((line) => line.startsWith('BEST '))).toBe(true);
     await p.shot('daily_menu');
+    // The run just saved would be lost. The screen says so.
+    await p.tap(DAILY_BUTTON, 700);
+    await see(p, 'ENDS YOUR SAVED RUN');
+    await fits(p);
+    await p.shot('daily_card_saved_run');
   });
 
   /** Reloads and continues. The saved run and the words on the screen must be what they were. */

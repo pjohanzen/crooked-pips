@@ -43,11 +43,14 @@ export class NewRunScene implements Scene {
   private swiping = false;
   /** Read once per frame, so the Daily on screen is the one that starts, also at midnight. */
   private today = dailyKey(new Date());
+  /** Starting any run drops the saved one, which is easy to forget on the way to the Daily. */
+  private readonly hasRun: boolean;
 
   constructor(
     private readonly game: Game,
     private choice: RunChoice = 'street_hustler',
   ) {
+    this.hasRun = game.save.loadRun() !== null;
     this.page = Math.floor(CHOICES.indexOf(choice) / PER_PAGE);
     game.ui.focusId = `deck-${choice}`;
   }
@@ -68,7 +71,7 @@ export class NewRunScene implements Scene {
 
     drawBackground(ui, 'bg_navy_diamond_tile');
     drawFrameBands(ui);
-    ui.text('NEW RUN', 160, 7, { align: 'center', color: C.goldHi });
+    ui.text(this.hasRun ? 'NEW RUN ^r· ENDS YOUR SAVED RUN' : 'NEW RUN', 160, 7, { align: 'center', color: C.goldHi });
     ui.text(`${this.page + 1}/${PAGES}`, 299, 7, { align: 'right', color: C.slate300 });
     const first = this.page * PER_PAGE;
     CHOICES.slice(first, first + PER_PAGE).forEach((choice, i) => this.drawCard(ui, choice, cardX(i), tapped));

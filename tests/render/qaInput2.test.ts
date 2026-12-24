@@ -144,6 +144,7 @@ function makeHarness() {
       configure: vi.fn(),
     };
     const save = {
+      loadRun: () => null,
       saveRun: vi.fn(),
       saveSettings: vi.fn(),
       saveProfile: vi.fn(),
