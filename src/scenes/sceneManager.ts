@@ -73,6 +73,7 @@ export class SceneManager {
     const { ui, input, host } = this.game;
     // Also in the frame the next scene appears: it was typed while the old one was going.
     if (this.wiping === 'out') input.drop();
+    input.tapNow = null;
     this.updateWipe(dt);
     if (!this.hasOverlay) this.scene?.update(dt);
 

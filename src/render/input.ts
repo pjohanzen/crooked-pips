@@ -1,4 +1,5 @@
 import type { CanvasHost } from './canvasHost';
+import type { Rect } from './tooltipRenderer';
 
 export interface KeyPress {
   key: string;
@@ -12,6 +13,9 @@ interface PointerStep {
   press: boolean;
   run: () => void;
 }
+
+const inside = ({ x, y, w, h }: Rect, p: { x: number; y: number }): boolean =>
+  p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
 
 /** Collects DOM events between frames. The frame loop reads them, then calls endFrame. */
 export class Input {
@@ -32,6 +36,12 @@ export class Input {
   /** Asked first about every press, in window coordinates. Returns true to keep it, and its release, from the game. */
   claim: ((clientX: number, clientY: number) => boolean) | null = null;
   private claimedId: number | null = null;
+  /**
+   * Runs during the event that ends a tap on `rect`, before any frame sees it. Safari lets a page copy text
+   * only then. The scene on screen sets it again every frame.
+   */
+  tapNow: { rect: Rect; run: () => void } | null = null;
+  private downAt = { x: -1, y: -1 };
   private left = false;
   private readonly heldKeys = new Set<string>();
 
@@ -81,14 +91,24 @@ export class Input {
         this.claimedId = e.pointerId;
         return;
       }
-      if (e.button === 0) canvas.setPointerCapture(e.pointerId);
+      if (e.button === 0) {
+        canvas.setPointerCapture(e.pointerId);
+        this.downAt = host.toLogical(e.clientX, e.clientY);
+      }
       press(e);
     });
     canvas.addEventListener('touchstart', () => onGesture(), { passive: true });
     canvas.addEventListener('touchend', () => onGesture(), { passive: true });
     canvas.addEventListener('pointerup', (e) => {
-      if (this.isClaimed(e)) this.claimedId = null;
-      else release(e);
+      if (this.isClaimed(e)) {
+        this.claimedId = null;
+        return;
+      }
+      release(e);
+      const { tapNow, downAt } = this;
+      if (e.button === 0 && tapNow && inside(tapNow.rect, downAt) && inside(tapNow.rect, host.toLogical(e.clientX, e.clientY))) {
+        tapNow.run();
+      }
     });
     canvas.addEventListener('pointercancel', () => {
       this.claimedId = null;

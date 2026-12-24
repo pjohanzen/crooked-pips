@@ -19,10 +19,10 @@ export interface RunHost {
 }
 
 /** The screen that matches a run's phase, for new, resumed and continuing runs alike. */
-export function openRun(game: Game, run: RunState, fresh = false): Scene {
+export function openRun(game: Game, run: RunState): Scene {
   switch (run.phase) {
     case 'stage':
-      return new PreRoundScene(game, run, fresh);
+      return new PreRoundScene(game, run);
     case 'shop':
       return new ShopScene(game, run);
     case 'victory':
@@ -30,7 +30,7 @@ export function openRun(game: Game, run: RunState, fresh = false): Scene {
       return new SummaryScene(game, run);
     case 'playing':
     case 'round_clear':
-      return new GameplayScene(game, run, fresh);
+      return new GameplayScene(game, run);
   }
 }
 
@@ -59,5 +59,5 @@ export function quickRestart(game: Game, run: RunState): void {
 function deal(game: Game, options: NewRunOptions): void {
   const run = createRun(options);
   game.commit(run);
-  game.scenes.go(() => openRun(game, run, true));
+  game.scenes.go(() => openRun(game, run));
 }

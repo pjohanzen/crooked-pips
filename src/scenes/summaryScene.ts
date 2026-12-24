@@ -47,6 +47,8 @@ export class SummaryScene implements Scene {
   private readonly stats: RunSummaryStats;
   private readonly rows: Row[];
   private copy: { label: string; until: number } | null = null;
+  /** The copy a tap has already made. The click that follows in the next frame reports it. */
+  private copying: Promise<boolean> | null = null;
 
   constructor(
     private readonly game: Game,
@@ -166,9 +168,13 @@ export class SummaryScene implements Scene {
     const { run, game } = this;
     const label = this.copy && ui.time < this.copy.until ? this.copy.label : 'COPY SEED';
     // No tooltip: it would cover the seed, which must stay readable when copying fails.
-    const copy = ui.button('seed', label, 226, 124, 78, 'slate');
+    const rect = { x: 226, y: 124, w: 78, h: 18 };
+    const copy = ui.button('seed', label, rect.x, rect.y, rect.w, 'slate');
+    ui.input.tapNow = { rect, run: () => (this.copying = copyText(run.seed)) };
     if (copy.clicked) {
-      void copyText(run.seed).then((done) => {
+      const copying = this.copying ?? copyText(run.seed);
+      this.copying = null;
+      void copying.then((done) => {
         this.copy = { label: done ? 'COPIED!' : 'COPY FAILED', until: ui.time + COPIED_MS };
       });
     }

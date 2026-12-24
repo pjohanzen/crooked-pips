@@ -172,7 +172,6 @@ export class GameplayScene implements Scene {
   constructor(
     private readonly game: Game,
     run: RunState,
-    _fresh: boolean,
   ) {
     this.run = run;
     this.view = run;

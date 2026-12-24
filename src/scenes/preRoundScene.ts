@@ -71,7 +71,6 @@ export class PreRoundScene implements Scene {
   constructor(
     private readonly game: Game,
     private run: RunState,
-    private readonly fresh = false,
   ) {
     this.restart = new HoldRestart(game);
     game.ui.focusId = 'play';
@@ -329,7 +328,7 @@ export class PreRoundScene implements Scene {
     this.run = state;
     this.game.commit(state, events);
     this.game.audio.play('rattle');
-    this.game.scenes.go(() => openRun(this.game, state, this.fresh));
+    this.game.scenes.go(() => openRun(this.game, state));
   }
 
   private skipRound(): void {

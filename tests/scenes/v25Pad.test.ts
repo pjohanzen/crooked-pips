@@ -77,7 +77,7 @@ function boot(run: RunState, profile: { onboardingDone: boolean } = { onboarding
     for (const fn of typed) fn({ key: name, shiftKey: false, repeat: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {} });
     frames(3);
   };
-  game.scenes.go(() => new GameplayScene(game, run, false));
+  game.scenes.go(() => new GameplayScene(game, run));
   frames(30);
   return { game, ui, audio, save, texts, frames, pad, key, latest: () => latest };
 }
@@ -118,7 +118,7 @@ describe('the gamepad on the table', () => {
   it('carries a relic from its row and from its pop-up, and the focus goes with it', () => {
     const t = boot(table());
     t.pad('ArrowUp');
-    for (const step of ['ArrowUp', 'ArrowUp']) t.pad(step);
+    for (const step of ['ArrowUp', 'ArrowUp', 'ArrowLeft', 'ArrowLeft']) t.pad(step);
     expect(t.ui.focusId).toBe('relic0');
     t.pad(']');
     expect(ids(t.latest().relics)).toEqual(['crown', 'lucky_penny', 'scales']);
