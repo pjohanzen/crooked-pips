@@ -30,10 +30,15 @@ async function bundleWorker(): Promise<URL> {
   return new URL(`data:text/javascript,${encodeURIComponent(bundle.output[0].code)}`);
 }
 
-/** Plays `runs` seeded runs per deck and stake across all but one core. The results do not depend on the cores. */
-export async function simulate(stakes: readonly StakeId[], runs: number): Promise<Cell[]> {
+/** Plays `runs` seeded runs per deck and stake across `cores`. The results do not depend on the cores. */
+export async function simulate(
+  stakes: readonly StakeId[],
+  runs: number,
+  decks: readonly DeckId[] = DECK_ORDER,
+  cores = Math.max(1, availableParallelism() - 1),
+): Promise<Cell[]> {
   const cells = stakes.flatMap((stake) =>
-    DECK_ORDER.map((deck): Cell => ({ deck, stake, wins: 0, rate: 0, reached: Array(8).fill(0), best: 0 })),
+    decks.map((deck): Cell => ({ deck, stake, wins: 0, rate: 0, reached: Array(8).fill(0), best: 0 })),
   );
   const jobs = Array.from({ length: runs }, (_, i) =>
     cells.map((cell) => ({ cell, job: { deck: cell.deck, stake: cell.stake, seed: `SIM${i}` } satisfies SimJob })),
@@ -66,7 +71,7 @@ export async function simulate(stakes: readonly StakeId[], runs: number): Promis
       });
       step();
     });
-  await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 1) }, work));
+  await Promise.all(Array.from({ length: cores }, work));
 
   for (const cell of cells) cell.rate = cell.wins / runs;
   return cells;

@@ -60,7 +60,6 @@ const rankOf = (id: RelicId): number => {
 };
 
 const value = (s: RunState, dice: Die[]): number => {
-  const hand = evaluateHand(dice);
   const bossRule = bossFor(s);
   return scoreHand({
     dice,
@@ -73,7 +72,8 @@ const value = (s: RunState, dice: Die[]): number => {
     boss: bossRule !== null,
     bossRule,
     firstHand: s.ranksThisRound.length === 0,
-    repeat: hand !== null && s.ranksThisRound.includes(hand.rank),
+    // Only this rule asks, and this runs hundreds of times per roll.
+    repeat: bossRule === 'boss_no_repeats' && s.ranksThisRound.includes(evaluateHand(dice)!.rank),
     bribed: s.heat.bribed,
     random: () => 1,
   }).total;

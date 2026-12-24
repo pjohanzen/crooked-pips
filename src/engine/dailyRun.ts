@@ -107,11 +107,10 @@ export function parseDaily(raw: unknown): DailyRunState {
   }
   records.sort(byNewest);
 
-  const lastPlayed = isDailyKey(data.lastPlayed) ? data.lastPlayed : null;
-  const dailyStreak =
-    lastPlayed !== null && isCount(data.dailyStreak) && Number.isInteger(data.dailyStreak)
-      ? data.dailyStreak
-      : 0;
+  const streak = isCount(data.dailyStreak) && Number.isInteger(data.dailyStreak) ? data.dailyStreak : 0;
+  // One without the other is damage. Starting over beats a day that no longer counts.
+  const lastPlayed = streak > 0 && isDailyKey(data.lastPlayed) ? data.lastPlayed : null;
+  const dailyStreak = lastPlayed === null ? 0 : streak;
 
   return {
     records: records.slice(0, MAX_DAILY_RECORDS),
@@ -143,7 +142,7 @@ export function recordDaily(daily: DailyRunState, run: RunState): DailyRunState 
         bestScore: run.stats.totalScore,
         cleared: run.won,
         roundReached: run.round,
-        attempts: newAttempt ? 1 : 0,
+        attempts: 1,
       };
 
   const records = [...daily.records.filter((r) => r.date !== key), updated]

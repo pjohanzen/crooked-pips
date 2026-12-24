@@ -132,7 +132,8 @@ export function createRun({ seed, deck, stake, relicPool: pool, daily = null }: 
     nextDieId: 1,
     relics: def.relics.map((id, i) => createRelic(i + 1, id)),
     nextRelicUid: def.relics.length + 1,
-    relicPool: [...(pool ?? RELIC_ORDER)],
+    // A Daily is the same run for everybody, whatever they have unlocked.
+    relicPool: [...((daily === null ? pool : null) ?? RELIC_ORDER)],
     cheats: [...def.cheats],
     handLevels: perHand(1),
     heat: createHeat(),
@@ -220,6 +221,7 @@ function clearHandEffects(state: RunState): void {
   state.paradoxMult = 0;
   state.rolled = false;
   state.rerollsUsed = 0;
+  if (state.dice.length === 0) lendDie(state);
 }
 
 function openStage(state: RunState, round: number): GameEvent[] {
@@ -246,16 +248,17 @@ function cursesPerHand(state: RunState): number {
   return bossFor(state) === 'boss_croupier_curse' ? 1 : 0;
 }
 
+/** Every die shattered. The House lends one so the run can still be played out. */
+function lendDie(state: RunState): void {
+  withRng(state, 'roll', (rng) => {
+    const die = createDie(state.nextDieId++, 'ivory');
+    die.next = rollSlot(rng, die, state.relics);
+    state.dice.push(die);
+  });
+}
+
 function startHand(state: RunState): GameEvent[] {
   clearHandEffects(state);
-  if (state.dice.length === 0) {
-    // Every die shattered. The House lends one so the run can still be played out.
-    withRng(state, 'roll', (rng) => {
-      const die = createDie(state.nextDieId++, 'ivory');
-      die.next = rollSlot(rng, die, state.relics);
-      state.dice.push(die);
-    });
-  }
   state.rerollsLeft = rerollsPerHand(state) + state.bonusRerollsNext;
   state.bonusRerollsNext = 0;
 
@@ -431,6 +434,12 @@ function toggleLock(state: RunState, dieId: number): GameEvent[] {
   return [{ type: 'locked', dieId, magnet }];
 }
 
+const isFirstHand = (state: RunState): boolean => state.ranksThisRound.length === 0;
+
+/** Cold Start: nothing a relic does on Keep happens on the first hand of the round. */
+export const relicsAsleep = (state: RunState): boolean =>
+  bossFor(state) === 'boss_cold_start' && isFirstHand(state);
+
 function scoreInput(state: RunState, random: () => number): ScoreResult {
   const hand = evaluateHand(state.dice);
   const bossRule = bossFor(state);
@@ -444,7 +453,7 @@ function scoreInput(state: RunState, random: () => number): ScoreResult {
     heat: state.heat.value,
     boss: bossRule !== null,
     bossRule,
-    firstHand: state.ranksThisRound.length === 0,
+    firstHand: isFirstHand(state),
     repeat: hand !== null && state.ranksThisRound.includes(hand.rank),
     bribed: state.heat.bribed,
     random,
@@ -455,6 +464,7 @@ function keep(state: RunState): GameEvent[] {
   if (state.phase !== 'playing') return denied('Not now');
   if (!state.rolled) return denied('Roll first');
 
+  const asleep = relicsAsleep(state);
   const goalBefore = state.goal;
   const tierAtKeep = heatTier(state.heat.value);
   const result = withRng(state, 'luck', (rng) => scoreInput(state, () => rng.next()));
@@ -478,7 +488,7 @@ function keep(state: RunState): GameEvent[] {
   stats.handCounts[result.rank]++;
   state.ranksThisRound.push(result.rank);
   if (isStraight) stats.straights++;
-  if (result.total > stats.bestScore) {
+  if (result.total > stats.bestScore || stats.bestRank === null) {
     stats.bestScore = result.total;
     stats.bestRank = result.rank;
   }
@@ -490,17 +500,17 @@ function keep(state: RunState): GameEvent[] {
 
   const events: GameEvent[] = [{ type: 'scored', result, score: state.score }];
 
-  if (result.shatteredIds.length > 0) {
+  if (result.shatteredIds.length > 0 && !asleep) {
     events.push(...growIfActive(state, 'blood_ledger', result.shatteredIds.length));
   }
-  if (isStraight) {
+  if (isStraight && !asleep) {
     events.push(...growIfActive(state, 'straight_shooter'));
   }
-  if (sweep) {
+  if (sweep && !asleep) {
     events.push(...growIfActive(state, 'double_down_coin'));
   }
 
-  if (hasRelic(state.relics, 'glass_foundry') && permanentShattered.length > 0) {
+  if (hasRelic(state.relics, 'glass_foundry') && permanentShattered.length > 0 && !asleep) {
     withRng(state, 'roll', (rng) => {
       for (let i = 0; i < permanentShattered.length; i++) {
         state.gold += GLASS_FOUNDRY_PAYOUT;
@@ -529,7 +539,7 @@ function keep(state: RunState): GameEvent[] {
   );
 
   if (cleared) {
-    if (hasRelic(state.relics, 'steel_press')) {
+    if (hasRelic(state.relics, 'steel_press') && !asleep) {
       for (const die of state.dice) {
         if (die.locked && !die.temp && faceMaterial(die) === 'steel') {
           die.steelGrowth = Math.round((die.steelGrowth + STEEL_PRESS_GROWTH) * 100) / 100;
