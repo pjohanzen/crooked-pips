@@ -1,9 +1,22 @@
-import { pipValue } from '../../src/engine/catalog';
-import { rollSlot, showSlot } from '../../src/engine/dice';
+import { bossFor } from '../../src/engine/bosses';
+import { bagSize, pipValue } from '../../src/engine/catalog';
+import { FACE_SLOTS, rollSlot, showSlot } from '../../src/engine/dice';
+import { forgeBlocker } from '../../src/engine/diceForge';
+import { evaluateHand } from '../../src/engine/hands';
 import { Rng, hashSeed } from '../../src/engine/rng';
 import { applyAction, createRun, rollBlocker } from '../../src/engine/runMachine';
 import { scoreHand } from '../../src/engine/scoring';
-import type { DeckId, Die, RelicId, RunAction, RunState, StakeId } from '../../src/types';
+import type {
+  DeckId,
+  Die,
+  FaceSlot,
+  ForgeOp,
+  PipFace,
+  RelicId,
+  RunAction,
+  RunState,
+  StakeId,
+} from '../../src/types';
 
 const SAMPLES = 6;
 
@@ -46,8 +59,9 @@ const rankOf = (id: RelicId): number => {
   return idx < 0 ? TASTE.length : idx;
 };
 
-const value = (s: RunState, dice: Die[]): number =>
-  scoreHand({
+const value = (s: RunState, dice: Die[]): number => {
+  const bossRule = bossFor(s);
+  return scoreHand({
     dice,
     relics: s.relics,
     handLevels: s.handLevels,
@@ -55,10 +69,53 @@ const value = (s: RunState, dice: Die[]): number =>
     paradoxMult: s.paradoxMult,
     gold: s.gold,
     heat: s.heat.value,
-    boss: false,
+    boss: bossRule !== null,
+    bossRule,
+    firstHand: s.ranksThisRound.length === 0,
+    // Only this rule asks, and this runs hundreds of times per roll.
+    repeat: bossRule === 'boss_no_repeats' && s.ranksThisRound.includes(evaluateHand(dice)!.rank),
     bribed: s.heat.bribed,
     random: () => 1,
   }).total;
+};
+
+/** Carves the lowest side of the die with the most equal numbered sides into that value. */
+function pickFreeForge(dice: readonly Die[]): ForgeOp | null {
+  let best: { die: Die; target: PipFace; count: number; slot: FaceSlot } | null = null;
+  for (const die of dice) {
+    if (die.temp || die.hexedFrom) continue;
+    const counts = new Map<PipFace, number>();
+    for (const f of die.faces) {
+      if (f.value !== 'special') counts.set(f.value, (counts.get(f.value) ?? 0) + 1);
+    }
+    let target: PipFace = 6;
+    let count = 0;
+    for (const [face, n] of counts) {
+      if (n > count || (n === count && face > target)) {
+        target = face;
+        count = n;
+      }
+    }
+    let lowestSlot: FaceSlot | null = null;
+    let lowestVal = Infinity;
+    for (const slot of FACE_SLOTS) {
+      const f = die.faces[slot];
+      if (f.value === 'special' || f.value === target) continue;
+      if (f.value < lowestVal) {
+        const op: ForgeOp = { kind: 'carve', dieId: die.id, slot, value: target };
+        if (forgeBlocker(die, op) === null) {
+          lowestVal = f.value;
+          lowestSlot = slot;
+        }
+      }
+    }
+    if (lowestSlot === null) continue;
+    if (!best || count > best.count || (count === best.count && target > best.target)) {
+      best = { die, target, count, slot: lowestSlot };
+    }
+  }
+  return best ? { kind: 'carve', dieId: best.die.id, slot: best.slot, value: best.target } : null;
+}
 
 /**
  * Picks the lock set with the best sampled score one reroll ahead. Every lock set is judged on the
@@ -119,7 +176,11 @@ export function play(deck: DeckId, stake: StakeId, seed: string): PlayResult {
       if (shop.playbooks.length > 0 && s.gold >= shop.playbooks[0]!.price) {
         act({ type: 'BUY_PLAYBOOK', index: 0 });
       }
-      if (s.dice.length < 5) {
+      while (s.forge && s.forge.free > 0) {
+        const op = pickFreeForge(s.dice);
+        if (!op || !act({ type: 'FORGE', op })) break;
+      }
+      if (s.dice.length < bagSize(s.deck)) {
         act({ type: 'BUY_DIE', dieId: null });
       } else {
         const plain = s.dice.find((d) => d.material === 'ivory');

@@ -136,6 +136,11 @@ export function heatFromCheat(state: RunState, rng: Rng): GameEvent[] {
   return raiseHeat(state, HEAT_CHEAT_GAIN, 'cheat', rng);
 }
 
+/** Call when a boss rule raises Heat (e.g. Hot Table reroll). Keeps the hand honest. */
+export function heatFromBoss(state: RunState, amount: number, rng: Rng): GameEvent[] {
+  return raiseHeat(state, amount, 'boss', rng);
+}
+
 export interface HandHeat {
   modifiedFaces: number;
   triggers: number;

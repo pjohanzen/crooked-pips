@@ -231,6 +231,7 @@ export function forge(state: RunState, op: ForgeOp): GameEvent[] {
     if (state.forge!.free <= 0) state.forge = null;
   }
   applyForge(die, op);
+  state.stats.forges += 1;
   return [{ type: 'forged', kind: op.kind, dieId: op.dieId, cost }];
 }
 

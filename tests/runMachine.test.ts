@@ -29,7 +29,7 @@ const atRound = (state: RunState, round: number): RunState => {
 
 describe('new runs', () => {
   it('set up the four decks', () => {
-    expect(start('street_hustler')).toMatchObject({ gold: 6, cheats: ['mercury_vial'], relics: [] });
+    expect(start('street_hustler')).toMatchObject({ gold: 10, cheats: ['mercury_vial'], relics: [] });
     expect(relicIds(start('heavy_metal'))).toEqual(['padlock']);
     expect(start('heavy_metal')).toMatchObject({ gold: 4, cheats: [] });
     expect(materials(start('heavy_metal'))).toEqual(['ivory', 'ivory', 'ivory', 'steel', 'steel']);
@@ -180,7 +180,15 @@ describe('keeping a hand', () => {
     const stacked = previewHand(rolledRun(tray, { relics: relics('crown', 'scales') }));
     expect(plain).toMatchObject({ rank: 'four_kind', name: 'Four of a Kind' });
     expect(stacked).toEqual(plain);
-    expect(Object.keys(plain!).sort()).toEqual(['level', 'mult', 'name', 'pips', 'rank', 'scoringIds']);
+    expect(Object.keys(plain!).sort()).toEqual([
+      'level',
+      'mult',
+      'name',
+      'pips',
+      'rank',
+      'repeat',
+      'scoringIds',
+    ]);
   });
 
   it('carries mint clover rerolls into the next hand', () => {
