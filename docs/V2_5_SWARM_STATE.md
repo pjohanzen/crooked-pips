@@ -1,0 +1,53 @@
+# Crooked Pips V2.5: swarm state
+
+Spec: [V2_5_SPEC.md](V2_5_SPEC.md). Branch: `feat/crooked-pips-v2.5`, from `feat/crooked-pips-v2` at `77726c6`. Orchestrator: Opus 5.6 (Extra High).
+
+**Status: IN_PROGRESS**
+
+**To resume:** read this file, `git branch`, `git status` and `git worktree list`. Skip every milestone marked `COMPLETED`, continue at the first one that is not.
+
+| Milestone | Status | Commit |
+|---|---|---|
+| M0 Branch, audit of `b1eb4a9`, frozen types | IN_PROGRESS | |
+| M1 Engine and audio (A, B, C), cross-QA, balance | - | |
+| M2 Scenes and itch build (D, E, F) | - | |
+| M3 Browser QA, nested subpath | - | |
+
+## Model Health
+
+Times are local (UTC+8). Update on every usage limit, re-check a model after its reset.
+
+| Model | Status | Cooldown until | Last error |
+|---|---|---|---|
+| Opus 5.6 | ACTIVE | - | none |
+| Gemini Neon (every level: one shared quota) | ACTIVE | - | none in this run |
+| Gemini Helium | not used yet | - | none |
+
+## Model routing
+
+| Task | Ran on | Outcome |
+|---|---|---|
+| Spec, frozen types and catalog, merges, balance, gates | Opus 5.6 Extra High | running |
+| Audit of `b1eb4a9` | Neon High, because the orchestrator wrote that commit | running |
+
+## Decisions
+
+Points the spec leaves open, or where it meets the code as it is.
+
+- **Repository place.** The spec expects it outside Documents. It was still there at the start, with the user's dev server and this T3 project pointing at it, so it was not moved. Builds that tests rely on go to temporary folders, because iCloud renamed files in `dist/` before.
+- **The 14 old worktrees** were removed after checking that each was merged and clean. Their branches remain.
+- **Default base path.** The spec says the default build uses root-relative paths. It already used `./`, and every asset already goes through `BASE_URL`. The spec's setting is applied as written: `/` normally, `./` for itch.
+- **Boss order** is a shuffle of all ten rules, drawn once per run from a random stream of its own: rounds 4, 6, 8, 11, 14 and so on take the next one. None repeats before the eleventh boss.
+- **Saves** are schema 3. Version 2 runs are carried over: they get a boss order, keep the boss of a round that has begun, and a skippable round 6 loses its skip tag.
+- **Deck unlocks** use feats that exist already (`four_faces`, a win on Mint or higher, `high_roller`), so players who have done it get the deck at once.
+- **Daily** offers all 30 relics to everybody, so that the same day is the same run for all.
+- **Skull Curse** is the display name of `boss_croupier_curse`: "Croupier's" is too wide for the shop's boss box.
+
+## Gate results
+
+## Defects
+
+| # | Found by | Severity | Defect | Status |
+|---|---|---|---|---|
+
+## Quota log

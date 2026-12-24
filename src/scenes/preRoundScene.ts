@@ -1,12 +1,13 @@
 import type { Mood } from '../audio/soundEngine';
+import { bossFor } from '../engine/bosses';
 import {
   BOSSES,
   CHEATS,
   HANDS,
-  HANDS_PER_ROUND,
   STAKES,
   TAGS,
   TOTAL_ROUNDS,
+  handsPerRound,
   roundDef,
 } from '../engine/catalog';
 import { heatMult, heatTier } from '../engine/heat';
@@ -16,7 +17,7 @@ import { formatCompact } from '../render/numberFormat';
 import { C, type PaletteColor } from '../render/palette';
 import type { ToastItem } from '../render/toastOverlay';
 import type { Ui } from '../render/ui';
-import type { GameEvent, HeatTier, RunAction, RunState } from '../types';
+import type { BossRuleId, GameEvent, HeatTier, RunAction, RunState } from '../types';
 import { type RunHost, openRun } from './flow';
 import { BagOverlay, ForgeOverlay } from './forgeModal';
 import type { Game } from './game';
@@ -91,7 +92,7 @@ export class PreRoundScene implements Scene {
     drawBackground(ui, ACT_TILES[def.act]);
 
     this.drawHeader(ui, def.act);
-    this.drawRoundCard(ui, def.boss);
+    this.drawRoundCard(ui, bossFor(this.run));
     this.drawSkipCard(ui);
     this.drawActions(ui);
     this.drawBottomStrip(ui);
@@ -137,7 +138,7 @@ export class PreRoundScene implements Scene {
     if (gear.clicked) this.game.scenes.open(new PauseOverlay(this.game, this.run));
   }
 
-  private drawRoundCard(ui: Ui, bossId: ReturnType<typeof roundDef>['boss']): void {
+  private drawRoundCard(ui: Ui, bossId: BossRuleId | null): void {
     const x = 10;
     const y = 27;
     const w = 146;
@@ -198,7 +199,7 @@ export class PreRoundScene implements Scene {
   private drawRoundCounts(ui: Ui, x: number, y: number): void {
     const rerolls = rerollsPerHand(this.run);
     ui.sprite('icon_heart_full', x, y - 2);
-    ui.text(`${HANDS_PER_ROUND} HANDS`, x + 13, y + 1, { color: C.bone100 });
+    ui.text(`${handsPerRound(this.run.deck)} HANDS`, x + 13, y + 1, { color: C.bone100 });
     ui.sprite('icon_die_mini', x + 64, y - 2);
     ui.text(`${rerolls} REROLLS`, x + 77, y + 1, { color: C.bone100 });
   }

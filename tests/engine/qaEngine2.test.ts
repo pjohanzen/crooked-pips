@@ -266,7 +266,7 @@ describe('8. stakes, flow, and wrong-phase rejection matrix', () => {
     // Endless boss every 3rd round (R11, R14, R17, R20) and non-boss rounds skippable
     for (let r = 9; r <= 20; r++) {
       const isBoss = (r - 11) >= 0 && (r - 11) % 3 === 0;
-      expect(roundDef(r).boss !== null).toBe(isBoss);
+      expect(roundDef(r).boss).toBe(isBoss);
     }
   });
 

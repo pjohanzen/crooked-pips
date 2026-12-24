@@ -121,25 +121,25 @@ describe('stage flow and skip rules', () => {
     expect(nextStage.events).toEqual([{ type: 'stage_opened', round: 2 }]);
   });
 
-  it('denies skipping boss rounds (4 and 8) and allows skipping round 6', () => {
+  it('denies skipping boss rounds (4, 6 and 8) and allows skipping round 7', () => {
     const openRoundStage = (round: number): RunState => {
       const s = run({ phase: 'shop', round: round - 1, shop: shopState() });
       return applyAction(s, { type: 'NEXT_ROUND' }).state;
     };
 
-    for (const bossRound of [4, 8]) {
+    for (const bossRound of [4, 6, 8]) {
       const stage = openRoundStage(bossRound);
-      expect(roundDef(bossRound).boss).not.toBeNull();
+      expect(roundDef(bossRound).boss).toBe(true);
       expect(stage.stage).toEqual({ tag: null });
       const res = applyAction(stage, { type: 'SKIP_ROUND' });
       expect(res.events[0]).toEqual({ type: 'denied', reason: 'Bosses cannot be skipped' });
     }
 
-    const r6 = openRoundStage(6);
-    expect(roundDef(6).boss).toBeNull();
-    expect(r6.stage?.tag).not.toBeNull();
-    const skipped = applyAction(r6, { type: 'SKIP_ROUND' });
-    expect(skipped.state.round).toBe(7);
+    const r7 = openRoundStage(7);
+    expect(roundDef(7).boss).toBe(false);
+    expect(r7.stage?.tag).not.toBeNull();
+    const skipped = applyAction(r7, { type: 'SKIP_ROUND' });
+    expect(skipped.state.round).toBe(8);
     expect(skipped.state.phase).toBe('stage');
     expect(skipped.events.map((e) => e.type)).toEqual(['tag_claimed', 'stage_opened']);
   });

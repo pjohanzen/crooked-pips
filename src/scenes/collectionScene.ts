@@ -219,7 +219,8 @@ export class CollectionScene implements Scene {
 
     ui.panel('panel_dark_9s', 146, 30, 166, 142);
     ui.text('Stakes beaten', 229, 38, { color: C.goldHi, align: 'center' });
-    DECK_ORDER.forEach((deck, row) => {
+    // TODO(v2.5 m2): room for all seven decks.
+    DECK_ORDER.slice(0, 4).forEach((deck, row) => {
       const y = 58 + row * 28;
       ui.text(DECKS[deck].short, 154, y + 5, { color: C.slate100 });
       STAKE_ORDER.forEach((stake, column) => {
@@ -232,7 +233,7 @@ export class CollectionScene implements Scene {
           ui.text('-', x + 8, y + 5, { color: C.slate500, align: 'center' });
         }
       });
-      if (row < DECK_ORDER.length - 1) ui.rule(154, y + 21, 150);
+      if (row < 3) ui.rule(154, y + 21, 150);
     });
   }
 }

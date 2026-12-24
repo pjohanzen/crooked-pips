@@ -13,9 +13,7 @@ export const HOST_STRIPS: Record<HostName, Record<HostMood, string>> = {
 
 /** The skull runs the final round and every boss round of Endless. The dealer runs the rest. */
 export function hostName(round: number): HostName {
-  const { boss } = roundDef(round);
-  const skull = boss === 'the_house' || (boss !== null && round > TOTAL_ROUNDS);
-  return skull ? 'the_croupier_skull' : 'the_dealer';
+  return roundDef(round).boss && round >= TOTAL_ROUNDS ? 'the_croupier_skull' : 'the_dealer';
 }
 
 /** Whoever sits across the table this round. */

@@ -242,7 +242,7 @@ describe('QA Text Fit: Stage (PreRound) Scene', () => {
     }
   });
 
-  it('all 3 bosses fit in the Round Card even on Cursed Stake', () => {
+  it('all 10 bosses fit in the Round Card even on Cursed Stake', () => {
     const w = 146;
     const y = 27;
     const cursorY = y + 37;

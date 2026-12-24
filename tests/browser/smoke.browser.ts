@@ -236,7 +236,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await p.shot('new_run');
       await p.tap(START_RUN, 900);
       const run = await p.run();
-      expect([run.schemaVersion, run.phase]).toEqual([2, 'stage']);
+      expect([run.schemaVersion, run.phase]).toEqual([3, 'stage']);
     });
   });
 

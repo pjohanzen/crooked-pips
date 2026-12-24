@@ -72,7 +72,7 @@ export const defaultProfile = (): Profile => ({
   bestRound: 0,
   bestScore: 0,
   bestRank: null,
-  cleared: { street_hustler: [], heavy_metal: [], glass_cannon: [], house_cursed: [] },
+  cleared: Object.fromEntries(DECK_ORDER.map((deck) => [deck, []])) as unknown as Record<DeckId, StakeId[]>,
   meta: defaultMeta(),
 });
 

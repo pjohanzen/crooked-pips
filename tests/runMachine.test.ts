@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DECK_ORDER, goalFor, roundDef } from '../src/engine/catalog';
+import { bossFor } from '../src/engine/bosses';
+import { BOSS_ORDER, DECK_ORDER, goalFor, roundDef } from '../src/engine/catalog';
 import { hexDie, showSlot } from '../src/engine/dice';
 import { evaluateHand } from '../src/engine/hands';
 import {
@@ -13,7 +14,7 @@ import {
   serializeRun,
 } from '../src/engine/runMachine';
 import type { DeckId, RelicId, RunAction, RunState, StakeId } from '../src/types';
-import { dice, ivory, relicIds, relics, rolledRun, run } from './helpers';
+import { dice, ivory, relicIds, relics, rolledRun, run, withBoss } from './helpers';
 
 const act = (state: RunState, action: RunAction) => applyAction(state, action);
 const start = (deck: DeckId = 'street_hustler', stake: StakeId = 'ivory', seed = 'SEED') =>
@@ -37,9 +38,9 @@ describe('new runs', () => {
     expect(materials(start('glass_cannon'))).toEqual(['ivory', 'ivory', 'ivory', 'glass', 'glass']);
     expect(start('house_cursed')).toMatchObject({
       gold: 4,
-      cheats: ['paradox_chip'],
+      cheats: ['paradox_chip', 'mercury_vial'],
     });
-    expect(relicIds(start('house_cursed'))).toEqual(['skull_token']);
+    expect(relicIds(start('house_cursed'))).toEqual([]);
     expect(materials(start('house_cursed'))).toEqual(['ivory', 'ivory', 'ivory', 'gold', 'cursed']);
   });
 
@@ -268,7 +269,7 @@ describe('round flow', () => {
 
 describe('boss rules', () => {
   it('Loaded House jams one low die on the opening roll only', () => {
-    let s = atRound(start(), 4);
+    let s = atRound(withBoss(start(), 'boss_loaded_house', 4), 4);
     s = act(s, { type: 'ROLL' }).state;
     const jammed = s.dice.filter((d) => d.jammed);
     expect(jammed).toHaveLength(1);
@@ -280,14 +281,15 @@ describe('boss rules', () => {
     expect(s.dice.filter((d) => d.jammed)).toHaveLength(1);
   });
 
-  it('round 6 has no boss; Tax Collector only appears in endless (supplied by endless.ts)', () => {
-    // Agent A's endlessBoss supplies 'tax_collector' on endless rounds; round 6 is now boss-free.
-    expect(roundDef(6).boss).toBeNull();
-    expect(rollCost(rolledRun(ivory(1, 2), { round: 6, rerollsUsed: 1 }))).toBe(0);
+  it('rounds 4, 6 and 8 have a boss, and the Tax Collector charges in whichever one it plays', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].filter((round) => roundDef(round).boss)).toEqual([4, 6, 8]);
+    const six = rolledRun(ivory(1, 2), { round: 6, rerollsUsed: 1 });
+    expect(rollCost(withBoss(six, 'boss_tax_collector'))).toBe(1);
+    expect(rollCost(withBoss(six, 'boss_even_ban'))).toBe(0);
   });
 
-  it('The House curses one die per hand and it wears off', () => {
-    const s = atRound(start(), 8);
+  it('Skull Curse curses one die per hand and it wears off', () => {
+    const s = atRound(withBoss(start(), 'boss_croupier_curse', 8), 8);
     const hexed = s.dice.filter((d) => d.hexedFrom);
     expect(hexed).toHaveLength(1);
     expect(hexed[0]).toMatchObject({ material: 'cursed', hexedFrom: { material: 'ivory' }, next: 5 });
@@ -327,15 +329,15 @@ describe('boss rules', () => {
     expect(count('street_hustler', 'gold')).toBe(0);
   });
 
-  it('The House cannot curse sealed dice', () => {
-    const base = start();
+  it('Skull Curse cannot curse sealed dice', () => {
+    const base = withBoss(start(), 'boss_croupier_curse', 8);
     for (const die of base.dice) die.sealed = true;
     expect(atRound(base, 8).dice.some((d) => d.hexedFrom)).toBe(false);
   });
 
   it('the cursed stake curses two dice a hand in rounds 4, 6 and 8', () => {
     const hexes = (stake: StakeId, round: number) =>
-      atRound(start('street_hustler', stake), round).dice.filter((d) => d.hexedFrom).length;
+      atRound(withBoss(start('street_hustler', stake), 'boss_croupier_curse', 8), round).dice.filter((d) => d.hexedFrom).length;
     expect([4, 5, 6, 8].map((r) => hexes('cursed', r))).toEqual([2, 0, 2, 2]);
     expect([4, 5, 6, 8].map((r) => hexes('ivory', r))).toEqual([0, 0, 0, 1]);
   });
@@ -355,6 +357,25 @@ describe('saves', () => {
     expect(deserializeRun(serializeRun(endless))).toEqual(endless);
   });
 
+  it('carry on from version 2 with the same boss at the table', () => {
+    const v2 = (state: RunState): string => {
+      const { bossOrder: _order, ranksThisRound: _ranks, daily: _daily, ...old } = state;
+      const { forges: _forges, ...stats } = state.stats;
+      return JSON.stringify({ ...old, schemaVersion: 2, stats });
+    };
+    const table = rolledRun(ivory(1, 2), { round: 8, seed: 'OLDSAVE' });
+    const loaded = deserializeRun(v2(table))!;
+    expect(loaded).toMatchObject({ schemaVersion: 3, daily: null, ranksThisRound: [], round: 8, stats: { forges: 0 } });
+    expect(bossFor(loaded)).toBe('boss_croupier_curse');
+    expect([...loaded.bossOrder].sort()).toEqual([...BOSS_ORDER].sort());
+    expect(bossFor(deserializeRun(v2({ ...table, round: 14 }))!)).toBe('boss_tax_collector');
+
+    // Round 6 could be skipped then and has a boss now.
+    const stage: RunState = { ...start(), round: 6, stage: { tag: 'tag_vault' } };
+    expect(deserializeRun(v2(stage))!.stage).toEqual({ tag: null });
+    expect(deserializeRun(v2({ ...stage, round: 5 }))!.stage).toEqual({ tag: 'tag_vault' });
+  });
+
   it('reject junk, old versions and finished runs', () => {
     expect(deserializeRun(null)).toBeNull();
     expect(deserializeRun('{oops')).toBeNull();
@@ -364,6 +385,7 @@ describe('saves', () => {
     expect(deserializeRun(JSON.stringify({ ...start(), phase: 'stage', stage: null }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), phase: 'bust' }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), relics: [{ id: 'nope' }] }))).toBeNull();
+    expect(deserializeRun(JSON.stringify({ ...start(), bossOrder: start().bossOrder.slice(1) }))).toBeNull();
     expect(deserializeRun(JSON.stringify({ ...start(), dice: [] }))).toBeNull();
   });
 });

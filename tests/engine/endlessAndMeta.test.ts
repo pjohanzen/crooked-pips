@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RELIC_ORDER, goalFor, roundDef } from '../../src/engine/catalog';
 import { createDie, hexDie } from '../../src/engine/dice';
 import { applyForge } from '../../src/engine/diceForge';
-import { endlessBoss, endlessGoal, formatCompact } from '../../src/engine/endless';
+import { endlessGoal, formatCompact, isEndlessBossRound } from '../../src/engine/endless';
 import {
   FEATS,
   FEAT_ORDER,
@@ -74,20 +74,10 @@ describe('endless rules', () => {
     });
   });
 
-  describe('endlessBoss', () => {
-    it('is null below 11 and rotates every 3 rounds starting at R11', () => {
-      expect(endlessBoss(9)).toBeNull();
-      expect(endlessBoss(10)).toBeNull();
-      expect(endlessBoss(11)).toBe('loaded_house');
-      expect(endlessBoss(12)).toBeNull();
-      expect(endlessBoss(13)).toBeNull();
-      expect(endlessBoss(14)).toBe('tax_collector');
-      expect(endlessBoss(15)).toBeNull();
-      expect(endlessBoss(16)).toBeNull();
-      expect(endlessBoss(17)).toBe('the_house');
-      expect(endlessBoss(20)).toBe('loaded_house');
-      expect(endlessBoss(23)).toBe('tax_collector');
-      expect(endlessBoss(26)).toBe('the_house');
+  describe('isEndlessBossRound', () => {
+    it('is every third round from R11', () => {
+      const rounds = Array.from({ length: 27 }, (_, i) => i + 1);
+      expect(rounds.filter(isEndlessBossRound)).toEqual([11, 14, 17, 20, 23, 26]);
     });
   });
 
@@ -343,7 +333,7 @@ describe('big hands', () => {
 describe('endless run', () => {
   it('goes on from the victory at round 8 through round 20 with rising goals and a boss every third round', () => {
     let state: RunState = { ...createRun({ seed: 'ENDLESS', deck: 'street_hustler', stake: 'ivory' }), round: 8 };
-    const seen: [round: number, goal: number, boss: string | null, skippable: boolean][] = [];
+    const seen: [round: number, goal: number, boss: boolean, skippable: boolean][] = [];
     while (state.round < 20) {
       state = clearAndShop(state);
       expect(state.phase).toBe('stage');
@@ -354,8 +344,8 @@ describe('endless run', () => {
     expect(seen.slice(0, 6).map(([, goal]) => goal)).toEqual([45e3, 120e3, 350e3, 1.2e6, 5e6, 25e6]);
     for (const [round, goal, boss, skippable] of seen) {
       expect(goal).toBe(goalFor(round, 'ivory'));
-      expect(boss !== null).toBe([11, 14, 17, 20].includes(round));
-      expect(skippable).toBe(boss === null);
+      expect(boss).toBe([11, 14, 17, 20].includes(round));
+      expect(skippable).toBe(!boss);
     }
   });
 

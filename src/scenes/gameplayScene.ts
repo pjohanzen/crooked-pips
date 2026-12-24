@@ -1,6 +1,7 @@
 import { drawBar } from '../assets/nineSlice';
 import { Actor, animDuration, drawAnim } from '../assets/spriteAnim';
 import type { Mood, SfxName } from '../audio/soundEngine';
+import { bossFor } from '../engine/bosses';
 import {
   AUDITS,
   BOSSES,
@@ -1257,7 +1258,7 @@ export class GameplayScene implements Scene {
   // --- Panels ----------------------------------------------------------------------------------
 
   private drawHost(ui: Ui): void {
-    const boss = roundDef(this.view.round).boss;
+    const boss = bossFor(this.view);
     if (boss) {
       const flame = ui.assets.anim('vfx_mult_flame_loop');
       drawAnim(ui.g, flame, ui.time, HOST.x - 8, HOST.y + 12);
@@ -1280,7 +1281,7 @@ export class GameplayScene implements Scene {
     const run = this.view;
     const cx = 43;
     ui.panel('panel_dark_9s', 7, 7, 72, 166);
-    const boss = roundDef(run.round).boss;
+    const boss = bossFor(run);
     const auditedGoal = run.heat.audit === 'audited_goal';
 
     ui.text('ROUND', cx, 12, { align: 'center' });

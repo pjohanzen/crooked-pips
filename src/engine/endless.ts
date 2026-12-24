@@ -1,5 +1,3 @@
-import type { BossId } from '../types';
-
 const ENDLESS_FIRST_ROUND = 9;
 const ENDLESS_FIXED_GOALS: readonly number[] = [
   45_000,
@@ -11,9 +9,8 @@ const ENDLESS_FIXED_GOALS: readonly number[] = [
 ];
 const ENDLESS_GROWTH = 4.5;
 
-const ENDLESS_BOSS_START = 11;
-const ENDLESS_BOSS_STEP = 3;
-const ENDLESS_BOSS_ORDER: readonly BossId[] = ['loaded_house', 'tax_collector', 'the_house'];
+export const ENDLESS_BOSS_START = 11;
+export const ENDLESS_BOSS_STEP = 3;
 
 const COMPACT_SUFFIXES = ['K', 'M', 'B'] as const;
 
@@ -32,14 +29,9 @@ export function endlessGoal(round: number): number {
   return goal;
 }
 
-/** Boss for an endless round, or null. Every third one has a boss. */
-export function endlessBoss(round: number): BossId | null {
-  if (round < ENDLESS_BOSS_START || (round - ENDLESS_BOSS_START) % ENDLESS_BOSS_STEP !== 0) {
-    return null;
-  }
-  const step = (round - ENDLESS_BOSS_START) / ENDLESS_BOSS_STEP;
-  return ENDLESS_BOSS_ORDER[step % ENDLESS_BOSS_ORDER.length]!;
-}
+/** Every third round of Endless has a boss, from round 11. */
+export const isEndlessBossRound = (round: number): boolean =>
+  round >= ENDLESS_BOSS_START && (round - ENDLESS_BOSS_START) % ENDLESS_BOSS_STEP === 0;
 
 /**
  * Short form for tight spots: 9,999 then 12.4K, 1.85M, 4.20B, 1.2E12.

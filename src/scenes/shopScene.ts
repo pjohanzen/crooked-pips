@@ -1,13 +1,14 @@
 import { Actor } from '../assets/spriteAnim';
 import type { Mood, SfxName } from '../audio/soundEngine';
+import { bossFor } from '../engine/bosses';
 import {
-  BAG_SIZE,
   BOSSES,
   EDITIONS,
   HANDS,
   MATERIALS,
   MAX_HAND_LEVEL,
   TOTAL_ROUNDS,
+  bagSize,
   goalFor,
   handBase,
   pipValue,
@@ -203,7 +204,7 @@ export class ShopScene implements Scene {
     });
     ui.rule(14, 80, 58);
 
-    const round = roundDef(next);
+    const bossId = bossFor(run, next);
     if (next > TOTAL_ROUNDS) {
       ui.text('ENDLESS', cx, 83, { color: C.violetHi, align: 'center' });
       ui.text(`${next}`, cx, 92, { color: C.goldHi, align: 'center' });
@@ -213,15 +214,15 @@ export class ShopScene implements Scene {
     }
     ui.rule(14, 101, 58);
     ui.text('GOAL', cx, 104, { color: C.slate100, align: 'center' });
-    ui.text(formatCompact(goalFor(next, run.stake)), cx, 113, { align: 'center' });
+    ui.text(formatCompact(goalFor(next, run.stake, run.deck)), cx, 113, { align: 'center' });
     ui.rule(14, 122, 58);
 
     const tier = heatTier(run.heat.value);
     const heatColor = tier === 'blazing' ? C.redHi : tier === 'hot' ? C.goldHi : C.slate300;
     ui.text(`HEAT ${Math.round(run.heat.value)}%`, cx, 126, { color: heatColor, align: 'center' });
 
-    if (round.boss) {
-      const boss = BOSSES[round.boss];
+    if (bossId) {
+      const boss = BOSSES[bossId];
       const rect = { x: 11, y: 138, w: 64, h: 31 };
       ui.g.fillStyle = C.blood;
       ui.g.fillRect(13, 140, 60, 27);
@@ -436,7 +437,7 @@ export class ShopScene implements Scene {
         this.swapping = false;
         return;
       }
-      const room = this.run.dice.length < BAG_SIZE;
+      const room = this.run.dice.length < bagSize(this.run.deck);
       ui.text(room ? 'SWAP A DIE OR FILL THE GAP' : 'SWAP WHICH DIE?', 160, 42, {
         color: C.goldHi,
         align: 'center',

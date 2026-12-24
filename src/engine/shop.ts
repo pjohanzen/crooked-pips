@@ -14,7 +14,6 @@ import type {
   ShopState,
 } from '../types';
 import {
-  BAG_SIZE,
   CHEATS,
   CHEAT_ORDER,
   EDITIONS,
@@ -28,6 +27,7 @@ import {
   RELICS,
   RELIC_REFUND,
   STAKES,
+  bagSize,
 } from './catalog';
 import { createDie, rollSlot } from './dice';
 import { FORGE_COST, applyForge, forgeBlocker } from './diceForge';
@@ -185,7 +185,7 @@ export function buyDie(
   if (offer.sold) return denied('Sold out');
   let target: Die | undefined;
   if (dieId === null) {
-    if (state.dice.length >= BAG_SIZE) return denied('Bag is full');
+    if (state.dice.length >= bagSize(state.deck)) return denied('Bag is full');
   } else {
     target = state.dice.find((d) => d.id === dieId);
     if (!target) return denied('Pick a die');

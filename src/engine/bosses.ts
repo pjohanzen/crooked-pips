@@ -1,0 +1,22 @@
+import type { BossRuleId, RunState } from '../types';
+import { BOSS_ORDER, ROUNDS, roundDef } from './catalog';
+import { ENDLESS_BOSS_START, ENDLESS_BOSS_STEP } from './endless';
+import { Rng, hashSeed } from './rng';
+
+const RUN_BOSSES = ROUNDS.filter((r) => r.boss).length;
+
+/** The order a seed meets the bosses in. A stream of its own, so nothing else in the run shifts. */
+export const drawBossOrder = (seed: string): BossRuleId[] =>
+  new Rng(hashSeed(`${seed}:bosses`)).sample<BossRuleId>(BOSS_ORDER, BOSS_ORDER.length);
+
+/** 0 for the first boss of a run. Only for boss rounds. */
+export function bossIndex(round: number): number {
+  if (round <= ROUNDS.length) return ROUNDS.slice(0, round - 1).filter((r) => r.boss).length;
+  return RUN_BOSSES + (round - ENDLESS_BOSS_START) / ENDLESS_BOSS_STEP;
+}
+
+/** The rule a round is played by, or null without a boss. Any round of the run may be asked about. */
+export function bossFor(run: Pick<RunState, 'round' | 'bossOrder'>, round = run.round): BossRuleId | null {
+  if (!roundDef(round).boss) return null;
+  return run.bossOrder[bossIndex(round) % run.bossOrder.length] ?? null;
+}

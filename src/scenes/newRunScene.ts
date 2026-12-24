@@ -37,7 +37,8 @@ export class NewRunScene implements Scene {
     drawBackground(ui, 'bg_navy_diamond_tile');
     drawFrameBands(ui);
     ui.text('NEW RUN', 160, 7, { align: 'center', color: C.goldHi });
-    DECK_ORDER.forEach((id, i) => this.drawCard(ui, id, cardX(i)));
+    // TODO(v2.5 m2): pages for all seven decks.
+    DECK_ORDER.slice(0, 4).forEach((id, i) => this.drawCard(ui, id, cardX(i)));
     this.drawDeckPanel(ui);
     this.drawStakePanel(ui);
     this.drawFooter(ui);

@@ -67,7 +67,7 @@ export class MainMenuScene implements Scene {
     this.dealer.draw(ui.g, 254, 116);
     ui.sprite('chip_vermilion_stack', 70, 144);
     ui.sprite('chip_gold_stack', 84, 148);
-    ui.text('V2.0', 8, 165, { color: C.slate300 });
+    ui.text('V2.5', 8, 165, { color: C.slate300 });
 
     STAKE_ORDER.forEach((stake, i) => {
       const x = 242 + i * 18;

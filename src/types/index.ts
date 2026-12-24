@@ -71,9 +71,26 @@ export type CheatId =
   | 'wax_seal'
   | 'rigged_coupon';
 
-export type DeckId = 'street_hustler' | 'heavy_metal' | 'glass_cannon' | 'house_cursed';
+export type DeckId =
+  | 'street_hustler'
+  | 'heavy_metal'
+  | 'glass_cannon'
+  | 'house_cursed'
+  | 'the_forger'
+  | 'six_shooter'
+  | 'high_roller';
 export type StakeId = 'ivory' | 'mint' | 'gold' | 'cursed';
-export type BossId = 'loaded_house' | 'tax_collector' | 'the_house';
+export type BossRuleId =
+  | 'boss_loaded_house'
+  | 'boss_tax_collector'
+  | 'boss_croupier_curse'
+  | 'boss_even_ban'
+  | 'boss_odd_ban'
+  | 'boss_cold_start'
+  | 'boss_short_leash'
+  | 'boss_hot_table'
+  | 'boss_silenced_high'
+  | 'boss_no_repeats';
 
 export type HandRank =
   | 'high_die'
@@ -125,7 +142,9 @@ export type ScoreSource =
   | { kind: 'die'; dieId: number }
   | { kind: 'relic'; relic: RelicId; uid: number; dieId?: number }
   | { kind: 'cheat'; cheat: CheatId }
-  | { kind: 'heat' };
+  | { kind: 'heat' }
+  /** The boss rule of the round changed the score. */
+  | { kind: 'boss'; rule: BossRuleId; dieId?: number };
 
 export type ScoreEffect =
   | 'base'
@@ -137,6 +156,8 @@ export type ScoreEffect =
   | 'bonus_roll'
   | 'skull_bad'
   | 'skull_good'
+  /** A boss keeps this die from scoring. */
+  | 'silenced'
   | 'total';
 
 export interface ScoreStep {
@@ -274,6 +295,8 @@ export interface RunStats {
   straights: number;
   auditsSurvived: number;
   roundsSkipped: number;
+  /** Forge jobs done, free ones included. */
+  forges: number;
   /** Times each hand was kept. */
   handCounts: Record<HandRank, number>;
 }
@@ -289,8 +312,10 @@ export interface RngStreams {
 }
 
 export interface RunState {
-  schemaVersion: 2;
+  schemaVersion: 3;
   seed: string;
+  /** Local calendar day `YYYY-MM-DD` of a Daily Rigged Run, or null for an ordinary run. */
+  daily: string | null;
   deck: DeckId;
   stake: StakeId;
   phase: RunPhase;
@@ -312,11 +337,15 @@ export interface RunState {
   cheats: CheatId[];
   handLevels: Record<HandRank, number>;
   heat: HeatState;
+  /** All ten rules, shuffled once per run. The n-th boss of the run plays the n-th, so none repeats before the tenth. */
+  bossOrder: BossRuleId[];
+  /** Hands kept in this round, for the boss that forbids repeats. */
+  ranksThisRound: HandRank[];
   /** Claimed tags still waiting for the next shop. */
   tags: SkipTagId[];
   /** Only in phase `stage`. A null tag means the round cannot be skipped. */
   stage: { tag: SkipTagId | null } | null;
-  /** Free Forge session from a tag, with the actions left in it. */
+  /** Free Forge actions left: from a tag, or The Forger's one per shop. */
   forge: { free: number } | null;
   /** Unclaimed High-Roller Stash. Only in phase `round_clear`. */
   stash: StashState | null;
@@ -392,7 +421,40 @@ export type GameEvent =
   | { type: 'relic_grew'; uid: number; relic: RelicId; value: number }
   | { type: 'die_added'; dieId: number };
 
-export type HeatReason = 'cheat' | 'score' | 'honest' | 'bribe' | 'absorbed' | 'reset' | 'tag';
+export type HeatReason = 'boss' | 'cheat' | 'score' | 'honest' | 'bribe' | 'absorbed' | 'reset' | 'tag';
+
+/** Best result of one day's Daily Rigged Run. */
+export interface DailyRecord {
+  /** `YYYY-MM-DD` */
+  date: string;
+  /** Highest total score of any finished attempt. */
+  bestScore: number;
+  /** Round 8 was beaten that day. */
+  cleared: boolean;
+  /** Furthest round of any finished attempt. */
+  roundReached: number;
+  attempts: number;
+}
+
+/** Everything the Daily keeps between runs. Lives in the player's profile. */
+export interface DailyRunState {
+  /** Newest first, at most 30. */
+  records: DailyRecord[];
+  /** Days in a row with at least one finished attempt, up to `lastPlayed`. */
+  dailyStreak: number;
+  lastPlayed: string | null;
+}
+
+/** What the screen after a run shows. */
+export interface RunSummaryStats {
+  bestHand: { rank: HandRank; score: number } | null;
+  mostPlayed: { rank: HandRank; count: number } | null;
+  forges: number;
+  auditsSurvived: number;
+  seed: string;
+  /** Final relics, left to right. */
+  relics: { id: RelicId; edition: Edition | null }[];
+}
 
 export interface StepResult {
   state: RunState;

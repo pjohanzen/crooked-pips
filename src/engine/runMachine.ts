@@ -1,4 +1,5 @@
 import type {
+  BossRuleId,
   CheatId,
   DeckId,
   Die,
@@ -14,12 +15,13 @@ import type {
   StakeId,
   StepResult,
 } from '../types';
+import { bossFor, bossIndex, drawBossOrder } from './bosses';
 import {
+  BOSS_ORDER,
   CHEATS,
   CHEAT_ORDER,
   DECKS,
   HANDS,
-  HANDS_PER_ROUND,
   HAND_ORDER,
   INTEREST_CAP,
   INTEREST_STEP,
@@ -36,6 +38,7 @@ import {
   TOTAL_ROUNDS,
   goalFor,
   handBase,
+  handsPerRound,
   roundDef,
 } from './catalog';
 import { lockDie, resolveCheat } from './cheats';
@@ -66,7 +69,7 @@ import {
   sellRelic,
 } from './shop';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const SWEEP_BONUS = 3;
 const OVERKILL_BONUS = 4;
@@ -94,9 +97,11 @@ export interface NewRunOptions {
   stake: StakeId;
   /** Relics the player has unlocked. Defaults to all of them. */
   relicPool?: readonly RelicId[];
+  /** Set for a Daily Rigged Run: its calendar day. */
+  daily?: string | null;
 }
 
-export function createRun({ seed, deck, stake, relicPool: pool }: NewRunOptions): RunState {
+export function createRun({ seed, deck, stake, relicPool: pool, daily = null }: NewRunOptions): RunState {
   const def = DECKS[deck];
   const materials = [...def.dice];
   // A deck that already carries a Cursed die gets no second one: that would be a gift.
@@ -109,6 +114,7 @@ export function createRun({ seed, deck, stake, relicPool: pool }: NewRunOptions)
   const state: RunState = {
     schemaVersion: SCHEMA_VERSION,
     seed,
+    daily,
     deck,
     stake,
     phase: 'stage',
@@ -128,6 +134,8 @@ export function createRun({ seed, deck, stake, relicPool: pool }: NewRunOptions)
     cheats: [...def.cheats],
     handLevels: perHand(1),
     heat: createHeat(),
+    bossOrder: drawBossOrder(seed),
+    ranksThisRound: [],
     tags: [],
     stage: null,
     forge: null,
@@ -159,6 +167,7 @@ export function createRun({ seed, deck, stake, relicPool: pool }: NewRunOptions)
       straights: 0,
       auditsSurvived: 0,
       roundsSkipped: 0,
+      forges: 0,
       handCounts: perHand(0),
     },
   };
@@ -181,7 +190,7 @@ export function rerollsPerHand(state: RunState): number {
 
 /** Gold the next roll costs. Only the Tax Collector ever charges. */
 export function rollCost(state: RunState): number {
-  const taxed = roundDef(state.round).boss === 'tax_collector';
+  const taxed = bossFor(state) === 'boss_tax_collector';
   return taxed && state.rolled && state.rerollsUsed >= 1 ? 1 : 0;
 }
 
@@ -211,26 +220,26 @@ function clearHandEffects(state: RunState): void {
 
 function openStage(state: RunState, round: number): GameEvent[] {
   state.round = round;
-  state.goal = goalFor(round, state.stake);
+  state.goal = goalFor(round, state.stake, state.deck);
   state.score = 0;
-  state.handsLeft = HANDS_PER_ROUND;
+  state.handsLeft = handsPerRound(state.deck);
   state.rerollsLeft = rerollsPerHand(state);
   state.rerollsUsed = 0;
   state.rolled = false;
+  state.ranksThisRound = [];
   state.phase = 'stage';
   state.shop = null;
   state.payout = null;
   state.stash = null;
-  const boss = roundDef(round).boss;
-  const tag = boss ? null : withRng(state, 'shop', (rng) => rng.pick(TAG_ORDER));
+  const tag = roundDef(round).boss ? null : withRng(state, 'shop', (rng) => rng.pick(TAG_ORDER));
   state.stage = { tag };
   return [{ type: 'stage_opened', round }];
 }
 
-/** The House curses one die as a boss. A stake's own curse rounds are worse. */
+/** One boss curses a die. A stake's own curse rounds are worse. */
 function cursesPerHand(state: RunState): number {
   if (STAKES[state.stake].curseRounds.includes(state.round)) return STAKE_CURSES;
-  return roundDef(state.round).boss === 'the_house' ? 1 : 0;
+  return bossFor(state) === 'boss_croupier_curse' ? 1 : 0;
 }
 
 function startHand(state: RunState): GameEvent[] {
@@ -259,10 +268,11 @@ function startHand(state: RunState): GameEvent[] {
 
 function startRound(state: RunState, round: number): GameEvent[] {
   state.round = round;
-  state.goal = goalFor(round, state.stake);
+  state.goal = goalFor(round, state.stake, state.deck);
   state.score = 0;
-  state.handsLeft = HANDS_PER_ROUND;
+  state.handsLeft = handsPerRound(state.deck);
   state.bonusRerollsNext = 0;
+  state.ranksThisRound = [];
   state.phase = 'playing';
   state.stage = null;
   state.forge = null;
@@ -377,7 +387,7 @@ function roll(state: RunState): GameEvent[] {
   const extra: GameEvent[] = [];
   if (opening) {
     state.rolled = true;
-    if (roundDef(state.round).boss === 'loaded_house') {
+    if (bossFor(state) === 'boss_loaded_house') {
       jammedId = withRng(state, 'boss', (rng) => {
         const die = rng.pick(state.dice);
         showSlot(die, lowSlots(die)[rng.int(2)]!);
@@ -423,7 +433,7 @@ function scoreInput(state: RunState, random: () => number): ScoreResult {
     paradoxMult: state.paradoxMult,
     gold: state.gold,
     heat: state.heat.value,
-    boss: roundDef(state.round).boss !== null,
+    boss: roundDef(state.round).boss,
     bribed: state.heat.bribed,
     random,
   });
@@ -454,6 +464,7 @@ function keep(state: RunState): GameEvent[] {
   stats.diceShattered += permanentShattered.length;
   stats.glassShattered += glassShatteredCount;
   stats.handCounts[result.rank]++;
+  state.ranksThisRound.push(result.rank);
   if (isStraight) stats.straights++;
   if (result.total > stats.bestScore) {
     stats.bestScore = result.total;
@@ -463,7 +474,7 @@ function keep(state: RunState): GameEvent[] {
   // Decide cleared and overkill against the goal the hand was played against (before any audit).
   const cleared = state.score >= goalBefore;
   const overkill = result.total >= 2 * goalBefore;
-  const sweep = cleared && state.handsLeft === HANDS_PER_ROUND - 1;
+  const sweep = cleared && state.handsLeft === handsPerRound(state.deck) - 1;
 
   const events: GameEvent[] = [{ type: 'scored', result, score: state.score }];
 
@@ -783,6 +794,33 @@ function hasShape(value: unknown, like: unknown): boolean {
   return typeof like === 'number' ? isCount(value) : typeof value === typeof like;
 }
 
+/** Boss of a round in version 2, where rounds 4, 8, 11, 14 and so on had fixed ones. */
+function bossInV2(round: number): BossRuleId | null {
+  if (round === 4) return 'boss_loaded_house';
+  if (round === 8) return 'boss_croupier_curse';
+  if (round < 11 || (round - 11) % 3 !== 0) return null;
+  return (['boss_loaded_house', 'boss_tax_collector', 'boss_croupier_curse'] as const)[((round - 11) / 3) % 3]!;
+}
+
+/** Fills in what version 3 added. A round that has begun keeps its boss. */
+function upgradeFromV2(raw: Record<string, unknown>): void {
+  const order = drawBossOrder(typeof raw.seed === 'string' ? raw.seed : '');
+  const round = isCount(raw.round) && Number.isInteger(raw.round) && raw.round >= 1 ? raw.round : 1;
+  const boss = bossInV2(round);
+  if (boss) {
+    const at = bossIndex(round) % order.length;
+    order[order.indexOf(boss)] = order[at]!;
+    order[at] = boss;
+  }
+  raw.schemaVersion = SCHEMA_VERSION;
+  raw.daily = null;
+  raw.bossOrder = order;
+  raw.ranksThisRound = [];
+  if (isRecord(raw.stats)) raw.stats.forges = 0;
+  // Round 6 has a boss now, and bosses cannot be skipped.
+  if (isRecord(raw.stage) && roundDef(round).boss) raw.stage.tag = null;
+}
+
 /** Returns null for anything that is not a run this version can resume. */
 export function deserializeRun(text: string | null): RunState | null {
   if (!text) return null;
@@ -792,7 +830,9 @@ export function deserializeRun(text: string | null): RunState | null {
   } catch {
     return null;
   }
-  if (!isRecord(raw) || raw.schemaVersion !== SCHEMA_VERSION) return null;
+  if (!isRecord(raw)) return null;
+  if (raw.schemaVersion === 2) upgradeFromV2(raw);
+  if (raw.schemaVersion !== SCHEMA_VERSION) return null;
   if (!isKeyOf(DECKS, raw.deck) || !isKeyOf(STAKES, raw.stake)) return null;
   const fresh = createRun({ seed: '', deck: raw.deck, stake: raw.stake });
   const open = { stage: null, forge: null, stash: null, shop: null, payout: null };
@@ -808,6 +848,11 @@ export function deserializeRun(text: string | null): RunState | null {
     raw.relics.every((r) => isRecord(r) && isKeyOf(RELICS, r.id)) &&
     Array.isArray(raw.cheats) &&
     raw.cheats.every((c) => isKeyOf(CHEATS, c)) &&
+    (raw.daily === null || typeof raw.daily === 'string') &&
+    Array.isArray(raw.bossOrder) &&
+    BOSS_ORDER.every((rule) => (raw.bossOrder as unknown[]).includes(rule)) &&
+    raw.bossOrder.length === BOSS_ORDER.length &&
+    (raw.ranksThisRound as unknown[]).every((rank) => isKeyOf(HANDS, rank)) &&
     (raw.phase !== 'stage' || isRecord(raw.stage)) &&
     (raw.phase !== 'shop' || isRecord(raw.shop)) &&
     (raw.phase !== 'round_clear' || isRecord(raw.payout));
