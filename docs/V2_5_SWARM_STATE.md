@@ -21,7 +21,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|---|
 | Opus 5.6 (orchestrator only) | ACTIVE since 20:50 | - | 16:35 "You've hit your 5-hour limit", resets 20:50 |
 | Opus 5.5, Claude provider (subagents) | ACTIVE | - | none |
-| Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | COOLDOWN | 2026-12-25 01:15 | 20:50 "Individual quota reached. Resets in 4h23m1s." |
+| Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | ACTIVE since 01:15 | - | 20:50 "Individual quota reached. Resets in 4h23m1s." |
 | Opus 5.5 through Antigravity | COOLDOWN | 2026-12-31 02:40 | 20:50 "Third-party quota reached. Resets in 149h51m30s." |
 
 **Subagents** (user, 20:50): Gemini Helium only; when it is not available, Opus 5.5. This replaces the order of 16:00 ("the next best model of any provider"). Codex is not signed in; Grok Build, OpenCode, fx, Kiro, Muse and Pi are switched off.
@@ -42,7 +42,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | code done 16:17 (`3363367`); stopped 20:52 by the new model rule, the orchestrator finished its last checks |
 | Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover), two agents because of the limits | code done 16:11 (`63642d3`), its unit tests first run by the orchestrator |
 | Peer QA of F (itch build) | Helium | done 20:19 (`d8301f5`): merge; 6 faults fixed. A second review on Opus 5.6 found the same main fault on its own |
-| Peer QA of D (menus) and of E (table) | Opus 5.5 Medium | running since 21:00 |
+| Peer QA of D (menus) and of E (table) | Opus 5.5 Medium, stopped by the limit at 21:10 (menu browser suite 32 of 32 passed; table tests written, not run); then Gemini Helium | running since 01:55 |
 | Balance | Opus 5.6 Extra High | tuned 15:41 |
 
 ## Decisions
@@ -87,6 +87,20 @@ gate exit 0
 
 The balance test (7 decks x 4 stakes x 300 runs) is part of it.
 
+### Balance (21:01, `RUNS=300 npm run sim`, 8,400 runs of the test bot)
+
+| Deck | Ivory | Mint | Gold | Cursed |
+|---|---|---|---|---|
+| Street Hustler | 78.0% | 68.3% | 41.7% | 28.0% |
+| Heavy Metal | 91.7% | 83.7% | 60.0% | 42.3% |
+| Glass Cannon | 75.0% | 68.3% | 47.0% | 30.0% |
+| House Cursed | 93.0% | 90.7% | 73.0% | 39.7% |
+| The Forger (unlock) | 56.0% | 40.7% | 18.3% | 10.0% |
+| Six-Shooter (unlock) | 64.3% | 54.0% | 29.7% | 22.0% |
+| High Roller (unlock) | 84.7% | 76.3% | 46.7% | 33.7% |
+
+House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starter's 28.0%). Every deck is strictly harder from Ivory to Cursed. These are the bot's win rates, people will differ.
+
 ## Defects
 
 | # | Found by | Severity | Defect | Status |
@@ -105,3 +119,5 @@ The balance test (7 decks x 4 stakes x 300 runs) is part of it.
 - 16:01 and 16:08 The Mac (8 GB, about 23 agents of six projects, Firefox 2.8 GB) ran out of memory, froze and was force-reset. No committed or uncommitted work lost; T3 Code resumed the four agents by itself. Since 16:12 every heavy command of this swarm (tests, builds, browsers) waits in one queue: `bash .git/heavy.sh <command>`, one at a time over all worktrees (the lock is in `/private/tmp`, it goes with the process or a reboot; if the script is missing, it is a `shlock` loop around the command).
 - 16:35 Opus 5.6: 5-hour limit, all agents stopped until 20:50. 20:14 to 20:20 Antigravity's quota came back and was used up again (the reviews of A+B and of F finished on it); next reset about 01:15.
 - 20:50 New rule from the user: subagents run on Gemini Helium only, or on Opus 5.5 when Helium is not available. Checked: Helium has no quota until about 01:15, Opus 5.5 through Antigravity none for six days. So Opus 5.5 of the Claude provider. T3 Code had restarted three old Opus 5.6 workers at 20:50; all stopped, their work was committed.
+- 21:10 Claude 5-hour limit (reset 01:50): orchestrator and both Opus 5.5 reviewers stopped. Helium's quota came back at 01:15; both reviews continue on Helium.
+- 01:14 iCloud evicted 644 files of the repository (Git's own files too) because the disk is 93% full; Git reported a broken pack and unreadable commits. Nothing was lost: all fetched back with `brctl download`, `git fsck` clean, a mirror copy made outside iCloud. `.git/heavy.sh` now fetches evicted files before every job. The repository should leave Documents (iCloud).
