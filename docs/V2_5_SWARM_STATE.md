@@ -21,10 +21,10 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|---|
 | Opus 5.6 (orchestrator only) | ACTIVE since 20:50 | - | 16:35 "You've hit your 5-hour limit", resets 20:50 |
 | Opus 5.5, Claude provider (subagents) | ACTIVE | - | none |
-| Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | ACTIVE since 01:15 | - | 20:50 "Individual quota reached. Resets in 4h23m1s." |
+| Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | COOLDOWN | 2026-12-30 14:00 | 02:08 "Individual quota reached. Resets in 131h47m32s." |
 | Opus 5.5 through Antigravity | COOLDOWN | 2026-12-31 02:40 | 20:50 "Third-party quota reached. Resets in 149h51m30s." |
 
-**Subagents** (user, 20:50): Gemini Helium only; when it is not available, Opus 5.5. This replaces the order of 16:00 ("the next best model of any provider"). Codex is not signed in; Grok Build, OpenCode, fx, Kiro, Muse and Pi are switched off.
+**Subagents** (user, 25 December 02:10): Opus 5.6 High only. This replaces the earlier rules (Helium, else Opus 5.5).
 
 ## Model routing
 
@@ -42,7 +42,10 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | code done 16:17 (`3363367`); stopped 20:52 by the new model rule, the orchestrator finished its last checks |
 | Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover), two agents because of the limits | code done 16:11 (`63642d3`), its unit tests first run by the orchestrator |
 | Peer QA of F (itch build) | Helium | done 20:19 (`d8301f5`): merge; 6 faults fixed. A second review on Opus 5.6 found the same main fault on its own |
-| Peer QA of D (menus) and of E (table) | Opus 5.5 Medium, stopped by the limit at 21:10 (menu browser suite 32 of 32 passed; table tests written, not run); then Gemini Helium | running since 01:55 |
+| Peer QA of D (menus) | Opus 5.5, then Helium (both stopped by limits) | done 02:08: 122 browser tests passed, 1 fault found and fixed |
+| Peer QA of E, part 1: boss rules, hints, old table suites | Opus 5.6 High | running since 02:15 |
+| Peer QA of E, part 2: gamepad, options, portrait hint, touch | Opus 5.6 High | running since 02:15 |
+| Final play-through (M3): saves, whole runs, Daily, itch build, Safari's engine | Opus 5.6 High | running since 02:15 |
 | Balance | Opus 5.6 Extra High | tuned 15:41 |
 
 ## Decisions
@@ -121,3 +124,4 @@ House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starte
 - 20:50 New rule from the user: subagents run on Gemini Helium only, or on Opus 5.5 when Helium is not available. Checked: Helium has no quota until about 01:15, Opus 5.5 through Antigravity none for six days. So Opus 5.5 of the Claude provider. T3 Code had restarted three old Opus 5.6 workers at 20:50; all stopped, their work was committed.
 - 21:10 Claude 5-hour limit (reset 01:50): orchestrator and both Opus 5.5 reviewers stopped. Helium's quota came back at 01:15; both reviews continue on Helium.
 - 01:14 iCloud evicted 644 files of the repository (Git's own files too) because the disk is 93% full; Git reported a broken pack and unreadable commits. Nothing was lost: all fetched back with `brctl download`, `git fsck` clean, a mirror copy made outside iCloud. `.git/heavy.sh` now fetches evicted files before every job. The repository should leave Documents (iCloud).
+- 02:08 Helium: weekly quota used up, out until 30 December. Before that the menu review finished its suites (qaMenus 48, smoke 42, v25Menus 32 passed) and found one fault: a tap that skipped the counting on the summary could copy the seed. Fixed by the orchestrator with a test. The table review goes to Opus 5.5, starting from a baseline run by the orchestrator.
