@@ -43,8 +43,11 @@ const CHIME_MAX_MIDI = 88;
 const MASTER_CUTOFF_HZ = 3200;
 const MASTER_Q = Math.SQRT1_2;
 const MASTER_GAIN = 0.85;
-const RESUME_COOLDOWN_MS = 200;
+/** Finger down fires several events at once, and one resume() is enough. Finger up comes later and must try again. */
+const RESUME_COOLDOWN_MS = 20;
 const TEST_SOUND_COOLDOWN_S = 0.78;
+/** A test sound that waited longer than this for the context to run would only startle. */
+const TEST_SOUND_WAIT_MS = 1000;
 
 interface AudioGlobals {
   AudioContext?: typeof AudioContext;
@@ -125,6 +128,11 @@ function setParam(param: AudioParam | undefined, value: number): void {
   if (param) param.value = value;
 }
 
+/** False only when the browser says that nobody has touched the page yet: a context made now would start blocked. */
+function pageActivated(): boolean {
+  return typeof navigator === 'undefined' || navigator.userActivation?.hasBeenActive !== false;
+}
+
 function swallow(promise: Promise<void> | undefined): void {
   if (promise && typeof promise.catch === 'function') {
     void promise.catch(() => {});
@@ -158,17 +166,21 @@ export class SoundEngine {
   private resuming = false;
   private lastResumeAt = -Infinity;
   private testSoundUntil = -Infinity;
+  /** Until when, in Date.now() time, a test sound waits for the context to run. */
+  private testSoundWaits = -Infinity;
+  /** The browser made a context but no graph. Trying again would only use up more contexts. */
+  private broken = false;
   private disposed = false;
 
   /** Call from a real input event: browsers refuse audio before one. */
   unlock(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.broken) return;
     if (this.ctx) {
       this.safeResume(this.ctx);
       return;
     }
     const Ctor = audioContextCtor();
-    if (!Ctor) return;
+    if (!Ctor || !pageActivated()) return;
     let ctx: AudioContext;
     try {
       ctx = new Ctor();
@@ -176,37 +188,18 @@ export class SoundEngine {
       return;
     }
 
-    const masterFilter = ctx.createBiquadFilter();
-    masterFilter.type = 'lowpass';
-    masterFilter.frequency.value = MASTER_CUTOFF_HZ;
-    masterFilter.Q.value = MASTER_Q;
+    try {
+      this.build(ctx);
+    } catch {
+      this.broken = true;
+      try {
+        swallow(ctx.close());
+      } catch {
+        // Nothing left to clean up.
+      }
+      return;
+    }
 
-    const masterGain = ctx.createGain();
-    masterGain.gain.value = MASTER_GAIN;
-
-    const limiter = ctx.createDynamicsCompressor();
-    setParam(limiter.threshold, -12);
-    setParam(limiter.knee, 12);
-    setParam(limiter.ratio, 12);
-    setParam(limiter.attack, 0.003);
-    setParam(limiter.release, 0.1);
-
-    masterFilter.connect(masterGain).connect(limiter).connect(ctx.destination);
-
-    this.ctx = ctx;
-    this.sfx = ctx.createGain();
-    this.sfx.connect(masterFilter);
-    this.music = ctx.createGain();
-    this.musicFilter = ctx.createBiquadFilter();
-    this.musicFilter.type = 'lowpass';
-    this.musicFilter.connect(this.music);
-    this.music.connect(masterFilter);
-
-    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const data = this.noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-
-    this.applyVolumes();
     this.nextStepAt = ctx.currentTime + 0.1;
     this.timer = setInterval(() => this.schedule(), 40);
 
@@ -218,7 +211,53 @@ export class SoundEngine {
       document.addEventListener('visibilitychange', this.onVisibility);
     }
 
+    ctx.onstatechange = () => this.playWaitingTestSound();
     this.safeResume(ctx);
+  }
+
+  /** Builds everything that stays: the two buses, the master chain, and a second of noise. */
+  private build(ctx: AudioContext): void {
+    const masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass';
+    masterFilter.frequency.value = MASTER_CUTOFF_HZ;
+    masterFilter.Q.value = MASTER_Q;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = MASTER_GAIN;
+    masterFilter.connect(masterGain);
+
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const limiter = ctx.createDynamicsCompressor();
+      setParam(limiter.threshold, -12);
+      setParam(limiter.knee, 12);
+      setParam(limiter.ratio, 12);
+      setParam(limiter.attack, 0.003);
+      setParam(limiter.release, 0.1);
+      masterGain.connect(limiter).connect(ctx.destination);
+    } else {
+      masterGain.connect(ctx.destination);
+    }
+
+    const sfx = ctx.createGain();
+    // Set at once: a new gain is 1, and fading down from there would blare.
+    sfx.gain.value = this.sfxLevel;
+    sfx.connect(masterFilter);
+    const music = ctx.createGain();
+    music.gain.value = this.musicLevel;
+    music.connect(masterFilter);
+    const musicFilter = ctx.createBiquadFilter();
+    musicFilter.type = 'lowpass';
+    musicFilter.connect(music);
+
+    const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    this.ctx = ctx;
+    this.sfx = sfx;
+    this.music = music;
+    this.musicFilter = musicFilter;
+    this.noise = noise;
   }
 
   configure(sfx: number, music: number, muted: boolean): void {
@@ -238,7 +277,13 @@ export class SoundEngine {
   testSound(): void {
     this.unlock();
     const { ctx, sfx } = this;
-    if (!ctx || !sfx || ctx.state !== 'running' || this.silent(sfx)) return;
+    if (!ctx || !sfx || this.silent(sfx)) return;
+    if (ctx.state !== 'running') {
+      // The first tap: resume() takes a moment.
+      this.testSoundWaits = Date.now() + TEST_SOUND_WAIT_MS;
+      return;
+    }
+    this.testSoundWaits = -Infinity;
     if (ctx.currentTime < this.testSoundUntil) return;
     this.testSoundUntil = ctx.currentTime + TEST_SOUND_COOLDOWN_S;
 
@@ -248,6 +293,13 @@ export class SoundEngine {
     this.playChime(7, 'pips', 0.34);
     this.playChime(9, 'mult', 0.42);
     this.playCoin(0.54);
+  }
+
+  private playWaitingTestSound(): void {
+    if (this.disposed || this.ctx?.state !== 'running' || this.testSoundWaits === -Infinity) return;
+    const inTime = Date.now() <= this.testSoundWaits;
+    this.testSoundWaits = -Infinity;
+    if (inTime) this.testSound();
   }
 
   dispose(): void {
@@ -484,6 +536,7 @@ export class SoundEngine {
         void pending.then(
           () => {
             this.resuming = false;
+            this.playWaitingTestSound();
           },
           () => {
             this.resuming = false;
@@ -500,17 +553,26 @@ export class SoundEngine {
   private safeSuspend(ctx: AudioContext): void {
     if (this.disposed || ctx.state === 'closed') return;
     try {
-      swallow(ctx.suspend());
+      // The tab may be shown again before this is done, when there was nothing to resume yet.
+      swallow(ctx.suspend()?.then(() => this.safeResume(ctx)));
     } catch {
       // Ignore suspend failures when the browser already paused the tab.
     }
   }
 
+  private get sfxLevel(): number {
+    return this.muted ? 0 : this.sfxVolume ** 1.5;
+  }
+
+  private get musicLevel(): number {
+    return this.muted ? 0 : this.musicVolume ** 1.5 * 0.55;
+  }
+
   private applyVolumes(): void {
     if (!this.ctx || !this.sfx || !this.music) return;
     const now = this.ctx.currentTime;
-    this.sfx.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume ** 1.5, now, 0.01);
-    this.music.gain.setTargetAtTime(this.muted ? 0 : this.musicVolume ** 1.5 * 0.55, now, 0.05);
+    this.sfx.gain.setTargetAtTime(this.sfxLevel, now, 0.01);
+    this.music.gain.setTargetAtTime(this.musicLevel, now, 0.05);
   }
 
   /** Turned down to nothing: do not even start the notes. Music checks for itself in schedule(). */
