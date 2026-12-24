@@ -21,7 +21,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|---|
 | Opus 5.6 | ACTIVE | - | none |
 | Gemini Neon (every level: one shared quota) | COOLDOWN | 2026-12-24 20:15 | 15:34 "Individual quota reached. Resets in 4h39m34s." |
-| Gemini Helium | ACTIVE | - | none |
+| Gemini Helium (shares Neon's quota) | COOLDOWN | 2026-12-24 20:15 | 15:56 "Individual quota reached. Resets in 4h18m48s." |
 
 ## Model routing
 
@@ -38,7 +38,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Peer QA of C, again | Opus 5.6 Medium (failover) | stopped by the limit at 15:50; its tests are committed, a new agent continues since 15:55 |
 | Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | running since 15:44 |
 | Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover) | stopped by the limit at 15:50; its work is committed, a new agent continues since 15:55 |
-| Peer QA of F (itch build) | Helium, a new agent | running since 15:55 |
+| Peer QA of F (itch build) | Helium, stopped by the limit at once; then Opus 5.6 Medium (failover) | running since 15:58 |
 | Balance | Opus 5.6 Extra High | tuned 15:41 |
 
 ## Decisions
@@ -83,3 +83,4 @@ Points the spec leaves open, or where it meets the code as it is.
 
 - 15:34 Gemini Neon: usage limit, resets about 20:15. Its two running reviews stopped. Next in the routing table for Tier 2: Opus 5.6 Medium, which took over the review of C and Workers D and E.
 - 15:50 Opus 5.6: 5-hour limit (reset due 20:10). Two agents stopped. The user reset the limit at 15:52, work went on at once.
+- 15:56 Gemini Helium: same limit as Neon, one shared quota. The review of F went to Opus 5.6 Medium.
