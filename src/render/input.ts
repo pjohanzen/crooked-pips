@@ -73,6 +73,8 @@ export class Input {
       if (e.button === 0) canvas.setPointerCapture(e.pointerId);
       press(e);
     });
+    canvas.addEventListener('touchstart', () => onGesture(), { passive: true });
+    canvas.addEventListener('touchend', () => onGesture(), { passive: true });
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', letGo);
     // A lifted finger leaves in the same instant, before a frame has seen where the tap was.

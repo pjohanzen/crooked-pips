@@ -2,6 +2,7 @@ import { Assets } from './assets/assetLoader';
 import { BitmapFont } from './assets/bitmapFont';
 import { DiceSprites } from './assets/diceSprites';
 import { SoundEngine } from './audio/soundEngine';
+import { createGamepads } from './input/gamepad';
 import { CanvasHost, VIEW_H, VIEW_W } from './render/canvasHost';
 import { EditionSprites } from './render/editionSprites';
 import { Input } from './render/input';
@@ -44,6 +45,7 @@ async function boot(): Promise<void> {
   const font = new BitmapFont(assets);
   const audio = new SoundEngine();
   const input = new Input(host, () => audio.unlock());
+  const gamepads = createGamepads();
   const ui = new Ui(assets, font, input);
   ui.playSound = (sound) => audio.play(sound);
 
@@ -70,6 +72,11 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     const dt = Math.min(MAX_FRAME_MS, Math.max(0, now - last));
     last = now;
+    const padKeys = gamepads.poll(now);
+    if (padKeys.length > 0) {
+      audio.unlock();
+      for (let i = 0; i < padKeys.length; i++) input.keys.push(padKeys[i]!);
+    }
     game.scenes.frame(dt);
     host.present();
     input.endFrame();
