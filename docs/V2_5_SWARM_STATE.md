@@ -20,7 +20,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Model | Status | Cooldown until | Last error |
 |---|---|---|---|
 | Opus 5.6 | ACTIVE | - | none |
-| Gemini Neon (every level: one shared quota) | ACTIVE | - | none in this run |
+| Gemini Neon (every level: one shared quota) | COOLDOWN | 2026-12-24 20:15 | 15:34 "Individual quota reached. Resets in 4h39m34s." |
 | Gemini Helium | ACTIVE | - | none |
 
 ## Model routing
@@ -29,12 +29,16 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|
 | Spec, frozen types and catalog, merges, balance, gates | Opus 5.6 Extra High | running |
 | Audit of `b1eb4a9` | Neon High, because the orchestrator wrote that commit | done: no defect, 17 tests added |
-| Worker A: seven boss rules, free Forge, bot | Neon Medium | done 15:25 (`a072a93`), in peer QA |
-| Worker B: Daily, run summary, profile, deck tests | Helium | done 15:21 (`6fa5d5b`), in peer QA |
+| Worker A: seven boss rules, free Forge, bot | Neon Medium | done 15:25 (`a072a93`), reviewed, merged |
+| Worker B: Daily, run summary, profile, deck tests | Helium | done 15:21 (`6fa5d5b`), reviewed, merged |
 | Worker C: audio, gamepad | Neon Medium | done 15:25 (`e8ae75a`), in peer QA |
 | Worker F: itch build and nested subpath test (early: touches no game code) | Helium | done 15:32 (`9d2205b`), waits for peer QA |
-| Peer QA of A and B (engine, Daily, saves) | Neon High | running since 15:26 |
-| Peer QA of C (sound measured, unlock, gamepad) | Neon High | running since 15:26 |
+| Peer QA of A and B (engine, Daily, saves) | Neon High | stopped by the limit at 15:34 with its 17 tests written; the orchestrator ran them, made the fixes and finished it |
+| Peer QA of C (sound measured, unlock, gamepad) | Neon High | stopped by the limit at 15:35, nothing written |
+| Peer QA of C, again | Opus 5.6 Medium (failover) | running since 15:43 |
+| Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | running since 15:44 |
+| Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover) | running since 15:44 |
+| Balance | Opus 5.6 Extra High | tuned 15:41 |
 
 ## Decisions
 
@@ -47,6 +51,9 @@ Points the spec leaves open, or where it meets the code as it is.
 - **Saves** are schema 3. Version 2 runs are carried over: they get a boss order, keep the boss of a round that has begun, and a skippable round 6 loses its skip tag.
 - **Deck unlocks** use feats that exist already (`four_faces`, a win on Mint or higher, `high_roller`), so players who have done it get the deck at once.
 - **Daily** offers all 30 relics to everybody, so that the same day is the same run for all.
+- **Balance.** The new House Cursed loadout alone still won 49% on Cursed. Its goals are now 15% higher, Street Hustler (the weakest starter) begins with $10 instead of $6, Six-Shooter with $6.
+- **Cold Start** covers everything a relic does on the first Keep: score, growth, Glass Foundry's payout. What works outside Keep (Hourglass rerolls, Magnet, Loaded Heart) goes on.
+- **Unit test time limit** is 30 s instead of Vitest's 5 s: on a busy computer five tests that take a tenth of a second failed at 5 s.
 - **Skull Curse** is the display name of `boss_croupier_curse`: "Croupier's" is too wide for the shop's boss box.
 
 ## Gate results
@@ -61,5 +68,12 @@ Points the spec leaves open, or where it meets the code as it is.
 
 | # | Found by | Severity | Defect | Status |
 |---|---|---|---|---|
+| 1 | QA A+B (Neon High) | high, rare | When the last die shattered on the hand that cleared the round, the bag was empty and a reload threw the save away: the run was lost. Since V2. | fixed: the House lends the Ivory die at once |
+| 2 | QA A+B | medium | The Daily offered only the relics the caller passed in, so two players could get different runs | fixed in `createRun` |
+| 3 | QA A+B | medium | Cold Start silenced relics in the score, but they still grew and Glass Foundry still paid on that hand | fixed |
+| 4 | QA A+B | low | A damaged Daily streak stayed at 0 for the day; an Endless result without an entry counted 0 attempts | fixed |
+| 5 | QA A+B | low | A best hand worth 0 points showed as none | fixed |
 
 ## Quota log
+
+- 15:34 Gemini Neon: usage limit, resets about 20:15. Its two running reviews stopped. Next in the routing table for Tier 2: Opus 5.6 Medium, which took over the review of C and Workers D and E.
