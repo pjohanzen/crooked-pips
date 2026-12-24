@@ -11,12 +11,39 @@ declare module 'vitest' {
   }
 }
 
+const VALUE_FLAGS = new Set(['-c', '--config', '--reporter', '--project', '-t', '--testNamePattern', '--maxConcurrency']);
+
+function onlyItchSelected(): boolean {
+  const args = process.argv.slice(2);
+  const filters: string[] = [];
+  let afterRun = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === 'run') {
+      afterRun = true;
+      continue;
+    }
+    if (!afterRun) continue;
+    if (VALUE_FLAGS.has(arg)) {
+      i++;
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    filters.push(arg);
+  }
+  return filters.length > 0 && filters.every((f) => /(?:^|[/\\])itch(?:\.browser\.ts)?$/.test(f));
+}
+
 /**
  * Builds the game and serves it on a free port for as long as the suite runs. Not from dist/: another
  * build, or a cloud folder syncing it, would take files away in the middle of a run. GAME_DIST names a
  * finished build to serve instead, so several parts of the suite can run at the same time.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  if (onlyItchSelected()) {
+    project.provide('gameUrl', '');
+    return async () => {};
+  }
   const finished = process.env.GAME_DIST;
   const outDir = finished ?? mkdtempSync(join(tmpdir(), 'crooked-pips-'));
   // A process of its own, because Vitest's NODE_ENV would make this a test build.
