@@ -30,6 +30,7 @@ export function nextBoss(
     const rule = bossFor(run, round);
     if (rule) return { round, rule };
   }
+}
 
 /** The highest numbered die in the tray (leftmost on a tie), or null if all faces are special. */
 export function silencedDie(dice: readonly Die[]): Die | null {
