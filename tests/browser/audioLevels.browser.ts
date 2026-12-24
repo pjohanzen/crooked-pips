@@ -300,10 +300,59 @@ function cascade(hits: number, start = 0.1, speed = 1): { cues: Cue[]; end: numb
 
 const one = (name: SfxName, extra: Partial<Job> = {}): Job => ({ id: name, seconds: 1.8, cues: [{ t: 0.1003, play: name }], ...extra });
 
+const DEFAULT_TIME = 90_000;
+const byId = (levels: Level[]): Map<string, Level> => new Map(levels.map((l) => [l.id, l]));
+
+/** Separate bursts: how often the 5 ms envelope climbs over half its top after it was under a quarter of it. */
+function bursts(level: Level, floor = 0.35): number {
+  const top = Math.max(...level.envelope);
+  let count = 0;
+  let low = true;
+  for (const v of level.envelope) {
+    if (low && v > top * 0.5) {
+      count++;
+      low = false;
+    } else if (v < top * floor) low = true;
+  }
+  return count;
+}
+
 describe('levels', () => {
-  it('pump', async () => {
+  it('effects', async () => {
+    const levels = await measure(SFX.map((name) => one(name)));
+    report('EFFECTS', levels);
+    if (REPORT) for (const n of ['land', 'rattle']) console.log(n, 'bursts', bursts(byId(levels).get(n)!), byId(levels).get(n)!.envelope.slice(19, 50).map((v) => v.toFixed(3)).join(' '));
+    expect(levels).toHaveLength(SFX.length);
+  }, DEFAULT_TIME);
+
+  it('chimes', async () => {
+    const jobs = KINDS.flatMap((kind) =>
+      Array.from({ length: 21 }, (_, i): Job => ({ id: `${kind} ${i}`, seconds: 0.6, cues: [{ t: 0.1003, chime: i, kind }] })),
+    );
+    report('CHIMES', await measure(jobs));
+  }, DEFAULT_TIME);
+
+  it('scenes', async () => {
+    const c = cascade(20);
+    const dice = (t: number): Cue[] => [0, 1, 2, 3, 4].map((i) => ({ t: t + i * 0.045, play: 'land' }));
+    const jobs: Job[] = [];
+    for (const v of [0.75, 1]) {
+      jobs.push({ id: `cascade 20 @${v}`, seconds: c.end, cues: c.cues, sfx: v });
+      jobs.push({ id: `cascade 4X @${v}`, seconds: 3, cues: cascade(20, 0.1, 4).cues, sfx: v });
+      jobs.push({ id: `five land @${v}`, seconds: 0.8, cues: dice(0.1), sfx: v });
+      jobs.push({ id: `five land+music @${v}`, seconds: 0.8, cues: dice(0.1), sfx: v, mood: 'boss', music: v === 1 ? 1 : 0.5 });
+      jobs.push({ id: `cascade+music @${v}`, seconds: c.end, cues: c.cues, sfx: v, mood: 'boss', music: v === 1 ? 1 : 0.5 });
+    }
+    report('SCENES', await measure(jobs));
+  }, DEFAULT_TIME);
+
+  it('music', async () => {
+    report('MUSIC', await measure([0.5, 1].flatMap((music) => MOODS.map((mood): Job => ({ id: `${mood} @${music}`, seconds: 6, cues: [], mood, music })))));
+  }, DEFAULT_TIME);
+
+  it.each([[0.75, 0.5], [1, 1]] as const)('pump %d/%d', async (sfx, music) => {
     const c = cascade(20, 2);
-    const seconds = 9;
+    const seconds = 7;
     const sc: [string, Cue[]][] = [
       ['roll+5land', [{ t: 2, play: 'rattle' }, ...[0, 1, 2, 3, 4].map((i): Cue => ({ t: 2.5 + i * 0.045, play: 'land' }))]],
       ['locks', [0, 1, 2, 3].map((i): Cue => ({ t: 2 + i * 0.3, play: 'lock' }))],
@@ -312,7 +361,7 @@ describe('levels', () => {
       ['cascade mixed+crit', c.cues],
       ['stress', [...c.cues, { t: 2 + c.end - 3, play: 'victory' }, ...[0, 0.05, 0.1, 0.26].flatMap((d): Cue[] => [{ t: 4.4 + d, play: 'crit' }, { t: 4.4 + d, play: 'land' }, { t: 4.4 + d, play: 'goal_break' }, { t: 4.4 + d, play: 'bust' }])]],
     ];
-    for (const [sfx, music] of [[0.75, 0.5], [1, 1]] as const) {
+    {
       for (const mood of ['boss', 'menu'] as const) {
         for (const [id, cues] of sc) {
           const base = { id, seconds, cues, mood, sfx, music };
