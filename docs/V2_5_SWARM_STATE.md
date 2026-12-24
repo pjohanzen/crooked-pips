@@ -21,7 +21,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|---|
 | Opus 5.6 (orchestrator only) | ACTIVE since 20:50 | - | 16:35 "You've hit your 5-hour limit", resets 20:50 |
 | Opus 5.5, Claude provider (subagents) | ACTIVE | - | none |
-| Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | ACTIVE since 01:15 | - | 20:50 "Individual quota reached. Resets in 4h23m1s." |
+| Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | COOLDOWN | 2026-12-30 14:00 | 02:08 "Individual quota reached. Resets in 131h47m32s." |
 | Opus 5.5 through Antigravity | COOLDOWN | 2026-12-31 02:40 | 20:50 "Third-party quota reached. Resets in 149h51m30s." |
 
 **Subagents** (user, 20:50): Gemini Helium only; when it is not available, Opus 5.5. This replaces the order of 16:00 ("the next best model of any provider"). Codex is not signed in; Grok Build, OpenCode, fx, Kiro, Muse and Pi are switched off.
@@ -121,3 +121,4 @@ House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starte
 - 20:50 New rule from the user: subagents run on Gemini Helium only, or on Opus 5.5 when Helium is not available. Checked: Helium has no quota until about 01:15, Opus 5.5 through Antigravity none for six days. So Opus 5.5 of the Claude provider. T3 Code had restarted three old Opus 5.6 workers at 20:50; all stopped, their work was committed.
 - 21:10 Claude 5-hour limit (reset 01:50): orchestrator and both Opus 5.5 reviewers stopped. Helium's quota came back at 01:15; both reviews continue on Helium.
 - 01:14 iCloud evicted 644 files of the repository (Git's own files too) because the disk is 93% full; Git reported a broken pack and unreadable commits. Nothing was lost: all fetched back with `brctl download`, `git fsck` clean, a mirror copy made outside iCloud. `.git/heavy.sh` now fetches evicted files before every job. The repository should leave Documents (iCloud).
+- 02:08 Helium: weekly quota used up, out until 30 December. Before that the menu review finished its suites (qaMenus 48, smoke 42, v25Menus 32 passed) and found one fault: a tap that skipped the counting on the summary could copy the seed. Fixed by the orchestrator with a test. The table review goes to Opus 5.5, starting from a baseline run by the orchestrator.
