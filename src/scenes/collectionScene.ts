@@ -12,7 +12,8 @@ import {
   STAKE_ORDER,
   TOTAL_ROUNDS,
 } from '../engine/catalog';
-import { FEATS, FEAT_ORDER, unlockedRelics } from '../engine/metaProfile';
+import { currentStreak, dailyKey } from '../engine/dailyRun';
+import { FEATS, FEAT_ORDER, unlockedDecks, unlockedRelics } from '../engine/metaProfile';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -205,35 +206,37 @@ export class CollectionScene implements Scene {
       ['Runs', formatCompact(p.runs)],
       ['Wins', formatCompact(p.wins)],
       ['Best round', bestRound],
+      ['Daily streak', formatCompact(currentStreak(p.daily, dailyKey(new Date())))],
       ['Best hand', p.bestScore ? formatCompact(p.bestScore) : '-'],
     ];
     rows.forEach(([label, value], i) => {
-      ui.text(label, 16, 56 + i * 16, { color: C.slate100 });
-      ui.text(value, 134, 56 + i * 16, { color: C.goldHi, align: 'right' });
-      ui.rule(16, 66 + i * 16, 118);
+      const y = 51 + i * 13;
+      ui.text(label, 16, y, { color: C.slate100 });
+      ui.text(value, 134, y, { color: C.goldHi, align: 'right' });
+      ui.rule(16, y + 9, 118);
     });
     if (p.bestRank) {
-      ui.text(HANDS[p.bestRank].name, 134, 120, { color: C.mintHi, align: 'right' });
+      ui.text(HANDS[p.bestRank].name, 134, 116, { color: C.mintHi, align: 'right' });
     }
     ui.sprite(p.wins > 0 ? 'the_hustler_portrait' : 'the_dealer_portrait', 51, 124);
 
     ui.panel('panel_dark_9s', 146, 30, 166, 142);
     ui.text('Stakes beaten', 229, 38, { color: C.goldHi, align: 'center' });
-    // TODO(v2.5 m2): room for all seven decks.
-    DECK_ORDER.slice(0, 4).forEach((deck, row) => {
-      const y = 58 + row * 28;
-      ui.text(DECKS[deck].short, 154, y + 5, { color: C.slate100 });
+    const open = unlockedDecks(p.meta);
+    DECK_ORDER.forEach((deck, row) => {
+      const y = 49 + row * 17;
+      const locked = !open.includes(deck);
+      ui.text(DECKS[deck].short, 154, y + 5, { color: locked ? C.slate500 : C.slate100 });
       STAKE_ORDER.forEach((stake, column) => {
         const x = 204 + column * 25;
-        const won = p.cleared[deck].includes(stake);
-        if (won) {
+        // A Daily can be won with a deck that is still locked.
+        if (p.cleared[deck].includes(stake)) {
           ui.sprite(`stake_${stake}`, x, y);
-          ui.sprite('icon_check', x + 8, y + 6);
+          ui.sprite('icon_check', x + 8, y + 4);
         } else {
-          ui.text('-', x + 8, y + 5, { color: C.slate500, align: 'center' });
+          ui.text('-', x + 8, y + 5, { color: locked ? C.slate700 : C.slate500, align: 'center' });
         }
       });
-      if (row < 3) ui.rule(154, y + 21, 150);
     });
   }
 }

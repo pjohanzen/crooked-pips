@@ -1,6 +1,8 @@
+import { RELIC_ORDER } from '../engine/catalog';
+import { dailyKey, dailySetup } from '../engine/dailyRun';
 import { unlockedRelics } from '../engine/metaProfile';
 import { makeSeed } from '../engine/rng';
-import { createRun } from '../engine/runMachine';
+import { type NewRunOptions, createRun } from '../engine/runMachine';
 import type { DeckId, RunAction, RunState, StakeId } from '../types';
 import type { Game } from './game';
 import { GameplayScene } from './gameplayScene';
@@ -34,17 +36,28 @@ export function openRun(game: Game, run: RunState, fresh = false): Scene {
 
 /** Starts a run with the relics this player has unlocked and goes to it. */
 export function startRun(game: Game, deck: DeckId, stake: StakeId, seed = ''): void {
-  const run = createRun({
+  deal(game, {
     seed: seed || makeSeed(Math.random),
     deck,
     stake,
     relicPool: unlockedRelics(game.profile.meta),
   });
-  game.commit(run);
-  game.scenes.go(() => openRun(game, run, true));
 }
 
-/** Drops the current run and deals a new one with the same deck and stake. */
+/** Starts the Daily of a day, today's by default: the same run for everybody, whatever they have unlocked. */
+export function startDaily(game: Game, day = dailyKey(new Date())): void {
+  deal(game, { ...dailySetup(day), daily: day, relicPool: RELIC_ORDER });
+}
+
+/** Drops the current run and deals a new one with the same deck and stake. A Daily is dealt again as it was. */
 export function quickRestart(game: Game, run: RunState): void {
-  startRun(game, run.deck, run.stake);
+  const { seed, deck, stake, daily } = run;
+  if (daily === null) startRun(game, deck, stake);
+  else deal(game, { seed, deck, stake, daily, relicPool: RELIC_ORDER });
+}
+
+function deal(game: Game, options: NewRunOptions): void {
+  const run = createRun(options);
+  game.commit(run);
+  game.scenes.go(() => openRun(game, run, true));
 }

@@ -11,7 +11,7 @@ export const PAUSE = { resume: [160, 97], hands: [111, 117], options: [111, 137]
 export const MENU = { play: [160, 89], collection: [160, 127], options: [160, 146], quit: [160, 165] } satisfies Record<string, Spot>;
 export const OPTIONS = { game: [208, 44], unlockAll: [214, 101], done: [160, 147] } satisfies Record<string, Spot>;
 export const STASH_GOLD: Spot = [148, 125];
-export const ENTER_ENDLESS: Spot = [160, 145];
+export const ENTER_ENDLESS: Spot = [82, 162];
 export const START_RUN: Spot = [244, 165];
 export const die = (i: number): Spot => [116 + 42 * i, 82];
 export const relic = (i: number): Spot => [109 + 28 * i, 21];
