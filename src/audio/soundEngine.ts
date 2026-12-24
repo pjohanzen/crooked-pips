@@ -43,6 +43,8 @@ const CHIME_MAX_MIDI = 88;
 const MASTER_CUTOFF_HZ = 3200;
 const MASTER_Q = Math.SQRT1_2;
 const MASTER_GAIN = 0.85;
+/** For a browser without a compressor: a full cascade must fit by itself. */
+const UNLIMITED_GAIN = 0.5;
 /** Finger down fires several events at once, and one resume() is enough. Finger up comes later and must try again. */
 const RESUME_COOLDOWN_MS = 20;
 const TEST_SOUND_COOLDOWN_S = 0.78;
@@ -235,6 +237,7 @@ export class SoundEngine {
       setParam(limiter.release, 0.1);
       masterGain.connect(limiter).connect(ctx.destination);
     } else {
+      masterGain.gain.value = UNLIMITED_GAIN;
       masterGain.connect(ctx.destination);
     }
 
@@ -500,17 +503,17 @@ export class SoundEngine {
 
   private playRattle(offset: number): void {
     for (let i = 0; i < 4; i++) {
-      this.hiss(1100 + Math.random() * 1000, 0.02, 0.18, offset + i * 0.032 + Math.random() * 0.012);
+      this.hiss(1100 + Math.random() * 1000, 0.02, 0.5, offset + i * 0.032 + Math.random() * 0.012);
     }
   }
 
   private playLand(offset: number): void {
     const pitch = 0.88 + Math.random() * 0.24;
     const bounce = 0.038 + Math.random() * 0.016;
-    this.tone({ type: 'triangle', from: 240 * pitch, to: 95 * pitch, at: offset, length: 0.055, gain: 0.34 });
-    this.hiss(950 * pitch, 0.02, 0.16, offset);
-    this.tone({ type: 'triangle', from: 290 * pitch, to: 120 * pitch, at: offset + bounce, length: 0.04, gain: 0.2 });
-    this.hiss(1250 * pitch, 0.015, 0.1, offset + bounce);
+    this.tone({ type: 'triangle', from: 240 * pitch, to: 95 * pitch, at: offset, length: 0.055, gain: 0.55 });
+    this.hiss(950 * pitch, 0.02, 0.35, offset);
+    this.tone({ type: 'triangle', from: 290 * pitch, to: 120 * pitch, at: offset + bounce, length: 0.04, gain: 0.36 });
+    this.hiss(1250 * pitch, 0.015, 0.22, offset + bounce);
   }
 
   private playCoin(offset: number): void {

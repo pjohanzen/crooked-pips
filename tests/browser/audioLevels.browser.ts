@@ -300,83 +300,169 @@ function cascade(hits: number, start = 0.1, speed = 1): { cues: Cue[]; end: numb
 
 const one = (name: SfxName, extra: Partial<Job> = {}): Job => ({ id: name, seconds: 1.8, cues: [{ t: 0.1003, play: name }], ...extra });
 
-const DEFAULT_TIME = 90_000;
 const byId = (levels: Level[]): Map<string, Level> => new Map(levels.map((l) => [l.id, l]));
+const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
 
-/** Separate bursts: how often the 5 ms envelope climbs over half its top after it was under a quarter of it. */
-function bursts(level: Level, floor = 0.35): number {
+/** Separate knocks: how often the 5 ms envelope climbs over a third of its top after it was under a sixth of it. */
+function knocks(level: Level): number {
   const top = Math.max(...level.envelope);
   let count = 0;
   let low = true;
   for (const v of level.envelope) {
-    if (low && v > top * 0.5) {
+    if (low && v > top / 3) {
       count++;
       low = false;
-    } else if (v < top * floor) low = true;
+    } else if (v < top / 6) low = true;
   }
   return count;
 }
 
-describe('levels', () => {
-  it('effects', async () => {
+const fiveDice = (t: number): Cue[] => [0, 1, 2, 3, 4].map((i) => ({ t: t + i * 0.045, play: 'land' }));
+
+describe('what the sound engine puts out', () => {
+  it('plays every effect without clipping, clicks or shrillness', async () => {
     const levels = await measure(SFX.map((name) => one(name)));
     report('EFFECTS', levels);
-    if (REPORT) for (const n of ['land', 'rattle']) console.log(n, 'bursts', bursts(byId(levels).get(n)!), byId(levels).get(n)!.envelope.slice(19, 50).map((v) => v.toFixed(3)).join(' '));
-    expect(levels).toHaveLength(SFX.length);
-  }, DEFAULT_TIME);
+    for (const l of levels) {
+      expect(l.peak, `${l.id} peak`).toBeGreaterThan(0.01);
+      expect(l.peak, `${l.id} peak`).toBeLessThan(0.95);
+      expect(l.onset, `${l.id} starts with a click`).toBeLessThan(0.1);
+      expect(l.last, `${l.id} never ends`).toBeLessThan(1e-3);
+      expect(l.over6000, `${l.id} above 6 kHz`).toBeLessThan(0.02);
+    }
+    expect(knocks(byId(levels).get('land')!)).toBe(2);
+    expect(knocks(byId(levels).get('rattle')!)).toBeGreaterThanOrEqual(3);
+  });
 
-  it('chimes', async () => {
-    const jobs = KINDS.flatMap((kind) =>
-      Array.from({ length: 21 }, (_, i): Job => ({ id: `${kind} ${i}`, seconds: 0.6, cues: [{ t: 0.1003, chime: i, kind }] })),
+  it('keeps the sounds that carry the game above the music, at the default volumes', async () => {
+    const music = await measure(MOODS.map((mood): Job => ({ id: `${mood} @0.5`, seconds: 6, cues: [], mood })));
+    report('MUSIC', music);
+    const full = await measure(MOODS.map((mood): Job => ({ id: `${mood} @1`, seconds: 6, cues: [], mood, music: 1 })));
+    report('MUSIC, FULL', full);
+    for (const l of [...music, ...full]) expect(l.peak, l.id).toBeLessThan(0.95);
+    // The mean and not the loudest beat: the rattle has little under 1 kHz, where the music has nearly everything.
+    const under = Math.max(...music.map((l) => l.loudA));
+    const main = await measure([
+      ...(['rattle', 'land', 'lock', 'coin'] as const).map((name) => one(name)),
+      { id: 'chime 0', seconds: 0.6, cues: [{ t: 0.1, chime: 0, kind: 'pips' }] },
+    ]);
+    for (const l of main) expect(l.loudA, `${l.id} against music at ${under.toFixed(1)}`).toBeGreaterThan(under - 3);
+  });
+
+  it('climbs for twelve hits, stays under 1320 Hz, and keeps every later hit an event', async () => {
+    const chimes = await measure(
+      KINDS.flatMap((kind) =>
+        Array.from({ length: 21 }, (_, i): Job => ({ id: `${kind} ${i}`, seconds: 0.6, cues: [{ t: 0.1003, chime: i, kind }] })),
+      ),
     );
-    report('CHIMES', await measure(jobs));
-  }, DEFAULT_TIME);
+    report('CHIMES', chimes);
+    for (const l of chimes) {
+      expect(l.peak, l.id).toBeLessThan(0.95);
+      expect(l.tone, l.id).toBeLessThan(1330);
+    }
+    for (let i = 1; i < 12; i++) expect(chimes[i]!.tone, `hit ${i}`).toBeGreaterThan(chimes[i - 1]!.tone * 1.05);
 
-  it('scenes', async () => {
+    const only = cascade(21).cues.filter((c) => 'chime' in c);
+    const [run] = await measure([{ id: 'chimes only', seconds: 4.5, cues: only }]);
+    const rises = only.slice(1).map(({ t }) => {
+      const at = Math.round(t / 0.005);
+      const before = Math.min(...run!.envelope.slice(at - 3, at + 2));
+      return 20 * Math.log10(Math.max(...run!.envelope.slice(at, at + 8)) / before);
+    });
+    if (REPORT) console.log('RISE PER HIT, dB', rises.map((v) => v.toFixed(1)).join(' '));
+    for (const [hit, rise] of rises.entries()) expect(rise, `hit ${hit}`).toBeGreaterThan(3);
+  });
+
+  it('never clips at full volume, also in the busiest second', async () => {
     const c = cascade(20);
-    const dice = (t: number): Cue[] => [0, 1, 2, 3, 4].map((i) => ({ t: t + i * 0.045, play: 'land' }));
-    const jobs: Job[] = [];
-    for (const v of [0.75, 1]) {
-      jobs.push({ id: `cascade 20 @${v}`, seconds: c.end, cues: c.cues, sfx: v });
-      jobs.push({ id: `cascade 4X @${v}`, seconds: 3, cues: cascade(20, 0.1, 4).cues, sfx: v });
-      jobs.push({ id: `five land @${v}`, seconds: 0.8, cues: dice(0.1), sfx: v });
-      jobs.push({ id: `five land+music @${v}`, seconds: 0.8, cues: dice(0.1), sfx: v, mood: 'boss', music: v === 1 ? 1 : 0.5 });
-      jobs.push({ id: `cascade+music @${v}`, seconds: c.end, cues: c.cues, sfx: v, mood: 'boss', music: v === 1 ? 1 : 0.5 });
-    }
-    report('SCENES', await measure(jobs));
-  }, DEFAULT_TIME);
+    const pile = [0, 0.05, 0.1, 0.26].flatMap((d) =>
+      (['crit', 'land', 'goal_break', 'bust', 'victory'] as const).map((play): Cue => ({ t: 2 + d, play })),
+    );
+    const jobs: Job[] = [
+      { id: 'cascade 20', seconds: c.end, cues: c.cues },
+      { id: 'cascade 20 at 4X', seconds: 3, cues: cascade(20, 0.1, 4).cues },
+      { id: 'five dice', seconds: 0.8, cues: fiveDice(0.1) },
+      { id: 'pile-up', seconds: c.end, cues: [...c.cues, ...pile] },
+    ].flatMap((job): Job[] => [
+      job,
+      { ...job, id: `${job.id} + music` , mood: 'boss' },
+      { ...job, id: `${job.id}, full`, sfx: 1 },
+      { ...job, id: `${job.id} + music, full`, sfx: 1, mood: 'boss', music: 1 },
+    ]);
+    const levels = await measure(jobs);
+    report('SCENES', levels);
+    for (const l of levels) expect(l.peak, l.id).toBeLessThan(1);
+  });
 
-  it('music', async () => {
-    report('MUSIC', await measure([0.5, 1].flatMap((music) => MOODS.map((mood): Job => ({ id: `${mood} @${music}`, seconds: 6, cues: [], mood, music })))));
-  }, DEFAULT_TIME);
-
-  it.each([[0.75, 0.5], [1, 1]] as const)('pump %d/%d', async (sfx, music) => {
-    const c = cascade(20, 2);
-    const seconds = 7;
-    const sc: [string, Cue[]][] = [
-      ['roll+5land', [{ t: 2, play: 'rattle' }, ...[0, 1, 2, 3, 4].map((i): Cue => ({ t: 2.5 + i * 0.045, play: 'land' }))]],
-      ['locks', [0, 1, 2, 3].map((i): Cue => ({ t: 2 + i * 0.3, play: 'lock' }))],
-      ['coins', [0, 1, 2, 3].map((i): Cue => ({ t: 2 + i * 0.3, play: 'coin' }))],
-      ['cascade pips', c.cues.map((q): Cue => ('chime' in q ? { ...q, kind: 'pips' } : q)).filter((q) => 'chime' in q)],
-      ['cascade mixed+crit', c.cues],
-      ['stress', [...c.cues, { t: 2 + c.end - 3, play: 'victory' }, ...[0, 0.05, 0.1, 0.26].flatMap((d): Cue[] => [{ t: 4.4 + d, play: 'crit' }, { t: 4.4 + d, play: 'land' }, { t: 4.4 + d, play: 'goal_break' }, { t: 4.4 + d, play: 'bust' }])]],
+  it.each([[0.75, 0.5], [1, 1]] as const)('does not pump the music away at %d / %d', async (sfx, music) => {
+    const c = cascade(20, 1);
+    const scenes: [string, Cue[], number][] = [
+      ['roll and five dice', [{ t: 1, play: 'rattle' }, ...fiveDice(1.5)], 3],
+      ['coins', [0, 1, 2, 3].map((i) => ({ t: 1 + i * 0.3, play: 'coin' })), 3],
+      ['cascade and crit', c.cues, 5.5],
     ];
-    {
-      for (const mood of ['boss', 'menu'] as const) {
-        for (const [id, cues] of sc) {
-          const base = { id, seconds, cues, mood, sfx, music };
-          const [wet, dry] = await measure([base, { ...base, dry: true }]);
-          // The limiter looks 6 ms ahead, so compare smoothed envelopes.
-          const smooth = (e: number[]): number[] => e.map((_, i) => { let s = 0; for (let j = Math.max(0, i - 4); j <= Math.min(e.length - 1, i + 4); j++) s += e[j]! ** 2; return Math.sqrt(s); });
-          const w = smooth(wet!.envelope), d = smooth(dry!.envelope);
-          const g = w.map((v, i) => (d[i]! > 1e-3 ? 20 * Math.log10(v / d[i]!) : NaN));
-          const all = g.filter((v) => !Number.isNaN(v)).sort((a, b) => b - a);
-          const makeup = all[Math.floor(all.length * 0.05)]!;
-          const red = g.map((v) => (Number.isNaN(v) ? 0 : makeup - v));
-          const max = Math.max(...red);
-          console.log(`${sfx}/${music} ${mood} ${id.padEnd(20)} peak ${wet!.peak.toFixed(3)} dry ${dry!.peak.toFixed(3)} makeup ${makeup.toFixed(1)} maxduck ${max.toFixed(1)}dB at ${(red.indexOf(max) * 0.005).toFixed(2)}s  >3dB for ${(red.filter((v) => v > 3).length * 5)}ms >1dB ${(red.filter((v) => v > 1).length * 5)}ms`);
-        }
+    for (const [id, cues, seconds] of scenes) {
+      const job: Job = { id, seconds, cues, mood: 'boss', sfx, music };
+      // The limiter looks 6 ms ahead and so delays the sound: line both up.
+      const [wet, dry] = await measure([{ ...job, from: 0.506 }, { ...job, dry: true, from: 0.5, to: seconds - 0.006 }]);
+      const smooth = (e: number[], i: number): number => Math.sqrt(sum(e.slice(Math.max(0, i - 2), i + 3).map((v) => v * v)));
+      const gain = wet!.envelope.flatMap((_, i) => {
+        const before = smooth(dry!.envelope, i);
+        return before > 0.02 ? [20 * Math.log10(smooth(wet!.envelope, i) / before)] : [];
+      });
+      const rest = [...gain].sort((a, b) => b - a)[Math.floor(gain.length * 0.05)]!;
+      const duck = gain.map((v) => rest - v);
+      const deep = duck.filter((v) => v > 6).length * 5;
+      if (REPORT) {
+        console.log(
+          `${sfx}/${music} ${id}: makeup ${rest.toFixed(1)} dB, deepest ${Math.max(...duck).toFixed(1)} dB,`,
+          `mean ${(sum(duck) / duck.length).toFixed(1)} dB, over 3 dB for ${duck.filter((v) => v > 3).length * 5} ms, over 6 dB for ${deep} ms`,
+        );
       }
+      expect(sum(duck) / duck.length, id).toBeLessThan(3);
+      expect(deep, id).toBeLessThan(300);
     }
-  }, 60_000);
+  });
+
+  it('lets go of thousands of finished effects', async () => {
+    const cdp = await page.context().newCDPSession(page);
+    const alive = new Set<string>();
+    let created = 0;
+    cdp.on('WebAudio.audioNodeCreated', ({ node }) => {
+      created++;
+      alive.add(node.nodeId);
+    });
+    cdp.on('WebAudio.audioNodeWillBeDestroyed', ({ nodeId }) => alive.delete(nodeId));
+    await cdp.send('WebAudio.enable');
+    // A live context, and not the offline stand-in: this is about what stays behind while it runs.
+    const ran = await page.evaluate(async () => {
+      const frame = document.body.appendChild(document.createElement('iframe'));
+      const Live = (frame.contentWindow as unknown as { AudioContext: typeof AudioContext }).AudioContext;
+      (window as unknown as { AudioContext: unknown }).AudioContext = Live;
+      const { SoundEngine } = (window as unknown as { engine: { SoundEngine: new () => import('../../src/audio/soundEngine').SoundEngine } }).engine;
+      const engine = new SoundEngine();
+      engine.configure(0.01, 0, false);
+      engine.unlock();
+      const ctx = (engine as unknown as { ctx: AudioContext }).ctx;
+      for (let i = 0; i < 100 && ctx.state !== 'running'; i++) await new Promise((r) => setTimeout(r, 50));
+      for (let batch = 0; batch < 20; batch++) {
+        for (let i = 0; i < 50; i++) {
+          engine.play('land');
+          engine.chime(i % 20, 'xmult');
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      await new Promise((r) => setTimeout(r, 1500));
+      (window as unknown as { kept: unknown }).kept = engine;
+      return ctx.state;
+    });
+    expect(ran).toBe('running');
+    for (let i = 0; i < 10 && alive.size > 100; i++) {
+      await cdp.send('HeapProfiler.collectGarbage');
+      await page.waitForTimeout(300);
+    }
+    if (REPORT) console.log(`NODES created ${created}, still alive ${alive.size}`);
+    expect(created).toBeGreaterThan(10_000);
+    expect(alive.size).toBeLessThan(100);
+  });
 });
