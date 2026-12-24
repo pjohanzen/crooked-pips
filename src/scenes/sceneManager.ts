@@ -41,6 +41,10 @@ export class SceneManager {
     return this.overlays.length > 0;
   }
 
+  isTop(overlay: Overlay): boolean {
+    return this.overlays.at(-1)?.overlay === overlay;
+  }
+
   go(create: () => Scene): void {
     if (this.pending) return;
     this.pending = create;

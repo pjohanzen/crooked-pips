@@ -2,6 +2,8 @@ import type { KeyPress } from '../render/input';
 
 const DEADZONE_ON = 0.5;
 const DEADZONE_OFF = 0.35;
+/** How much further the other way the stick may lean before a direction it holds lets go. */
+const AXIS_SLACK = 0.2;
 const REPEAT_DELAY_MS = 350;
 const REPEAT_INTERVAL_MS = 110;
 
@@ -126,7 +128,11 @@ export class Gamepads {
       for (let d = 0; d < DIRECTIONS.length; d++) {
         const def = DIRECTIONS[d]!;
         const axisVal = readAxis(pad.axes, def.axis) * def.sign;
-        const stickActive = state.stick[d] ? axisVal >= DEADZONE_OFF : axisVal >= DEADZONE_ON;
+        // A thumb never pushes quite straight: only the way the stick leans most counts.
+        const across = Math.abs(readAxis(pad.axes, def.axis === 0 ? 1 : 0));
+        const stickActive = state.stick[d]
+          ? axisVal >= DEADZONE_OFF && across <= axisVal + AXIS_SLACK
+          : axisVal >= DEADZONE_ON && axisVal >= across;
         state.stick[d] = stickActive;
         const down = isPressed(pad.buttons, def.button) || stickActive;
 

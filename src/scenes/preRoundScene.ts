@@ -132,9 +132,7 @@ export class PreRoundScene implements Scene {
     const sub = this.run.round > TOTAL_ROUNDS ? 'ENDLESS' : `ACT ${act}`;
     ui.text(sub, 160, 16, { color: C.slate100, align: 'center', outline: true });
 
-    const gear = ui.region('pause', { x: 304, y: 4, w: 13, h: 13 }, { nav: false });
-    ui.sprite('icon_gear', 304, gear.hot ? 3 : 4);
-    if (gear.clicked) this.game.scenes.open(new PauseOverlay(this.game, this.run));
+    if (ui.gear()) this.game.scenes.open(new PauseOverlay(this.game, this.run));
   }
 
   private drawRoundCard(ui: Ui, bossId: BossRuleId | null): void {

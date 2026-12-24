@@ -2,6 +2,7 @@ import { DECKS, STAKES } from '../engine/catalog';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
 import type { HandRank, RunState } from '../types';
+import { copyText } from './clipboard';
 import { quickRestart } from './flow';
 import type { Game } from './game';
 import { HandLevelsOverlay } from './handLevelsModal';
@@ -10,9 +11,13 @@ import { MainMenuScene } from './mainMenuScene';
 import { OptionsOverlay } from './optionsOverlay';
 import type { Overlay } from './sceneManager';
 
+const COPIED_MS = 1200;
+
 export class PauseOverlay implements Overlay {
   readonly focus = 'resume';
-  private copied = 0;
+  private copy: { label: string; until: number } | null = null;
+  /** The copy a tap has already made. The click that follows in the next frame reports it. */
+  private copying: Promise<boolean> | null = null;
   private confirmRestart = false;
 
   constructor(
@@ -43,14 +48,17 @@ export class PauseOverlay implements Overlay {
 
     const rect = { x: 100, y: 70, w: 120, h: 14 };
     const seed = ui.region('seed', rect);
-    const label = ui.time < this.copied ? 'COPIED!' : `SEED ${run.seed}`;
+    const label = this.copy && ui.time < this.copy.until ? this.copy.label : `SEED ${run.seed}`;
     ui.text(label, 160, 74, { align: 'center', color: seed.hot ? C.goldHi : C.gold });
     ui.tip(seed, { anchor: rect, title: 'Copy seed', body: 'Paste it into New Run to replay it.' });
+    // Not while Options or Help lies over this: a tap there must not copy anything.
+    if (game.scenes.isTop(this)) ui.input.tapNow = { rect, run: () => (this.copying = copyText(run.seed)) };
     if (seed.clicked) {
-      navigator.clipboard?.writeText(run.seed).then(
-        () => (this.copied = ui.time + 1200),
-        () => {},
-      );
+      const copying = this.copying ?? copyText(run.seed);
+      this.copying = null;
+      void copying.then((done) => {
+        this.copy = { label: done ? 'COPIED!' : 'COPY FAILED', until: ui.time + COPIED_MS };
+      });
     }
 
     if (ui.button('resume', 'RESUME', 110, 88, 100, 'mint').clicked) this.back();

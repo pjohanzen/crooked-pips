@@ -1424,9 +1424,7 @@ export class GameplayScene implements Scene {
     } else {
       ui.tip(r, { anchor: rect, title: 'The Dealer', body: 'House rules. No surprises this round.' });
     }
-    const gear = ui.region('pause', { x: 304, y: 4, w: 13, h: 13 }, { nav: false });
-    ui.sprite('icon_gear', 304, gear.hot ? 3 : 4);
-    if (gear.clicked) this.pause();
+    if (ui.gear()) this.pause();
   }
 
   private drawSidebar(ui: Ui): void {

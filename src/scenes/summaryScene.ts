@@ -43,6 +43,8 @@ export class SummaryScene implements Scene {
   private readonly vfx: VfxManager;
   private readonly restart: HoldRestart;
   private t = 0;
+  /** The buttons are on screen. Until then a gamepad may have settled on a relic. */
+  private buttonsShown = false;
   private confetti = 0;
   private readonly stats: RunSummaryStats;
   private readonly rows: Row[];
@@ -66,7 +68,6 @@ export class SummaryScene implements Scene {
     this.house = new Host(game.assets, run.round);
     if (this.won) this.house.react('beaten', null);
     else this.house.gloatOverBust();
-    game.ui.focusId = this.won ? 'endless' : 'again';
   }
 
   update(dt: number): void {
@@ -166,6 +167,10 @@ export class SummaryScene implements Scene {
 
   private drawButtons(ui: Ui): void {
     const { run, game } = this;
+    if (!this.buttonsShown) {
+      this.buttonsShown = true;
+      ui.focusId = this.won ? 'endless' : 'again';
+    }
     const label = this.copy && ui.time < this.copy.until ? this.copy.label : 'COPY SEED';
     // No tooltip: it would cover the seed, which must stay readable when copying fails.
     const rect = { x: 226, y: 124, w: 78, h: 18 };
