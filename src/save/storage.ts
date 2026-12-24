@@ -6,10 +6,12 @@ import {
   RELIC_ORDER,
   STAKE_ORDER,
 } from '../engine/catalog';
+import { defaultDaily, parseDaily, recordDaily } from '../engine/dailyRun';
 import { deserializeRun, serializeRun } from '../engine/runMachine';
 import { defaultMeta, parseMeta } from '../engine/metaProfile';
 import type {
   CheatId,
+  DailyRunState,
   DeckId,
   HandRank,
   Material,
@@ -47,6 +49,8 @@ export interface Profile {
   /** Stakes beaten with each deck. */
   cleared: Record<DeckId, StakeId[]>;
   meta: MetaProfile;
+  onboardingDone: boolean;
+  daily: DailyRunState;
 }
 
 const RUN_KEY = 'crooked-pips.run';
@@ -74,6 +78,8 @@ export const defaultProfile = (): Profile => ({
   bestRank: null,
   cleared: Object.fromEntries(DECK_ORDER.map((deck) => [deck, []])) as unknown as Record<DeckId, StakeId[]>,
   meta: defaultMeta(),
+  onboardingDone: false,
+  daily: defaultDaily(),
 });
 
 const known = <T extends string>(value: unknown, all: readonly T[]): T[] =>
@@ -132,17 +138,20 @@ export class SaveStore {
       ? raw.cleared
       : {}) as Record<string, unknown>;
     for (const deck of DECK_ORDER) base.cleared[deck] = known(cleared[deck], STAKE_ORDER);
+    const runs = count(raw.runs);
     return {
       ...base,
       dice: known(['ivory', ...known(raw.dice, MATERIAL_ORDER)], MATERIAL_ORDER),
       relics: known(raw.relics, RELIC_ORDER),
       cheats: known(raw.cheats, CHEAT_ORDER),
-      runs: count(raw.runs),
+      runs,
       wins: count(raw.wins),
       bestRound: count(raw.bestRound),
       bestScore: count(raw.bestScore),
       bestRank: HAND_ORDER.find((rank) => rank === raw.bestRank) ?? null,
       meta: parseMeta(raw.meta),
+      onboardingDone: flag(raw.onboardingDone, runs > 0),
+      daily: parseDaily(raw.daily),
     };
   }
 
@@ -211,4 +220,5 @@ export function recordResult(profile: Profile, run: RunState): void {
     profile.bestRank = run.stats.bestRank;
   }
   if (won) addNew(profile.cleared[run.deck], [run.stake]);
+  profile.daily = recordDaily(profile.daily, run);
 }
