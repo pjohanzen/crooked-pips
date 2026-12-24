@@ -24,7 +24,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | COOLDOWN | 2026-12-30 14:00 | 02:08 "Individual quota reached. Resets in 131h47m32s." |
 | Opus 5.5 through Antigravity | COOLDOWN | 2026-12-31 02:40 | 20:50 "Third-party quota reached. Resets in 149h51m30s." |
 
-**Subagents** (user, 20:50): Gemini Helium only; when it is not available, Opus 5.5. This replaces the order of 16:00 ("the next best model of any provider"). Codex is not signed in; Grok Build, OpenCode, fx, Kiro, Muse and Pi are switched off.
+**Subagents** (user, 25 December 02:10): Opus 5.6 High only. This replaces the earlier rules (Helium, else Opus 5.5).
 
 ## Model routing
 
@@ -42,7 +42,10 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | code done 16:17 (`3363367`); stopped 20:52 by the new model rule, the orchestrator finished its last checks |
 | Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover), two agents because of the limits | code done 16:11 (`63642d3`), its unit tests first run by the orchestrator |
 | Peer QA of F (itch build) | Helium | done 20:19 (`d8301f5`): merge; 6 faults fixed. A second review on Opus 5.6 found the same main fault on its own |
-| Peer QA of D (menus) and of E (table) | Opus 5.5 Medium, stopped by the limit at 21:10 (menu browser suite 32 of 32 passed; table tests written, not run); then Gemini Helium | running since 01:55 |
+| Peer QA of D (menus) | Opus 5.5, then Helium (both stopped by limits) | done 02:08: 122 browser tests passed, 1 fault found and fixed |
+| Peer QA of E, part 1: boss rules, hints, old table suites | Opus 5.6 High | running since 02:15 |
+| Peer QA of E, part 2: gamepad, options, portrait hint, touch | Opus 5.6 High | running since 02:15 |
+| Final play-through (M3): saves, whole runs, Daily, itch build, Safari's engine | Opus 5.6 High | running since 02:15 |
 | Balance | Opus 5.6 Extra High | tuned 15:41 |
 
 ## Decisions
