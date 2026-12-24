@@ -8,8 +8,8 @@ Spec: [V2_5_SPEC.md](V2_5_SPEC.md). Branch: `feat/crooked-pips-v2.5`, from `feat
 
 | Milestone | Status | Commit |
 |---|---|---|
-| M0 Branch, audit of `b1eb4a9`, frozen types | IN_PROGRESS | |
-| M1 Engine and audio (A, B, C), cross-QA, balance | - | |
+| M0 Branch, audit of `b1eb4a9`, frozen types | IN_PROGRESS: types done, audit running | `f719998` |
+| M1 Engine and audio (A, B, C), cross-QA, balance | IN_PROGRESS | |
 | M2 Scenes and itch build (D, E, F) | - | |
 | M3 Browser QA, nested subpath | - | |
 
@@ -21,7 +21,7 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|---|
 | Opus 5.6 | ACTIVE | - | none |
 | Gemini Neon (every level: one shared quota) | ACTIVE | - | none in this run |
-| Gemini Helium | not used yet | - | none |
+| Gemini Helium | ACTIVE | - | none |
 
 ## Model routing
 
@@ -29,6 +29,10 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|
 | Spec, frozen types and catalog, merges, balance, gates | Opus 5.6 Extra High | running |
 | Audit of `b1eb4a9` | Neon High, because the orchestrator wrote that commit | running |
+| Worker A: seven boss rules, free Forge, bot | Neon Medium | running since 15:35 |
+| Worker B: Daily, run summary, profile, deck tests | Helium | running since 15:35 |
+| Worker C: audio, gamepad | Neon Medium | running since 15:35 |
+| Worker F: itch build and nested subpath test (early: touches no game code) | Helium | running since 15:40 |
 
 ## Decisions
 
