@@ -35,9 +35,10 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Worker F: itch build and nested subpath test (early: touches no game code) | Helium | done 15:32 (`9d2205b`), waits for peer QA |
 | Peer QA of A and B (engine, Daily, saves) | Neon High | stopped by the limit at 15:34 with its 17 tests written; the orchestrator ran them, made the fixes and finished it |
 | Peer QA of C (sound measured, unlock, gamepad) | Neon High | stopped by the limit at 15:35, nothing written |
-| Peer QA of C, again | Opus 5.6 Medium (failover) | running since 15:43 |
+| Peer QA of C, again | Opus 5.6 Medium (failover) | stopped by the limit at 15:50; its tests are committed, a new agent continues since 15:55 |
 | Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | running since 15:44 |
-| Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover) | running since 15:44 |
+| Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover) | stopped by the limit at 15:50; its work is committed, a new agent continues since 15:55 |
+| Peer QA of F (itch build) | Helium, a new agent | running since 15:55 |
 | Balance | Opus 5.6 Extra High | tuned 15:41 |
 
 ## Decisions
@@ -81,3 +82,4 @@ Points the spec leaves open, or where it meets the code as it is.
 ## Quota log
 
 - 15:34 Gemini Neon: usage limit, resets about 20:15. Its two running reviews stopped. Next in the routing table for Tier 2: Opus 5.6 Medium, which took over the review of C and Workers D and E.
+- 15:50 Opus 5.6: 5-hour limit (reset due 20:10). Two agents stopped. The user reset the limit at 15:52, work went on at once.
