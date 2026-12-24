@@ -23,6 +23,12 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Gemini Neon (every level: one shared quota) | COOLDOWN | 2026-12-24 20:15 | 15:34 "Individual quota reached. Resets in 4h39m34s." |
 | Gemini Helium (shares Neon's quota) | COOLDOWN | 2026-12-24 20:15 | 15:56 "Individual quota reached. Resets in 4h18m48s." |
 
+**Failover order** (user, 16:00: always go on with the next best model that is available, any provider):
+
+1. Builders and reviews: Gemini Neon; Opus 5.6 Medium; Claude Opus 5.5 through Antigravity (not tried yet, may have a quota of its own); Sonnet 5.6; Gemini Carbon or Hydrogen (probably Neon's quota).
+2. Small jobs: Gemini Helium; Sonnet 5.6; Haiku 5.5.
+3. Not usable now: Codex (not signed in); Grok Build, OpenCode, fx, Kiro, Muse, Pi (switched off).
+
 ## Model routing
 
 | Task | Ran on | Outcome |
