@@ -18,6 +18,7 @@ import type {
 import { bossFor, bossIndex, drawBossOrder } from './bosses';
 import {
   BOSS_ORDER,
+  BOSS_REROLL_HEAT,
   CHEATS,
   CHEAT_ORDER,
   DECKS,
@@ -49,6 +50,7 @@ import {
   claimStash,
   createHeat,
   endRoundHeat,
+  heatFromBoss,
   heatFromCheat,
   heatFromHand,
   heatTier,
@@ -185,7 +187,9 @@ export function createRun({ seed, deck, stake, relicPool: pool, daily = null }: 
 
 export function rerollsPerHand(state: RunState): number {
   const hourglass = hasRelic(state.relics, 'hourglass') ? 1 : 0;
-  return Math.max(0, REROLLS_PER_HAND + hourglass - STAKES[state.stake].rerollPenalty);
+  const base = Math.max(0, REROLLS_PER_HAND + hourglass - STAKES[state.stake].rerollPenalty);
+  if (bossFor(state) === 'boss_short_leash') return Math.max(1, base - 1);
+  return base;
 }
 
 /** Gold the next roll costs. Only the Tax Collector ever charges. */
@@ -402,6 +406,9 @@ function roll(state: RunState): GameEvent[] {
     state.rerollsUsed++;
     state.stats.rerolls++;
     extra.push(...growIfActive(state, 'lucky_penny'));
+    if (bossFor(state) === 'boss_hot_table') {
+      extra.push(...withRng(state, 'boss', (rng) => heatFromBoss(state, BOSS_REROLL_HEAT, rng)));
+    }
   }
   return [
     { type: 'rolled', dieIds: moving.map((d) => d.id), opening, jammedId, cost },
@@ -425,6 +432,8 @@ function toggleLock(state: RunState, dieId: number): GameEvent[] {
 }
 
 function scoreInput(state: RunState, random: () => number): ScoreResult {
+  const hand = evaluateHand(state.dice);
+  const bossRule = bossFor(state);
   return scoreHand({
     dice: state.dice,
     relics: state.relics,
@@ -433,7 +442,10 @@ function scoreInput(state: RunState, random: () => number): ScoreResult {
     paradoxMult: state.paradoxMult,
     gold: state.gold,
     heat: state.heat.value,
-    boss: roundDef(state.round).boss,
+    boss: bossRule !== null,
+    bossRule,
+    firstHand: state.ranksThisRound.length === 0,
+    repeat: hand !== null && state.ranksThisRound.includes(hand.rank),
     bribed: state.heat.bribed,
     random,
   });
@@ -584,27 +596,26 @@ export function computePayout(
   };
 }
 
-function collect(state: RunState): GameEvent[] {
-  if (state.phase !== 'round_clear' || !state.payout) return denied('Not now');
-  if (state.stash) return denied('Claim the stash first');
-  const gold = state.payout.total;
+function enterShop(state: RunState, gold: number): GameEvent[] {
   state.gold += gold;
   state.stats.goldEarned += gold;
   state.phase = 'shop';
   state.payout = null;
+  const freeForges = DECKS[state.deck].freeForges;
+  state.forge = freeForges > 0 ? { free: freeForges } : null;
   state.shop = withRng(state, 'shop', (rng) => openShop(state, rng));
   return [{ type: 'collected', gold }];
 }
 
+function collect(state: RunState): GameEvent[] {
+  if (state.phase !== 'round_clear' || !state.payout) return denied('Not now');
+  if (state.stash) return denied('Claim the stash first');
+  return enterShop(state, state.payout.total);
+}
+
 function enterEndless(state: RunState): GameEvent[] {
   if (state.phase !== 'victory') return denied('Not now');
-  const gold = (state.payout ?? computePayout(state)).total;
-  state.gold += gold;
-  state.stats.goldEarned += gold;
-  state.payout = null;
-  state.phase = 'shop';
-  state.shop = withRng(state, 'shop', (rng) => openShop(state, rng));
-  return [{ type: 'collected', gold }];
+  return enterShop(state, (state.payout ?? computePayout(state)).total);
 }
 
 function moveRelic(state: RunState, slot: number, to: number): GameEvent[] {
@@ -649,7 +660,7 @@ function reduce(state: RunState, action: RunAction): GameEvent[] {
     case 'FORGE':
       return forge(state, action.op);
     case 'FORGE_DONE':
-      if (!state.forge) return denied('Not now');
+      if (!state.forge || state.phase === 'shop') return denied('Not now');
       state.forge = null;
       return [];
     case 'USE_CHEAT': {
@@ -718,6 +729,7 @@ function reduceShop(state: RunState, action: ShopAction): GameEvent[] {
       return withRng(state, 'shop', (rng) => rerollShop(state, shop, rng));
     case 'NEXT_ROUND':
       state.tags = state.tags.filter((t) => t !== 'tag_clearance');
+      state.forge = null;
       return openStage(state, state.round + 1);
   }
 }
@@ -736,6 +748,7 @@ export interface HandPreview extends HandResult {
   level: number;
   pips: number;
   mult: number;
+  repeat: boolean;
 }
 
 export function previewHand(state: RunState): HandPreview | null {
@@ -744,7 +757,9 @@ export function previewHand(state: RunState): HandPreview | null {
   if (!hand) return null;
   const def = HANDS[hand.rank];
   const level = state.handLevels[hand.rank];
-  return { ...hand, name: def.name, level, ...handBase(hand.rank, level) };
+  const repeat =
+    bossFor(state) === 'boss_no_repeats' && state.ranksThisRound.includes(hand.rank);
+  return { ...hand, name: def.name, level, ...handBase(hand.rank, level), repeat };
 }
 
 // --- Serialisation -------------------------------------------------------------------------------

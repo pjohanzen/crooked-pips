@@ -1,6 +1,8 @@
 import type {
+  BossRuleId,
   CheatId,
   Die,
+  Face,
   HandRank,
   RelicId,
   RelicInstance,
@@ -9,6 +11,7 @@ import type {
   ScoreSource,
   ScoreStep,
 } from '../types';
+import { silencedDie } from './bosses';
 import {
   BRASS_PIPS,
   CLOVER_LUCK,
@@ -18,6 +21,7 @@ import {
   GLASS_SHATTER_ODDS,
   HANDS,
   MINT_RETRIGGER_ODDS,
+  NO_REPEATS_MULT,
   PARADOX_MULT,
   PIP_VALUE,
   handBase,
@@ -28,6 +32,8 @@ import { formatCompact } from './endless';
 import { evaluateHand } from './hands';
 import { HEAT_HOT, heatMult } from './heat';
 import { activeRelic, hasRelic } from './relics';
+
+export { silencedDie };
 
 export interface ScoreInput {
   dice: readonly Die[];
@@ -41,6 +47,12 @@ export interface ScoreInput {
   heat: number;
   /** The round has a boss. */
   boss: boolean;
+  /** Active boss rule of the round, or null without a boss. */
+  bossRule: BossRuleId | null;
+  /** True on the first hand kept in this round. */
+  firstHand: boolean;
+  /** True when the hand rank was already kept in this round. */
+  repeat: boolean;
   /** A bribe was paid this round. */
   bribed: boolean;
   /** Uniform [0,1). Pass `() => 1` to rule luck out. */
@@ -74,18 +86,31 @@ export function shatterOdds(die: Die, relics: readonly RelicInstance[]): number 
   return Math.max(0, base - (hasRelic(relics, 'clover') ? CLOVER_SHATTER_GUARD : 0));
 }
 
+const isBannedFace = (face: Face, rule: BossRuleId | null): boolean => {
+  if (face === 'special') return false;
+  if (rule === 'boss_even_ban') return face % 2 === 0;
+  if (rule === 'boss_odd_ban') return face % 2 === 1;
+  return false;
+};
+
 /** Resolves one hand into an ordered list of steps the renderer can play back verbatim. */
 export function scoreHand(input: ScoreInput): ScoreResult {
-  const { dice, relics, random } = input;
+  const { dice, random } = input;
   const hand = evaluateHand(dice);
   if (!hand) throw new Error('Cannot score an empty tray');
+
+  // Cold Start suppresses every relic effect (steps, editions, and passives) during scoring on hand 1.
+  const relics = input.bossRule === 'boss_cold_start' && input.firstHand ? [] : input.relics;
+  const silencedId =
+    input.bossRule === 'boss_silenced_high' ? (silencedDie(dice)?.id ?? null) : null;
 
   const def = HANDS[hand.rank];
   const base = handBase(hand.rank, input.handLevels[hand.rank]);
   const has = (id: RelicId): boolean => hasRelic(relics, id);
   const steelPress = activeRelic(relics, 'steel_press');
   const glassFoundry = has('glass_foundry');
-  const cut = has('croupiers_cut') && (input.boss || input.heat >= HEAT_HOT);
+  const cut =
+    has('croupiers_cut') && (input.boss || input.bossRule !== null || input.heat >= HEAT_HOT);
 
   const steps: ScoreStep[] = [];
   const triggerLog: DieTrigger[] = [];
@@ -132,7 +157,7 @@ export function scoreHand(input: ScoreInput): ScoreResult {
     const value = pipValue(die.face);
     triggerLog.push({ die, value });
 
-    let amount = value * PIP_VALUE;
+    let amount = isBannedFace(die.face, input.bossRule) ? 0 : value * PIP_VALUE;
     if (material === 'mint') amount += 15;
     if (material === 'gold' && special) amount += 20;
     if (die.sealed) amount += 15;
@@ -191,6 +216,10 @@ export function scoreHand(input: ScoreInput): ScoreResult {
   for (const die of dice) {
     const material = faceMaterial(die);
     if (scoring.has(die.id)) {
+      if (die.id === silencedId) {
+        push({ kind: 'boss', rule: 'boss_silenced_high', dieId: die.id }, 'silenced', 'SILENCED');
+        continue;
+      }
       triggerDie(die);
       if (material === 'mint') {
         if (die.face === 'special') {
@@ -212,6 +241,10 @@ export function scoreHand(input: ScoreInput): ScoreResult {
         triggerDie(die);
       }
     } else if (material === 'steel' && die.locked) {
+      if (die.id === silencedId) {
+        push({ kind: 'boss', rule: 'boss_silenced_high', dieId: die.id }, 'silenced', 'SILENCED');
+        continue;
+      }
       triggerUnscoredSteel(die);
       if (steelPress) {
         push(
@@ -263,8 +296,10 @@ export function scoreHand(input: ScoreInput): ScoreResult {
       case 'lightning_charm':
         if (hand.rank === 'small_straight' || hand.rank === 'large_straight') {
           const top = scoringDice.reduce((a, b) => (pipValue(b.face) > pipValue(a.face) ? b : a));
-          push({ ...source, dieId: top.id }, 'retrigger', 'AGAIN!');
-          triggerDie(top);
+          if (top.id !== silencedId) {
+            push({ ...source, dieId: top.id }, 'retrigger', 'AGAIN!');
+            triggerDie(top);
+          }
         }
         break;
       case 'scales':
@@ -309,6 +344,7 @@ export function scoreHand(input: ScoreInput): ScoreResult {
       case 'pair_engine':
         if (hand.rank === 'pair' || hand.rank === 'two_pair') {
           for (const die of scoringDice) {
+            if (die.id === silencedId) continue;
             push({ ...source, dieId: die.id }, 'retrigger', 'AGAIN!');
             triggerDie(die);
           }
@@ -365,11 +401,17 @@ export function scoreHand(input: ScoreInput): ScoreResult {
   const heatFactor = heatMult(input.heat);
   if (heatFactor > 1) mulMult({ kind: 'heat' }, heatFactor, false);
 
+  // e. No Repeats boss penalty (very last factor, never boosted by Croupier's Cut).
+  if (input.bossRule === 'boss_no_repeats' && input.repeat) {
+    mulMult({ kind: 'boss', rule: 'boss_no_repeats' }, NO_REPEATS_MULT, false);
+  }
+
   const total = Math.floor(pips * mult + 1e-6);
   push({ kind: 'hand' }, 'total', String(total));
 
   const shatteredIds = scoringDice
     .filter((die) => {
+      if (die.id === silencedId) return false;
       const odds = shatterOdds(die, relics);
       return odds > 0 && random() < odds;
     })
@@ -386,7 +428,7 @@ export function scoreHand(input: ScoreInput): ScoreResult {
     shatteredIds,
     bonusRerolls,
     triggers: triggerLog.length,
-    modifiedFaces: scoringDice.filter((d) => isModifiedFace(d, d.slot)).length,
+    modifiedFaces: scoringDice.filter((d) => d.id !== silencedId && isModifiedFace(d, d.slot)).length,
   };
 }
 

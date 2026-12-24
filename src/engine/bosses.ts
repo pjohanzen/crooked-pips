@@ -1,4 +1,4 @@
-import type { BossRuleId, RunState } from '../types';
+import type { BossRuleId, Die, RunState } from '../types';
 import { BOSS_ORDER, ROUNDS, roundDef } from './catalog';
 import { ENDLESS_BOSS_START, ENDLESS_BOSS_STEP } from './endless';
 import { Rng, hashSeed } from './rng';
@@ -19,4 +19,18 @@ export function bossIndex(round: number): number {
 export function bossFor(run: Pick<RunState, 'round' | 'bossOrder'>, round = run.round): BossRuleId | null {
   if (!roundDef(round).boss) return null;
   return run.bossOrder[bossIndex(round) % run.bossOrder.length] ?? null;
+}
+
+/** The highest numbered die in the tray (leftmost on a tie), or null if all faces are special. */
+export function silencedDie(dice: readonly Die[]): Die | null {
+  let best: Die | null = null;
+  let bestFace = 0;
+  for (const die of dice) {
+    if (die.face === 'special') continue;
+    if (die.face > bestFace) {
+      best = die;
+      bestFace = die.face;
+    }
+  }
+  return best;
 }

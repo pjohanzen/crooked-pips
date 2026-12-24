@@ -180,7 +180,15 @@ describe('keeping a hand', () => {
     const stacked = previewHand(rolledRun(tray, { relics: relics('crown', 'scales') }));
     expect(plain).toMatchObject({ rank: 'four_kind', name: 'Four of a Kind' });
     expect(stacked).toEqual(plain);
-    expect(Object.keys(plain!).sort()).toEqual(['level', 'mult', 'name', 'pips', 'rank', 'scoringIds']);
+    expect(Object.keys(plain!).sort()).toEqual([
+      'level',
+      'mult',
+      'name',
+      'pips',
+      'rank',
+      'repeat',
+      'scoringIds',
+    ]);
   });
 
   it('carries mint clover rerolls into the next hand', () => {
