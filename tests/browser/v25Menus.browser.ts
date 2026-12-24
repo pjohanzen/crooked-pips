@@ -311,15 +311,17 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     });
 
     scenario('COPY SEED in a frame that forbids the clipboard logs nothing', { run: states.losingTable() }, async (p) => {
-      // Another host than the game's, as on itch.io.
-      const outer = new URL('frame.html', url.replace('localhost', '127.0.0.1')).href;
-      const body = `<style>*{margin:0;border:0}</style><iframe src="${url}" style="position:fixed;width:100%;height:100%"></iframe>`;
-      await p.page.route(outer, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="icon" href="data:,">${body}` }));
-      await p.page.goto(outer, { waitUntil: 'networkidle' });
+      await p.page.evaluate(() => {
+        document.body.innerHTML = '<iframe src="." allow="clipboard-write \'none\'" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>';
+      });
       await p.wait(1500);
       await p.tap([160, 108], 1200);
       await p.tap(TABLE.keep, 5000);
       const game = p.page.frames()[1]!;
+      expect(p.problems).toEqual([]);
+      // Asking all the same is what fills the console. The game must not.
+      expect(await game.evaluate(() => navigator.clipboard.writeText('x').then(() => 'allowed', () => 'refused'))).toBe('refused');
+      p.problems.length = 0;
       await game.evaluate(() => {
         const command = document.execCommand.bind(document);
         document.execCommand = (name) => {
