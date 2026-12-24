@@ -29,10 +29,10 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 |---|---|---|
 | Spec, frozen types and catalog, merges, balance, gates | Opus 5.6 Extra High | running |
 | Audit of `b1eb4a9` | Neon High, because the orchestrator wrote that commit | running |
-| Worker A: seven boss rules, free Forge, bot | Neon Medium | running since 15:35 |
-| Worker B: Daily, run summary, profile, deck tests | Helium | running since 15:35 |
-| Worker C: audio, gamepad | Neon Medium | running since 15:35 |
-| Worker F: itch build and nested subpath test (early: touches no game code) | Helium | running since 15:40 |
+| Worker A: seven boss rules, free Forge, bot | Neon Medium | running since 15:19 |
+| Worker B: Daily, run summary, profile, deck tests | Helium | running since 15:19 |
+| Worker C: audio, gamepad | Neon Medium | running since 15:19 |
+| Worker F: itch build and nested subpath test (early: touches no game code) | Helium | running since 15:20 |
 
 ## Decisions
 
