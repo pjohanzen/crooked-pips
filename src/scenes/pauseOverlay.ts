@@ -25,6 +25,10 @@ export class PauseOverlay implements Overlay {
     this.game.scenes.close();
   }
 
+  start(): void {
+    this.back();
+  }
+
   draw(ui: Ui): void {
     const { game, run } = this;
     if (ui.popup('pause', { x: 56, y: 6, w: 208, h: 168 })) {

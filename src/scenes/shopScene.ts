@@ -28,6 +28,7 @@ import { type RunHost, openRun } from './flow';
 import { BagOverlay, ForgeOverlay } from './forgeModal';
 import { approach } from './gameplayScene';
 import { HandLevelsOverlay } from './handLevelsModal';
+import { drawShopHint, finishHints } from './hints';
 import { HoldRestart } from './holdRestart';
 import { PauseOverlay } from './pauseOverlay';
 import {
@@ -131,6 +132,7 @@ export class ShopScene implements Scene {
     this.drawFooter(ui);
     this.vfx.drawOver(ui.g);
     ui.g.restore();
+    drawShopHint(ui, this.game);
     if (this.swapping) this.drawSwap(ui);
     const action = this.relics.drawPopup(ui, this.run.relics) ?? moved;
     if (action?.type === 'move') {
@@ -440,6 +442,7 @@ export class ShopScene implements Scene {
 
     const go = ui.button('next', 'NEXT ROUND', 233, 154, 78, 'mint');
     if (go.clicked && this.act({ type: 'NEXT_ROUND' })) {
+      finishHints(this.game);
       const run = this.run;
       this.game.scenes.go(() => openRun(this.game, run));
     }
