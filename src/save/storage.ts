@@ -35,6 +35,8 @@ export interface Settings {
   shake: boolean;
   integerScale: boolean;
   speed: 1 | 2 | 4;
+  /** Offer to turn a phone that is held upright. False once dismissed. */
+  rotateHint: boolean;
 }
 
 export interface Profile {
@@ -65,6 +67,7 @@ export const defaultSettings = (reducedMotion = false): Settings => ({
   shake: !reducedMotion,
   integerScale: true,
   speed: 1,
+  rotateHint: true,
 });
 
 export const defaultProfile = (): Profile => ({
@@ -124,6 +127,7 @@ export class SaveStore {
       shake: flag(raw.shake, base.shake),
       integerScale: flag(raw.integerScale, base.integerScale),
       speed: raw.speed === 2 || raw.speed === 4 ? raw.speed : 1,
+      rotateHint: flag(raw.rotateHint, base.rotateHint),
     };
   }
 

@@ -11,6 +11,8 @@ export interface Scene {
   draw(ui: Ui): void;
   /** Escape or right click. */
   back(): void;
+  /** The gamepad's X and Y roll and keep here. */
+  readonly dicePad?: boolean;
 }
 
 export interface Overlay {
@@ -18,6 +20,8 @@ export interface Overlay {
   readonly focus?: string;
   draw(ui: Ui): void;
   back(): void;
+  /** The gamepad's Start. Without it, Start does nothing here. */
+  start?(): void;
 }
 
 const WIPE_MS = 190;
@@ -72,6 +76,9 @@ export class SceneManager {
     this.updateWipe(dt);
     if (!this.hasOverlay) this.scene?.update(dt);
 
+    if (input.takePad('Pause')) this.start();
+    // Only the table rolls and keeps. A seed being typed must not get an R from the pad.
+    if (this.hasOverlay || !this.scene?.dicePad) input.takePad('r', ' ');
     if (input.takeKey('Escape') || input.cancelled) {
       const top = this.overlays.at(-1);
       if (ui.cancelDrag() || (input.cancelled && ui.inspectAtPointer())) input.cancelled = false;
@@ -95,6 +102,17 @@ export class SceneManager {
     this.game.toasts.update(dt);
     this.game.toasts.draw(ui);
     this.drawWipe();
+  }
+
+  /** Start pauses wherever there is a gear to click, closing any pop-up on the way, and resumes. */
+  private start(): void {
+    const top = this.overlays.at(-1);
+    if (top) {
+      top.overlay.start?.();
+      return;
+    }
+    if (!this.game.ui.has('pause')) return;
+    for (let i = 0; i < 3 && !this.hasOverlay; i++) this.scene?.back();
   }
 
   private updateWipe(dt: number): void {

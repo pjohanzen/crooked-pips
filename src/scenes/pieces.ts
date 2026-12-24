@@ -8,7 +8,7 @@ import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { C } from '../render/palette';
 import type { Tooltip } from '../render/tooltipRenderer';
 import type { Rect } from '../render/tooltipRenderer';
-import type { Response, Ui } from '../render/ui';
+import { DRIFT_PIXEL_MS, type Response, type Ui } from '../render/ui';
 import type {
   CheatId,
   Die,
@@ -40,7 +40,7 @@ export const ACT_TILES: Record<1 | 2 | 3 | 4, Tile> = {
 /** Slowly drifting 32x32 table pattern. */
 export function drawBackground(ui: Ui, tile: Tile): void {
   const image = ui.assets.sprite(tile);
-  const offset = Math.floor(ui.time / 160) % 32;
+  const offset = Math.floor(ui.drift / DRIFT_PIXEL_MS) % 32;
   for (let y = -offset; y < VIEW_H; y += 32) {
     for (let x = -offset; x < VIEW_W; x += 32) ui.g.drawImage(image, x, y);
   }

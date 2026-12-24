@@ -44,6 +44,7 @@ export class Game {
     const s = this.settings;
     this.audio.configure(s.sfx, s.music, s.muted);
     this.host.crt = s.crt;
+    this.host.rotateHint = s.rotateHint;
     if (this.host.integerScale !== s.integerScale) {
       this.host.integerScale = s.integerScale;
       this.host.resize();
