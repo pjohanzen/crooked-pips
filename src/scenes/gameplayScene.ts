@@ -293,7 +293,10 @@ export class GameplayScene implements Scene {
     this.drawVialChoice(ui);
     const action = this.relics.drawPopup(ui, this.view.relics) ?? moved;
     if (action?.type === 'move') {
-      if (this.act({ type: 'MOVE_RELIC', slot: action.slot, to: action.to })) this.sound('lock');
+      if (this.act({ type: 'MOVE_RELIC', slot: action.slot, to: action.to })) {
+        this.sound('lock');
+        if (this.padAt.startsWith('relic')) this.padAt = `relic${action.to}`;
+      }
     }
     this.restart.draw(ui);
     ui.tipsEnabled = true;
