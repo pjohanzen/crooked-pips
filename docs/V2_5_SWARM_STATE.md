@@ -64,6 +64,10 @@ Points the spec leaves open, or where it meets the code as it is.
 
 **Audit of `b1eb4a9`** (double-tap and refused presses): clean. No defect a player can reach. The auditor followed both changes through `ui.ts`, the table, shop, Forge, payout card and scene changes, and checked that no screen uses the same button name twice on one layer. 17 tests were added (`tests/render/auditB1eb4a9.test.ts`).
 
+### M1, engine half (15:44)
+
+`npx tsc --noEmit` exit 0; all tests without the balance test: 29 files, 477 tests passed; `npx vitest run stakeBalance`: 10 of 10 passed, exit 0 (7 decks x 4 stakes x 300 runs, 139 s on the busy computer). The random-play test also ran with 6,000 runs. Waiting for the review of the sound and gamepad half.
+
 ## Defects
 
 | # | Found by | Severity | Defect | Status |
