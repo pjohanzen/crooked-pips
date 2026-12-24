@@ -19,15 +19,12 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 
 | Model | Status | Cooldown until | Last error |
 |---|---|---|---|
-| Opus 5.6 | ACTIVE | - | none |
-| Gemini Neon (every level: one shared quota) | COOLDOWN | 2026-12-24 20:15 | 15:34 "Individual quota reached. Resets in 4h39m34s." |
-| Gemini Helium (shares Neon's quota) | COOLDOWN | 2026-12-24 20:15 | 15:56 "Individual quota reached. Resets in 4h18m48s." |
+| Opus 5.6 (orchestrator only) | ACTIVE since 20:50 | - | 16:35 "You've hit your 5-hour limit", resets 20:50 |
+| Opus 5.5, Claude provider (subagents) | ACTIVE | - | none |
+| Gemini Helium, Neon, Carbon, Hydrogen (one shared quota) | COOLDOWN | 2026-12-25 01:15 | 20:50 "Individual quota reached. Resets in 4h23m1s." |
+| Opus 5.5 through Antigravity | COOLDOWN | 2026-12-31 02:40 | 20:50 "Third-party quota reached. Resets in 149h51m30s." |
 
-**Failover order** (user, 16:00: always go on with the next best model that is available, any provider):
-
-1. Builders and reviews: Gemini Neon; Opus 5.6 Medium; Claude Opus 5.5 through Antigravity (not tried yet, may have a quota of its own); Sonnet 5.6; Gemini Carbon or Hydrogen (probably Neon's quota).
-2. Small jobs: Gemini Helium; Sonnet 5.6; Haiku 5.5.
-3. Not usable now: Codex (not signed in); Grok Build, OpenCode, fx, Kiro, Muse, Pi (switched off).
+**Subagents** (user, 20:50): Gemini Helium only; when it is not available, Opus 5.5. This replaces the order of 16:00 ("the next best model of any provider"). Codex is not signed in; Grok Build, OpenCode, fx, Kiro, Muse and Pi are switched off.
 
 ## Model routing
 
@@ -37,14 +34,15 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Audit of `b1eb4a9` | Neon High, because the orchestrator wrote that commit | done: no defect, 17 tests added |
 | Worker A: seven boss rules, free Forge, bot | Neon Medium | done 15:25 (`a072a93`), reviewed, merged |
 | Worker B: Daily, run summary, profile, deck tests | Helium | done 15:21 (`6fa5d5b`), reviewed, merged |
-| Worker C: audio, gamepad | Neon Medium | done 15:25 (`e8ae75a`), in peer QA |
-| Worker F: itch build and nested subpath test (early: touches no game code) | Helium | done 15:32 (`9d2205b`), waits for peer QA |
+| Worker C: audio, gamepad | Neon Medium | done 15:25 (`e8ae75a`), reviewed, merged |
+| Worker F: itch build and nested subpath test | Helium | done 15:32 (`9d2205b`), reviewed, merged |
 | Peer QA of A and B (engine, Daily, saves) | Neon High | stopped by the limit at 15:34 with its 17 tests written; the orchestrator ran them, made the fixes and finished it |
 | Peer QA of C (sound measured, unlock, gamepad) | Neon High | stopped by the limit at 15:35, nothing written |
-| Peer QA of C, again | Opus 5.6 Medium (failover) | stopped by the limit at 15:50; its tests are committed, a new agent continues since 15:55 |
-| Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | running since 15:44 |
-| Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover) | stopped by the limit at 15:50; its work is committed, a new agent continues since 15:55 |
-| Peer QA of F (itch build) | Helium, stopped by the limit at once; then Opus 5.6 Medium (failover) | running since 15:58 |
+| Peer QA of C, again | Opus 5.6 Medium (failover), two agents because of the limits | done 20:51 (`0332428`): merge; 8 faults fixed, sound levels measured |
+| Worker D: New Run, Daily, previews, summary | Opus 5.6 Medium (failover) | code done 16:17 (`3363367`); stopped 20:52 by the new model rule, the orchestrator finished its last checks |
+| Worker E: hints, living table, boss marks, gamepad | Opus 5.6 Medium (failover), two agents because of the limits | code done 16:11 (`63642d3`), its unit tests first run by the orchestrator |
+| Peer QA of F (itch build) | Helium | done 20:19 (`d8301f5`): merge; 6 faults fixed. A second review on Opus 5.6 found the same main fault on its own |
+| Peer QA of D (menus) and of E (table) | Opus 5.5 Medium | running since 21:00 |
 | Balance | Opus 5.6 Extra High | tuned 15:41 |
 
 ## Decisions
@@ -75,6 +73,20 @@ Points the spec leaves open, or where it meets the code as it is.
 
 `npx tsc --noEmit` exit 0; all tests without the balance test: 29 files, 477 tests passed; `npx vitest run stakeBalance`: 10 of 10 passed, exit 0 (7 decks x 4 stakes x 300 runs, 139 s on the busy computer). The random-play test also ran with 6,000 runs. Waiting for the review of the sound and gamepad half.
 
+### M1, complete (20:54): COMPLETED
+
+`npx tsc --noEmit && npm test` on the main checkout with the sound engine, the gamepad and their review merged:
+
+```
+tsc exit 0
+ Test Files  35 passed (35)
+      Tests  522 passed (522)
+   Duration  159.46s
+gate exit 0
+```
+
+The balance test (7 decks x 4 stakes x 300 runs) is part of it.
+
 ## Defects
 
 | # | Found by | Severity | Defect | Status |
@@ -91,3 +103,5 @@ Points the spec leaves open, or where it meets the code as it is.
 - 15:50 Opus 5.6: 5-hour limit (reset due 20:10). Two agents stopped. The user reset the limit at 15:52, work went on at once.
 - 15:56 Gemini Helium: same limit as Neon, one shared quota. The review of F went to Opus 5.6 Medium.
 - 16:01 and 16:08 The Mac (8 GB, about 23 agents of six projects, Firefox 2.8 GB) ran out of memory, froze and was force-reset. No committed or uncommitted work lost; T3 Code resumed the four agents by itself. Since 16:12 every heavy command of this swarm (tests, builds, browsers) waits in one queue: `bash .git/heavy.sh <command>`, one at a time over all worktrees (the lock is in `/private/tmp`, it goes with the process or a reboot; if the script is missing, it is a `shlock` loop around the command).
+- 16:35 Opus 5.6: 5-hour limit, all agents stopped until 20:50. 20:14 to 20:20 Antigravity's quota came back and was used up again (the reviews of A+B and of F finished on it); next reset about 01:15.
+- 20:50 New rule from the user: subagents run on Gemini Helium only, or on Opus 5.5 when Helium is not available. Checked: Helium has no quota until about 01:15, Opus 5.5 through Antigravity none for six days. So Opus 5.5 of the Claude provider. T3 Code had restarted three old Opus 5.6 workers at 20:50; all stopped, their work was committed.
