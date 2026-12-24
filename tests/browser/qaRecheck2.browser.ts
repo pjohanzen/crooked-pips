@@ -179,8 +179,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
   });
 
   scenario('keyboard-only through Pause > Hands / Help / Options on stage restores focus to PLAY', { run: qa.stageOf(1) }, async (p) => {
-    // Tab once from initial state so focusVisible is true on PLAY.
-    for (let i = 0; i < 4; i++) await p.key('Tab', 80);
+    // Once round the boss preview, PLAY, SKIP, BAG and HANDS, so focusVisible is true on PLAY.
+    for (let i = 0; i < 5; i++) await p.key('Tab', 80);
     await keyboardOverlayTour(p);
     expect(await phase(p)).toBe('stage');
     // Focus must be back on PLAY.
