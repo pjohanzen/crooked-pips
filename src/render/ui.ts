@@ -49,6 +49,8 @@ const LABEL_COLOR: Record<Skin, string> = {
   dark: C.bone500,
 };
 const TOOLTIP_DELAY = 260;
+/** A gamepad always stands on something. On the table its tooltip would cover the hand for good. */
+const PAD_TIP_MS = 3500;
 /** Logical pixels the pointer may wander before a press becomes a drag. */
 const DRAG_SLOP = 3;
 /** The game screen and the black bars around it, on any window. */
@@ -280,7 +282,9 @@ export class Ui {
 
   tip(response: Response, tooltip: Tooltip): void {
     if (!this.tipsEnabled || this.dragId !== null) return;
-    if (response.hot && this.time - this.hotSince >= TOOLTIP_DELAY) this.tooltip = tooltip;
+    const age = this.time - this.hotSince;
+    if (this.pad && !this.navEnabled && age > PAD_TIP_MS) return;
+    if (response.hot && age >= TOOLTIP_DELAY) this.tooltip = tooltip;
   }
 
   // --- Drawing helpers -------------------------------------------------------------------------

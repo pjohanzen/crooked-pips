@@ -36,12 +36,30 @@ export function drawNoPips(ui: Ui, x: number, y: number): void {
   }
 }
 
+/** The die the boss does not count: dimmed, under a small muted speaker. */
+export function drawSilenced(ui: Ui, x: number, y: number): void {
+  const { g } = ui;
+  ui.dimRect(x + 1, y + 1, 22, 22);
+  g.fillStyle = C.ink;
+  g.fillRect(x - 1, y - 1, 12, 9);
+  g.fillStyle = C.slate100;
+  g.fillRect(x + 1, y + 2, 2, 3);
+  g.fillRect(x + 3, y + 1, 1, 5);
+  g.fillRect(x + 4, y, 1, 7);
+  g.fillStyle = C.redHi;
+  for (let i = 0; i < 3; i++) {
+    g.fillRect(x + 6 + i, y + 2 + i, 1, 1);
+    g.fillRect(x + 8 - i, y + 2 + i, 1, 1);
+  }
+}
+
 export const REPEAT_TAG = 'REPEAT';
 export const REPEAT_LINE = '^rRepeat:^0 you kept this hand before in this round, so its Mult is halved.';
 
 /** Like `handLabel`, for a hand No Repeats will halve: the mark stands where the level was, and it outlives the name. */
 export function repeatLabel(rank: HandRank, room: number, measure: (s: string) => number): { name: string; tag: string } {
   const { name, shortNames = [] } = HANDS[rank];
-  const fits = [name, ...shortNames].find((n) => measure(n) + LABEL_GAP + measure(REPEAT_TAG) <= room);
-  return { name: fits ?? '', tag: REPEAT_TAG };
+  const tag = measure(REPEAT_TAG);
+  const fits = [name, ...shortNames].find((n) => measure(n) + LABEL_GAP + tag <= room);
+  return { name: fits ?? '', tag: tag <= room ? REPEAT_TAG : '' };
 }
