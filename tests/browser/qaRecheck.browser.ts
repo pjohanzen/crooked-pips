@@ -121,10 +121,15 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     expect(await layersOpen(p)).toBe(1);
   });
 
-  scenario('a tap outside Options does not press SAVE & QUIT under it', { run: shop() }, async (p) => {
+  scenario('a tap outside Options does not press QUICK RESTART under it', { run: shop() }, async (p) => {
+    const before = await p.run();
     await p.tap(TABLE.pause);
     await p.tap(PAUSE.options);
-    await p.tap([160, 164], 500);
+    // The last two columns of that button are all of Pause's buttons that Options leaves in sight.
+    await p.tap([254, 137], 500);
+    // The first press only asks SURE?. Had the tap done that, this one would restart.
+    await p.tap(PAUSE.restart, 700);
+    expect((await p.run()).seed).toBe(before.seed);
     expect(await layersOpen(p)).toBe(1);
   });
 

@@ -36,11 +36,11 @@ export function drawNoPips(ui: Ui, x: number, y: number): void {
   }
 }
 
-/** The die the boss does not count: dimmed, under a small muted speaker. */
+/** The die the boss does not count: dimmed, under a small muted speaker. Its face still makes hands, so it stays readable. */
 export function drawSilenced(ui: Ui, x: number, y: number): void {
   const { g } = ui;
-  ui.dimRect(x + 1, y + 1, 22, 22);
   g.fillStyle = C.ink;
+  for (let j = 3; j < 21; j += 2) for (let i = 3; i < 21; i += 2) g.fillRect(x + i, y + j, 1, 1);
   g.fillRect(x - 1, y - 1, 12, 9);
   g.fillStyle = C.slate100;
   g.fillRect(x + 1, y + 2, 2, 3);

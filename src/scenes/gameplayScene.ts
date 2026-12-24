@@ -6,7 +6,6 @@ import {
   AUDITS,
   BOSSES,
   CHEATS,
-  NO_REPEATS_MULT,
   STAKES,
   TOTAL_ROUNDS,
   roundDef,
@@ -24,7 +23,7 @@ import {
   rollCost,
 } from '../engine/runMachine';
 import { formatMult } from '../engine/scoring';
-import { cascadeDelay } from '../render/cascade';
+import { cascadeDelay, reachedScore } from '../render/cascade';
 import { Odometer, formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -73,6 +72,7 @@ import { PauseOverlay } from './pauseOverlay';
 import {
   ACT_TILES,
   RelicTray,
+  awakeRelics,
   dieTip,
   drawBackground,
   drawCheatDock,
@@ -93,6 +93,8 @@ const CHEAT_KEYS = ['z', 'x', 'c', 'v'];
 const ROLL_STAGGER = 45;
 /** Real time, so the rule can be read at any game speed. */
 const BOSS_BANNER_MS = 2200;
+/** The second click of a double-click on PLAY must not take the banner away while the screen still opens. */
+const BOSS_BANNER_MIN_MS = 400;
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 const TIER_RANK: Record<HeatTier, number> = { cool: 0, hot: 1, blazing: 2 };
@@ -114,6 +116,8 @@ interface Cascade {
   scoreBefore: number;
   goal: number;
   goalBroken: boolean;
+  /** The score once this hand is counted. */
+  scoreAfter: number;
   total: number | null;
   /** Time of the last change to each number, for the little hop. */
   pipsAt: number;
@@ -142,7 +146,9 @@ export class GameplayScene implements Scene {
   private cascade: Cascade | null = null;
   private targeting: Targeting | null = null;
   private banner: { title: string; lines: string[]; boss: boolean } | null = null;
-  /** Something was pressed since the boss was announced. */
+  /** When the boss was announced. Null once its banner is gone. */
+  private announcedAt: number | null = null;
+  /** Something was pressed since then. */
   private bannerSkipped = false;
   private clear: ClearCard | null = null;
   private message: { text: string; until: number; bad: boolean } | null = null;
@@ -299,7 +305,7 @@ export class GameplayScene implements Scene {
     }
     this.restart.draw(ui);
     ui.tipsEnabled = true;
-    if (this.seq.busy && ui.input.pressed) this.rush = true;
+    if (this.seq.busy && ui.input.pressed) this.hurry();
   }
 
   // --- Input -----------------------------------------------------------------------------------
@@ -307,11 +313,17 @@ export class GameplayScene implements Scene {
   private handleKeys(ui: Ui): void {
     if (this.game.scenes.hasOverlay) return;
     const { input } = ui;
-    if (input.pressed || input.keys.length > 0) this.bannerSkipped = true;
+    if (
+      this.announcedAt !== null &&
+      ui.time - this.announcedAt >= BOSS_BANNER_MIN_MS &&
+      (input.pressed || input.keys.length > 0)
+    ) {
+      this.bannerSkipped = true;
+    }
     this.handlePad(ui);
     if (input.takeKey('h')) this.showHands();
     if (this.seq.busy) {
-      if (input.hasKey(' ', 'Enter')) this.rush = true;
+      if (input.hasKey(' ', 'Enter')) this.hurry();
       return;
     }
     if (this.clear) {
@@ -357,6 +369,11 @@ export class GameplayScene implements Scene {
     }
   }
 
+  /** Runs what is playing five times as fast. A press on the boss banner only takes the banner away. */
+  private hurry(): void {
+    if (this.announcedAt === null) this.rush = true;
+  }
+
   /** A gamepad chooses and presses with the keys that move dice and keep the hand on a keyboard. */
   private handlePad(ui: Ui): void {
     const { input } = ui;
@@ -378,7 +395,7 @@ export class GameplayScene implements Scene {
     ui.focusId = this.padAt;
     ui.focusVisible = true;
     if (this.seq.busy) {
-      if (input.takePad('Enter', ' ', 'r')) this.rush = true;
+      if (input.takePad('Enter', ' ', 'r')) this.hurry();
       return;
     }
     const slot = this.padAt.startsWith('tray') ? Number(this.padAt.slice(4)) : -1;
@@ -678,8 +695,10 @@ export class GameplayScene implements Scene {
       const { name, text } = BOSSES[boss];
       this.banner = { title: name, lines: font.wrap(text, 208), boss: true };
       this.bannerSkipped = false;
+      this.announcedAt = ui.time;
       const until = ui.time + BOSS_BANNER_MS;
       while (!this.bannerSkipped && ui.time < until) yield 16;
+      this.announcedAt = null;
       this.banner = null;
     } else yield 500;
     for (const id of cursedIds) yield* this.playCurse(id);
@@ -894,6 +913,7 @@ export class GameplayScene implements Scene {
       scoreBefore,
       goal,
       goalBroken: scoreBefore >= goal,
+      scoreAfter: scoreBefore + total,
       total: null,
       pipsAt: ui.time,
       multAt: ui.time,
@@ -904,8 +924,6 @@ export class GameplayScene implements Scene {
     let prevPips = base.pips;
     let prevMult = base.mult;
     let hit = 0;
-    // A repeat loses half at the very end: do not celebrate a goal that this takes away again.
-    let counts = cascade.repeat ? NO_REPEATS_MULT : 1;
     this.game.audio.chime(0, 'pips');
     yield 360;
 
@@ -921,9 +939,7 @@ export class GameplayScene implements Scene {
         cascade.multOdo.set(step.mult);
       }
       this.showStep(step, hit);
-      if (step.source.kind === 'boss' && step.effect === 'mult_mul') counts = 1;
-      const running = scoreBefore + Math.floor(step.pips * step.mult * counts);
-      if (!cascade.goalBroken && running >= goal) {
+      if (!cascade.goalBroken && reachedScore(cascade, step.pips, step.mult) >= goal) {
         this.triggerGoalBreak(cascade);
       }
       prevPips = step.pips;
@@ -936,7 +952,7 @@ export class GameplayScene implements Scene {
 
     yield 180;
     cascade.total = total;
-    if (!cascade.goalBroken && scoreBefore + total >= goal) {
+    if (!cascade.goalBroken && cascade.scoreAfter >= goal) {
       this.triggerGoalBreak(cascade);
     }
     const share = total / goal;
@@ -1020,7 +1036,8 @@ export class GameplayScene implements Scene {
       y = rect.y + 24;
     }
     const view = 'dieId' in source && source.dieId !== undefined ? this.dieView(source.dieId) : undefined;
-    if (view && source.kind === 'die') x = view.x + 12;
+    // Silenced High names the die it skips.
+    if (view && source.kind !== 'relic') x = view.x + 12;
     // Relics sit right above the running score, so their labels may not stack down over it.
     const float = (tone: BadgeTone): void =>
       source.kind === 'relic' ? this.vfx.swapBadge(label, tone, x, y) : this.vfx.badge(label, tone, x, y);
@@ -1256,6 +1273,7 @@ export class GameplayScene implements Scene {
 
     const rule = this.markedRule;
     const silenced = silencedId(this.view.dice, rule);
+    const awake = awakeRelics(this.view);
     this.hoveredDieId = null;
     let droppedMove: { dieId: number; to: number } | null = null;
 
@@ -1285,7 +1303,7 @@ export class GameplayScene implements Scene {
       }
       if (i === from) return;
       if (mode === 'rest' || mode === 'pop') {
-        const tip = dieTip(die, this.view.relics, { x, y: DIE_Y - 2, w: 24, h: 26 });
+        const tip = dieTip(die, awake, { x, y: DIE_Y - 2, w: 24, h: 26 });
         const line = bossDieLine(die, rule, die.id === silenced);
         if (line) tip.body += `\n${line}`;
         ui.tip(r, tip);
@@ -1481,7 +1499,7 @@ export class GameplayScene implements Scene {
 
     const barScore =
       this.cascade && this.cascade.total === null
-        ? this.cascade.scoreBefore + Math.floor(this.cascade.pipsOdo.value * this.cascade.multOdo.value)
+        ? reachedScore(this.cascade, this.cascade.pipsOdo.value, this.cascade.multOdo.value)
         : this.scoreOdo.value;
     const ratio = barScore / Math.max(1, run.goal);
     const fill = barFlames || ratio >= 1 ? 'bar_fill_mint' : boss ? 'bar_fill_violet' : 'bar_fill_gold';
@@ -1721,6 +1739,8 @@ export class GameplayScene implements Scene {
     if (!banner) return;
     const h = 26 + banner.lines.length * 10;
     const y = Math.round(TRAY.y + (TRAY.h - h) / 2);
+    // Takes the taps on it, so none of them reaches the dice below.
+    ui.region('banner', TRAY, { nav: false });
     ui.panel('panel_highlight_9s', TRAY.x, y, TRAY.w, h);
     ui.text(banner.title, TRAY.x + TRAY.w / 2, y + 9, {
       color: banner.boss ? C.redHi : C.goldHi,

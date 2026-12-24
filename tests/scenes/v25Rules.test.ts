@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { HANDS, HAND_ORDER } from '../../src/engine/catalog';
+import { hexDie } from '../../src/engine/dice';
+import { applyAction } from '../../src/engine/runMachine';
 import { isPortrait, placeBar } from '../../src/render/rotateBar';
 import { REPEAT_TAG, addsNoPips, bossDieLine, repeatLabel, silencedId } from '../../src/scenes/bossMarks';
 import { type HintState, hintFor } from '../../src/scenes/hints';
 import { driftFor, tableHeat } from '../../src/scenes/livingTable';
+import { awakeRelics, dieTip } from '../../src/scenes/pieces';
 import { padStep } from '../../src/scenes/tablePad';
-import { dice, ivory } from '../helpers';
+import { dice, ivory, relics, rolledRun, withBoss } from '../helpers';
 
 describe('hintFor', () => {
   const start: HintState = {
@@ -56,6 +59,26 @@ describe('boss marks', () => {
     expect(bossDieLine(two!, 'boss_even_ban', false)).toContain('Even Ban');
     expect(bossDieLine(three!, 'boss_even_ban', false)).toBeNull();
     expect(bossDieLine(three!, 'boss_silenced_high', true)).toContain('Silenced');
+  });
+
+  it('says that a Skull hurts while Cold Start keeps the Skull Token asleep', () => {
+    const tray = dice('cursed:S', 'ivory:6', 'ivory:6', 'ivory:1', 'ivory:3');
+    const first = withBoss(rolledRun(tray, { round: 4, goal: 1e6, relics: relics('skull_token') }), 'boss_cold_start');
+    const second = { ...first, ranksThisRound: ['pair' as const] };
+    for (const [run, effect, text] of [[first, 'skull_bad', '×0.65'], [second, 'skull_good', '×2 Mult']] as const) {
+      const scored = applyAction(run, { type: 'KEEP' }).events.find((e) => e.type === 'scored')!;
+      expect(scored.result.steps.some((s) => s.effect === effect)).toBe(true);
+      expect(dieTip(run.dice[0]!, awakeRelics(run), { x: 0, y: 0, w: 1, h: 1 }).body).toContain(text);
+    }
+  });
+
+  it('promises no Mult for a die that is cursed for one hand', () => {
+    const tray = ivory(6, 6, 1, 3, 4);
+    hexDie(tray[0]!);
+    const run = rolledRun(tray, { goal: 1e6 });
+    const scored = applyAction(run, { type: 'KEEP' }).events.find((e) => e.type === 'scored')!;
+    expect(scored.result.steps.some((s) => s.effect === 'mult_mul')).toBe(false);
+    expect(dieTip(tray[0]!, [], { x: 0, y: 0, w: 1, h: 1 }).body).not.toContain('×2');
   });
 
   it('keeps the repeat mark inside its room, for every hand', () => {

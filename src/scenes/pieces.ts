@@ -92,6 +92,9 @@ export const editionText = (edition: Edition): string =>
 /** Cold Start keeps the relics on the table out of the first hand. */
 const dozing = (run: RunState): boolean => run.phase === 'playing' && relicsAsleep(run);
 
+/** The relics that count on the hand on the table. */
+export const awakeRelics = (run: RunState): readonly RelicInstance[] => (dozing(run) ? [] : run.relics);
+
 /** Pass `owned` and `run` for a relic in the tray, to show what it is worth right now. */
 export function relicTip(
   relic: { id: RelicId; edition: Edition | null },
@@ -121,6 +124,7 @@ export function materialText(material: Material): string {
   return `${def.text}\n^y${def.specialName}:^0 ${def.specialText}`;
 }
 
+/** `relics` are the ones at work: under Cold Start a Skull Token does not help on the first hand. */
 export function dieTip(die: Die, relics: readonly RelicInstance[], anchor: Rect): Tooltip {
   const material = faceMaterial(die);
   const def = MATERIALS[material];
@@ -128,7 +132,7 @@ export function dieTip(die: Die, relics: readonly RelicInstance[], anchor: Rect)
   const lines = [special ? `^y${def.specialName}:^0 ${def.specialText}` : def.text];
   if (material === 'cursed' && special && skullIsFriendly(die, relics)) {
     lines[0] = '^ySkull:^0 ^b+50 Pips^0 and ^r×2 Mult^0.';
-  }
+  } else if (die.hexedFrom && !special) lines[0] = 'Its Skull hurts. High faces add no Mult.';
   if (die.hexedFrom) lines.push(`^vCursed this hand.^0 Really ${MATERIALS[die.hexedFrom.material].name}.`);
   if (die.jammed) lines.push('^rJammed:^0 cannot be unlocked this hand.');
   if (die.clamped) lines.push('^bClamped:^0 pips count double.');

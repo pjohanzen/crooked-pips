@@ -34,43 +34,65 @@ const RGB = {
 } as const;
 type Colour = keyof typeof RGB;
 
-/** RGBA bytes of a part of the 320x180 game, one entry per game pixel. */
-function readGame(p: Player, x: number, y: number, w: number, h: number): Promise<number[][]> {
+async function count(p: Player, colour: Colour, x: number, y: number, w: number, h: number): Promise<number> {
+  return amount((await watch(p, 0, [[x, y, w, h]]))[0]!.pixels[0]!, colour);
+}
+
+/** How wide the first-run hint is: its gold frame runs along the top row of the screen. 0 when none shows. */
+const hintWidth = (p: Player): Promise<number> => count(p, 'gold', 60, 0, 264, 1);
+
+/** The boss banner names the rule in red across the tray. */
+const bannerUp = async (p: Player): Promise<boolean> => (await count(p, 'redHi', TRAY.x + 20, TRAY.y, TRAY.w - 40, 20)) > 4;
+
+/** Waits for the boss banner, and then until a press may take it away. */
+async function awaitBanner(p: Player): Promise<void> {
+  for (let i = 0; i < 40 && !(await bannerUp(p)); i++) await p.wait(50);
+  expect(await bannerUp(p)).toBe(true);
+  await p.wait(450);
+}
+
+interface Sample {
+  /** The colours of these pixels of the game, as rrggbb. */
+  pixels: string[][];
+}
+
+/** Reads parts of the game once per frame for `ms`, all of them from the same frame. */
+function watch(p: Player, ms: number, parts: [x: number, y: number, w: number, h: number][]): Promise<Sample[]> {
   return p.page.evaluate(
-    ([rx, ry, rw, rh]) => {
+    async ([time, rects]) => {
       const c = document.querySelector('canvas')!;
       const scale = Math.floor(Math.min(c.width / 320, c.height / 180));
       const left = (c.width - 320 * scale) >> 1;
       const top = (c.height - 180 * scale) >> 1;
-      const copy = new OffscreenCanvas(c.width, c.height).getContext('2d', { willReadFrequently: true })!;
-      copy.drawImage(c, 0, 0);
-      const out: number[][] = [];
-      for (let j = 0; j < rh; j++) {
-        for (let i = 0; i < rw; i++) {
-          const d = copy.getImageData(left + (rx + i) * scale + (scale >> 1), top + (ry + j) * scale + (scale >> 1), 1, 1).data;
-          out.push([d[0]!, d[1]!, d[2]!]);
-        }
-      }
+      const copy = new OffscreenCanvas(320, 180).getContext('2d', { willReadFrequently: true })!;
+      copy.imageSmoothingEnabled = false;
+      const out: { pixels: string[][] }[] = [];
+      const end = performance.now() + time;
+      do {
+        copy.drawImage(c, left, top, 320 * scale, 180 * scale, 0, 0, 320, 180);
+        out.push({
+          pixels: rects.map(([x, y, w, h]) => {
+            const { data } = copy.getImageData(x, y, w, h);
+            const colours: string[] = [];
+            for (let i = 0; i < data.length; i += 4) {
+              colours.push(((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!).toString(16).padStart(6, '0'));
+            }
+            return colours;
+          }),
+        });
+        await new Promise(requestAnimationFrame);
+      } while (performance.now() < end);
       return out;
     },
-    [x, y, w, h] as const,
+    [ms, parts] as const,
   );
 }
 
-async function count(p: Player, colour: Colour, x: number, y: number, w: number, h: number): Promise<number> {
-  const [r, g, b] = RGB[colour];
-  return (await readGame(p, x, y, w, h)).filter(([pr, pg, pb]) => pr === r && pg === g && pb === b).length;
-}
-
-/** How wide the first-run hint is: its gold frame runs along the top row of the screen. 0 when none shows. */
-async function hintWidth(p: Player): Promise<number> {
-  const row = await readGame(p, 60, 0, 264, 1);
-  const [r, g, b] = RGB.gold;
-  return row.filter(([pr, pg, pb]) => pr === r && pg === g && pb === b).length;
-}
-
-/** The boss banner names the rule in red across the tray. */
-const bannerUp = async (p: Player): Promise<boolean> => (await count(p, 'redHi', TRAY.x + 20, TRAY.y, TRAY.w - 40, 20)) > 4;
+const hex = (colour: Colour): string => RGB[colour].map((v) => v.toString(16).padStart(2, '0')).join('');
+const amount = (pixels: string[], ...colours: Colour[]): number => {
+  const wanted = colours.map(hex);
+  return pixels.filter((c) => wanted.includes(c)).length;
+};
 
 /** Shows a tooltip: hovering with a mouse, a finger held down on touch. */
 async function peek(p: Player, touch: boolean, spot: Spot, name: string): Promise<void> {
@@ -156,8 +178,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     // Each rule from the stage: banner, roll, marks and tooltip, and a Keep the engine agrees with.
     it.each(BOSS_ORDER)('%s from the stage to the first Keep', (rule: BossRuleId) =>
       playTest(device, url, { run: v25.bossStage(rule) }, async (p) => {
-        await p.tap(STAGE.play, 250);
-        expect(await bannerUp(p)).toBe(true);
+        await p.tap(STAGE.play, 100);
+        await awaitBanner(p);
         await p.shot(`boss_${rule}_banner`);
         const stage = await p.run();
         expect(stage.phase).toBe('playing');
@@ -194,25 +216,76 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     );
 
     scenario('the boss banner goes by itself after a while', { run: v25.bossStage('boss_even_ban') }, async (p) => {
-      await p.tap(STAGE.play, 250);
+      await p.tap(STAGE.play, 100);
+      await awaitBanner(p);
+      await p.wait(800);
       expect(await bannerUp(p)).toBe(true);
-      await p.wait(1500);
-      expect(await bannerUp(p)).toBe(true);
-      await p.wait(1200);
+      await p.wait(1700);
       expect(await bannerUp(p)).toBe(false);
       expect((await p.run()).rolled).toBe(false);
     });
 
+    scenario('a double-click on PLAY leaves the boss banner up', { run: v25.bossStage('boss_even_ban') }, async (p) => {
+      // The second click comes while the table opens. Real input events are too slow for that on a busy computer.
+      await p.page.evaluate(async ([x, y]) => {
+        const c = document.querySelector('canvas')!;
+        const ratio = c.width / c.getBoundingClientRect().width;
+        const scale = Math.floor(Math.min(c.width / 320, c.height / 180));
+        const clientX = (((c.width - 320 * scale) >> 1) + x * scale) / ratio;
+        const clientY = (((c.height - 180 * scale) >> 1) + y * scale) / ratio;
+        const click = (): void => {
+          const at = { clientX, clientY, button: 0, pointerId: 1, bubbles: true };
+          c.setPointerCapture = () => {};
+          c.dispatchEvent(new PointerEvent('pointerdown', { ...at, buttons: 1 }));
+          c.dispatchEvent(new PointerEvent('pointerup', { ...at, buttons: 0 }));
+        };
+        click();
+        for (let i = 0; i < 3; i++) {
+          await new Promise((done) => setTimeout(done, i === 0 ? 240 : 60));
+          click();
+        }
+      }, STAGE.play);
+      await p.wait(400);
+      expect((await p.run()).phase).toBe('playing');
+      expect(await bannerUp(p)).toBe(true);
+    });
+
+    scenario('a tap on the banner does not press the die under it', { run: v25.bossStage('boss_even_ban') }, async (p) => {
+      await p.tap(STAGE.play, 100);
+      await awaitBanner(p);
+      await p.tap(die(2), 150);
+      expect(await bannerUp(p)).toBe(false);
+      // A refused press says why, in red, where the hand's name stands.
+      expect(await count(p, 'redHi', 92, 40, 158, 10)).toBe(0);
+    });
+
+    scenario('a tap that skips the banner does not hurry the curse after it', { run: v25.bossStage('boss_croupier_curse') }, async (p) => {
+      await p.reload({ speed: 1 });
+      await p.tap(STAGE.play, 100);
+      await awaitBanner(p);
+      await p.tap(FELT, 250);
+      expect(await bannerUp(p)).toBe(false);
+      // ROLL is dim until the curse has been shown, for three quarters of a second.
+      const roll = async (): Promise<number> => count(p, 'red', 139, 155, 50, 16);
+      expect(await roll()).toBe(0);
+      await p.wait(900);
+      expect(await roll()).toBeGreaterThan(100);
+    });
+
     scenario('Even Ban marks 2, 4 and 6, and never while the dice roll', { run: v25.bossTable('boss_even_ban', ['ivory:2', 'ivory:1', 'ivory:4', 'ivory:3', 'ivory:6']) }, async (p) => {
-      const marked = async (): Promise<boolean[]> =>
-        Promise.all([0, 1, 2, 3, 4].map(async (i) => (await count(p, 'blood', ...dieCorner(i), 8, 8)) > 10));
-      expect(await marked()).toEqual([true, false, true, false, true]);
+      await p.reload({ speed: 1 });
+      const corners = [0, 1, 2, 3, 4].map((i): [number, number, number, number] => [...dieCorner(i), 8, 8]);
+      const marks = (sample: Sample): string => sample.pixels.map((part) => (amount(part, 'blood') > 10 ? 'x' : '.')).join('');
+      expect(marks((await watch(p, 0, corners))[0]!)).toBe('x.x.x');
       await p.shot('even_ban_marks');
+      const frames = watch(p, 3000, corners);
       await p.tap(ROLL, 0);
-      for (let i = 0; i < 4; i++) {
-        expect(await marked()).toEqual([false, false, false, false, false]);
-        await p.wait(60);
-      }
+      const seen = (await frames).map(marks);
+      const { dice } = await p.run();
+      const after = dice.map((d) => (d.face !== 'special' && d.face % 2 === 0 ? 'x' : '.')).join('');
+      // Marked, then bare while they roll, then marked by the new faces. Nothing in between.
+      const steps = seen.filter((m, i) => m !== seen[i - 1]);
+      expect(steps).toEqual(after === '.....' ? ['x.x.x', '.....'] : ['x.x.x', '.....', after]);
       await keepLikeEngine(p);
     });
 
@@ -249,6 +322,18 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await keepLikeEngine(p);
     });
 
+    scenario('SILENCED comes up over the die it is about', { run: v25.bossTable('boss_silenced_high', ['ivory:6', 'ivory:6', 'ivory:2', 'ivory:3', 'ivory:1']) }, async (p) => {
+      await p.reload({ speed: 1 });
+      // The label is the only grey one. It is wider than a die, so look on both sides of the first and the third.
+      const frames = watch(p, 2500, [[91, 60, 50, 9], [175, 60, 50, 9]]);
+      await p.tap(TABLE.keep, 700);
+      await p.shot('silenced_label');
+      const seen = await frames;
+      const most = (part: number): number => Math.max(...seen.map((f) => f.pixels[part]!.filter((c) => c === '28324a').length));
+      expect(most(0)).toBeGreaterThan(50);
+      expect(most(1)).toBe(0);
+    });
+
     scenario('No Repeats tags a hand kept before and scores it like the engine', { run: v25.repeatTable() }, async (p) => {
       expect(await count(p, 'redHi', 150, 38, 100, 10)).toBeGreaterThan(5);
       await p.shot('no_repeats_preview');
@@ -263,9 +348,12 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       // Set the goal between the halved and the whole score of this hand.
       const goal = state.score + 1;
       await p.reload({ run: { ...run, goal } });
+      // The score bar never fills up on the way: green is the colour of a goal reached.
+      const bar = watch(p, 3000, [[14, 69, 58, 4]]);
       const after = await keepLikeEngine(p);
       expect(after.phase).toBe('playing');
-      await p.wait(400);
+      const green = (await bar).map((f) => f.pixels[0]!.filter((c) => ['48b884', '84e8b6', '267d58'].includes(c)).length);
+      expect(Math.max(...green)).toBe(0);
       await p.shot('no_repeats_short');
     });
 
@@ -377,7 +465,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     scenario('a hot and a blazing table', { run: v25.heatTable(62) }, async (p) => {
       // The border breathes between two colours of the tier.
       const border = async (a: Colour, b: Colour): Promise<number> =>
-        (await count(p, a, 0, 179, 320, 1)) + (await count(p, b, 0, 179, 320, 1));
+        amount((await watch(p, 0, [[0, 179, 320, 1]]))[0]!.pixels[0]!, a, b);
       expect(await border('gold', 'amber700')).toBe(320);
       await p.shot('table_hot');
       await p.reload({ run: v25.heatTable(90) });
