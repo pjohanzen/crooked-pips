@@ -11,7 +11,25 @@ declare module 'vitest' {
   }
 }
 
-const VALUE_FLAGS = new Set(['-c', '--config', '--reporter', '--project', '-t', '--testNamePattern', '--maxConcurrency']);
+const VALUE_FLAGS = new Set([
+  '-c',
+  '--config',
+  '--reporter',
+  '--project',
+  '-t',
+  '--testNamePattern',
+  '--maxConcurrency',
+  '--maxWorkers',
+  '--minWorkers',
+  '--testTimeout',
+  '--hookTimeout',
+  '--outputFile',
+  '--pool',
+  '--shard',
+  '--retry',
+  '--root',
+  '--mode',
+]);
 
 function onlyItchSelected(): boolean {
   const args = process.argv.slice(2);
@@ -48,8 +66,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const outDir = finished ?? mkdtempSync(join(tmpdir(), 'crooked-pips-'));
   // A process of its own, because Vitest's NODE_ENV would make this a test build.
   if (!finished) {
+    const buildEnv: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'production' };
+    delete buildEnv.BUILD_TARGET;
     execFileSync('npx', ['vite', 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], {
-      env: { ...process.env, NODE_ENV: 'production' },
+      env: buildEnv,
       stdio: 'inherit',
     });
   }

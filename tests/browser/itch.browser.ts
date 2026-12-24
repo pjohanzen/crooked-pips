@@ -152,9 +152,9 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       try {
         await session.page.goto(url, { waitUntil: 'networkidle' });
         await session.page.waitForTimeout(MENU_MS);
+        expect(session.problems).toEqual([]);
         const pixels = await sampleViewport(session.page);
         expect(countDistinct(pixels)).toBeGreaterThan(8);
-        expect(session.problems).toEqual([]);
       } finally {
         await session.close();
       }

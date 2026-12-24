@@ -1,5 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +122,84 @@ function buildZip(files) {
   return Buffer.concat([...localParts, ...centralParts, eocd]);
 }
 
+function collectLocalHtmlRefs(html) {
+  const refs = [];
+  for (const match of html.matchAll(/(?:src|href)\s*=\s*["']([^"'?#]+)(?:[?#][^"']*)?["']/gi)) {
+    const raw = match[1].trim();
+    if (!raw || raw.startsWith('/') || /^(?:https?:|data:|mailto:|blob:|javascript:)/i.test(raw)) continue;
+    refs.push(raw.replace(/^\.\//, ''));
+  }
+  return refs;
+}
+
+function pruneEmptyDirs(dir, isRoot = true) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    pruneEmptyDirs(join(dir, entry.name), false);
+  }
+  if (!isRoot && readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
+}
+
+function pruneUnusedAssets(stageDir, files) {
+  const byName = new Map(files.map((file) => [file.name, file]));
+  const manifestFile = byName.get(`${ASSET_PREFIX}data/manifest.json`);
+  if (!manifestFile) return files;
+
+  const keep = new Set(REQUIRED_JSON);
+  const manifest = JSON.parse(manifestFile.data.toString('utf8'));
+  for (const entry of manifest.files) {
+    if (isRuntimeSprite(entry.path)) keep.add(`${ASSET_PREFIX}${entry.path}`);
+  }
+  const animFile = byName.get(`${ASSET_PREFIX}data/animations.json`);
+  if (animFile) {
+    const anims = JSON.parse(animFile.data.toString('utf8'));
+    for (const def of Object.values(anims.animations ?? {})) {
+      if (def && typeof def.file === 'string') keep.add(`${ASSET_PREFIX}${def.file}`);
+    }
+  }
+  const indexFile = byName.get('index.html');
+  if (indexFile) {
+    for (const ref of collectLocalHtmlRefs(indexFile.data.toString('utf8'))) {
+      if (ref.startsWith(ASSET_PREFIX)) keep.add(ref);
+    }
+  }
+
+  for (const file of files) {
+    if (file.name.startsWith(ASSET_PREFIX) && !keep.has(file.name)) {
+      rmSync(file.fullPath, { force: true });
+    }
+  }
+  pruneEmptyDirs(stageDir);
+  return collectFiles(stageDir).sort(compareNames);
+}
+
+function replaceDistAtomically(stageDir, zipBytes) {
+  const parent = dirname(DIST_ITCH);
+  const stamp = `${process.pid}-${Date.now()}`;
+  const nextDir = join(parent, `.dist-itch-next-${stamp}`);
+  const prevDir = join(parent, `.dist-itch-prev-${stamp}`);
+  mkdirSync(nextDir, { recursive: true });
+  try {
+    cpSync(stageDir, nextDir, { recursive: true });
+    writeFileSync(join(nextDir, ZIP_NAME), zipBytes);
+
+    let movedPrev = false;
+    if (existsSync(DIST_ITCH)) {
+      renameSync(DIST_ITCH, prevDir);
+      movedPrev = true;
+    }
+    try {
+      renameSync(nextDir, DIST_ITCH);
+    } catch (err) {
+      if (movedPrev && existsSync(prevDir)) renameSync(prevDir, DIST_ITCH);
+      throw err;
+    }
+    if (movedPrev) rmSync(prevDir, { recursive: true, force: true });
+  } finally {
+    rmSync(nextDir, { recursive: true, force: true });
+  }
+}
+
 function validate(files) {
   const errors = [];
   const byName = new Map(files.map((file) => [file.name, file]));
@@ -123,6 +211,12 @@ function validate(files) {
 
   for (const file of files) {
     totalBytes += file.data.length;
+    if (file.name.endsWith('.map')) {
+      errors.push(`Archive must not contain source maps: ${file.name}`);
+    }
+    if (/\/(mockups|capsules|sheets)\//.test(file.name)) {
+      errors.push(`Archive must not contain non-runtime asset directory file: ${file.name}`);
+    }
     if (file.name.includes(' 2.')) {
       errors.push(`Archive contains duplicate-style filename: ${file.name}`);
     }
@@ -149,12 +243,15 @@ function validate(files) {
     if (/(["'(\s])\/assets(?:\/|["')?#\s])/.test(html)) {
       errors.push('index.html contains an absolute /assets reference.');
     }
+    if (/(?:src|href)\s*=\s*["']\/(?!\/)/i.test(html) || /url\(\s*["']?\/(?!\/)/i.test(html)) {
+      errors.push('index.html contains a root-relative path reference.');
+    }
     if (/(?:src|href)\s*=\s*["'](?:https?:)?\/\//i.test(html) || /url\(\s*["']?(?:https?:)?\/\//i.test(html)) {
       errors.push('index.html contains an external http/protocol-relative file reference.');
     }
-    for (const match of html.matchAll(/(?:src|href)\s*=\s*["']\.\/([^"'?#]+)["']/gi)) {
-      if (!byName.has(match[1])) {
-        errors.push(`index.html references missing file (exact case): ${match[1]}`);
+    for (const ref of collectLocalHtmlRefs(html)) {
+      if (!byName.has(ref)) {
+        errors.push(`index.html references missing file (exact case): ${ref}`);
       }
     }
   }
@@ -173,6 +270,18 @@ function validate(files) {
       const expected = `${ASSET_PREFIX}${entry.path}`;
       if (!byName.has(expected)) {
         errors.push(`Missing runtime sprite (exact case): ${expected}`);
+      }
+    }
+  }
+
+  const animFile = byName.get(`${ASSET_PREFIX}data/animations.json`);
+  if (animFile) {
+    const anims = JSON.parse(animFile.data.toString('utf8'));
+    for (const def of Object.values(anims.animations ?? {})) {
+      if (!def || typeof def.file !== 'string') continue;
+      const expected = `${ASSET_PREFIX}${def.file}`;
+      if (!byName.has(expected)) {
+        errors.push(`Missing animation sprite (exact case): ${expected}`);
       }
     }
   }
@@ -200,7 +309,7 @@ function main() {
       },
     );
 
-    const files = collectFiles(stageDir).sort(compareNames);
+    const files = pruneUnusedAssets(stageDir, collectFiles(stageDir).sort(compareNames));
     const { errors, totalBytes } = validate(files);
     if (errors.length > 0) {
       for (const err of errors) process.stderr.write(`build-itch: ${err}\n`);
@@ -209,10 +318,8 @@ function main() {
     }
 
     const zipBytes = buildZip(files);
-    rmSync(DIST_ITCH, { recursive: true, force: true });
-    cpSync(stageDir, DIST_ITCH, { recursive: true });
+    replaceDistAtomically(stageDir, zipBytes);
     const zipPath = join(DIST_ITCH, ZIP_NAME);
-    writeFileSync(zipPath, zipBytes);
 
     process.stdout.write(
       `itch build: ${files.length} files, ${formatBytes(totalBytes)} unpacked, ${formatBytes(zipBytes.length)} zip -> ${zipPath}\n`,
