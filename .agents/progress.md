@@ -52,3 +52,10 @@
 - M1 split: Worker A Web UX/Save (`src/platform/saveCodec.ts`, Main Menu web row, iframe focus/fullscreen/scroll, Options GAME export/import + `ImportSaveOverlay`, update only `tests/browser/smoke.browser.ts` and `tests/browser/v25Pad.browser.ts`); Worker B Art/Copy (`scripts/buildItchArt.mjs` / `npm run build:itch-art` + storefront copy); then Independent Peer QA.
 - M2 pending: build, 4x `1280x720` Playwright screenshots into `release-kit/itch/screenshots/`, nested-iframe QA, final gate.
 - Guardrails: do not touch or commit `universal_multi_agent_orchestration_prompt.md`; do not commit `dist/`, `dist-itch/`, or `release-kit/` yet.
+
+## Lead takeover
+
+- 2026-12-25 15:55 +0800: Opus 5.5 High took over as active lead from Gemini Neon High (standby) on branch `feat/crooked-pips-itch-launch` at `7ad5e87`.
+- itch-launch M1 Worker B (storefront art kit, branch `t3/itch-storefront-art-kit` at `170ac7f`) is done and awaiting independent peer QA.
+- Worker A (web UX, iframe focus, save export/import) is in flight in the `t3-17acce19-228fa4b11b397d91` worktree.
+- State moved to `.agents/handoff.md`, `.agents/orchestration-prompt.md`; next: review Worker A, peer QA, merge both branches, then M2.

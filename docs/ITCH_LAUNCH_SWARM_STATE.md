@@ -10,8 +10,8 @@ Base: `feat/crooked-pips-v2.5` (`341dafe`) → Branch: `feat/crooked-pips-itch-l
 
 | Role | Model |
 |---|---|
-| Orchestrator / Lead Architect (zero direct file edits) | Gemini Neon (High) |
-| Builders & Independent Peer QA | DeepSeek V4.1 Flash 1214 (High) via OpenCode Go (fallback: Gemini Neon Medium) |
+| Orchestrator / Lead Architect (zero direct file edits) | Opus 5.5 High (active) ⇄ Gemini Neon High (standby) |
+| Builders & Independent Peer QA | DeepSeek V4.1 Flash 1214 (High) via OpenCode Go (no fallback to Gemini or Opus for coding) |
 
 ## Milestones
 
