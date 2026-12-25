@@ -119,6 +119,7 @@ House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starte
 | 9 | QA 2 | low | COPY SEED in Pause did not report a failure; the gear was too small for a finger; the portrait hint also showed in a narrow desktop window | fixed, `ad71f21` |
 | 10 | QA 3 (Opus 5.6 High) | low | A V2 save in the middle of round 6 could get Cold Start on a later hand; V2 players who had been in the shop got the first-steps hints | fixed, `bbc6c58` |
 | 11 | QA 3 | low | New Run did not say that it ends a saved run | fixed, `36085f1` |
+| 12 | Final 2 (Opus 5.6 High) | medium | UP and DOWN on a gamepad or keyboard skipped controls: RESUME to SAVE & QUIT in Pause, past both sliders in Options, sideways in the Forge | fixed, `58eed58` |
 
 ## Quota log
 
@@ -133,3 +134,5 @@ House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starte
 - 02:08 Helium: weekly quota used up, out until 30 December. Before that the menu review finished its suites (qaMenus 48, smoke 42, v25Menus 32 passed) and found one fault: a tap that skipped the counting on the summary could copy the seed. Fixed by the orchestrator with a test. The table review goes to Opus 5.5, starting from a baseline run by the orchestrator.
 - 02:38 Claude 5-hour limit (reset 06:50): all three Opus 5.6 High reviewers stopped, T3 Code resumed two of them at 06:58. From 07:01 the Mac was on battery and slept between short wake-ups, so both runs failed (07:35 and 08:07). iCloud also removed the Git index of one worktree; rebuilt, no file lost.
 - 09:00 The fixes of all three are merged into `v25-m2` (tsc exit 0). `.git/heavy.sh` now keeps the Mac awake during a command. Three new Opus 5.6 High agents finish the browser suites on the merged code.
+- 09:02 to about 13:55 The Mac's lid was closed on battery: it woke only for seconds. The table and whole-run agents failed ("computer went to sleep"), their timeouts in that time do not count. Restarted at 14:20.
+- 14:16 Gamepad, options and menus suites green on `58eed58`: v25Pad 31, v25Menus 32, qaMenus 48, smoke 42, audioLevels 7, all exit 0. Diff read by the orchestrator, merged into `v25-m2`.
