@@ -14,8 +14,8 @@
 - Updated `tests/browser/v25Table.browser.ts` for row-by-row gamepad UP/DOWN navigation and committed as `fb3ef77`.
 - Decision: consolidate branches first before starting parallel QA worktrees, so all workers test the same tree.
 - Decision: serialize all heavy commands through `bash .git/heavy.sh <cmd>` on the 8 GB Mac.
-- Typecheck (`bash .git/heavy.sh npm run typecheck`): pending in this cycle log, see final report.
-- Vitest excluding `stakeBalance*` (`bash .git/heavy.sh npx vitest run --exclude '**/stakeBalance*'`): pending in this cycle log, see final report.
+- Typecheck (`bash .git/heavy.sh npm run typecheck`): exit 0 (`tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.engine.json`).
+- Vitest excluding `stakeBalance*` (`bash .git/heavy.sh npx vitest run --exclude '**/stakeBalance*'`): exit 0, 40 test files passed, 669 tests passed (7.45s).
 
 ## Remaining for Cycle 2
 - P0: Full `npm test` including the 7x4x300 `stakeBalance.test.ts`, `npm run build`, `npm run build:itch`.
