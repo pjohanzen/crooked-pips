@@ -69,9 +69,12 @@ export class ImportSaveOverlay implements Overlay {
       return;
     }
     ui.text('IMPORT SAVE', 160, 38, { color: C.goldHi, align: 'center' });
-    ui.text('PASTE CP1:... CODE (CTRL+V)', 160, 50, { color: C.bone500, align: 'center' });
-    this.drawPreview(ui);
     const touch = isTouchScreen();
+    ui.text(touch ? 'PASTE CP1:... CODE' : 'PASTE CP1:... CODE (CTRL+V)', 160, 50, {
+      color: C.bone500,
+      align: 'center',
+    });
+    this.drawPreview(ui);
     if (this.error) {
       ui.text('INVALID SAVE', 160, 97, { color: C.redHi, align: 'center' });
       ui.text(this.error, 160, 108, { color: C.redHi, align: 'center' });

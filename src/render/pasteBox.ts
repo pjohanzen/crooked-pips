@@ -42,7 +42,7 @@ export function pasteBoxCssRect(logical: Rect, view: PasteBoxViewport): Rect {
 export interface PasteBoxCallbacks {
   /** Non-empty text pasted or entered into the box. */
   onText: (text: string) => void;
-  /** Escape or B while the box has focus. */
+  /** Escape while the box has focus. */
   onCancel?: () => void;
 }
 
@@ -117,7 +117,7 @@ export class PasteBox {
     area.addEventListener(
       'keydown',
       (event) => {
-        if (event.key === 'Escape' || event.key === 'b' || event.key === 'B') {
+        if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
           this.callbacks.onCancel?.();

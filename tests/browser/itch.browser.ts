@@ -452,11 +452,14 @@ describe.concurrent.each(DEVICES)('cross-origin iframe without clipboard permiss
         const touchLine = blocked.find((line) => line.includes('TAP BOX TO PASTE')) ?? '';
         expect(touchLine).toBe('TAP BOX TO PASTE');
         expect(blocked.some((line) => line.includes('LONG-PRESS'))).toBe(false);
+        expect(blocked.some((line) => line.includes('PASTE CP1:... CODE'))).toBe(true);
+        expect(blocked.some((line) => line.includes('CTRL+V'))).toBe(false);
         expect(await frame.locator('textarea#paste-box').count()).toBe(1);
       } else {
         const blockedLine = blocked.find((line) => line.includes('PASTE BLOCKED')) ?? '';
         expect(blockedLine).not.toBe('');
         expect(blockedLine).toContain('CTRL+V');
+        expect(blocked.some((line) => line.includes('PASTE CP1:... CODE (CTRL+V)'))).toBe(true);
         expect(await frame.locator('textarea#paste-box').count()).toBe(0);
       }
       if (process.env.SHOTS) {
@@ -600,6 +603,17 @@ describe.concurrent.each(DEVICES.filter((device) => device.touch))('cross-origin
       });
       await tap(session, device, IMPORT_BOX, 400);
       expect(await frame.evaluate(() => (window as unknown as { leaked: string[] }).leaked)).toEqual([]);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(1);
+      await seeInFrame(session.page, frame, 'TAP BOX TO PASTE');
+
+      // Typing "b" in the box (phone keyboards, save codes) must not cancel: only Escape closes it.
+      await frame.evaluate(() => {
+        const area = document.querySelector<HTMLTextAreaElement>('textarea#paste-box');
+        if (!area) throw new Error('Missing paste box');
+        area.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true }));
+        area.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', bubbles: true, cancelable: true }));
+      });
+      await session.page.waitForTimeout(250);
       expect(await frame.locator('textarea#paste-box').count()).toBe(1);
       await seeInFrame(session.page, frame, 'TAP BOX TO PASTE');
 
