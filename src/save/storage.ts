@@ -143,10 +143,11 @@ export class SaveStore {
       : {}) as Record<string, unknown>;
     for (const deck of DECK_ORDER) base.cleared[deck] = known(cleared[deck], STAKE_ORDER);
     const runs = count(raw.runs);
+    const relics = known(raw.relics, RELIC_ORDER);
     return {
       ...base,
       dice: known(['ivory', ...known(raw.dice, MATERIAL_ORDER)], MATERIAL_ORDER),
-      relics: known(raw.relics, RELIC_ORDER),
+      relics,
       cheats: known(raw.cheats, CHEAT_ORDER),
       runs,
       wins: count(raw.wins),
@@ -154,7 +155,8 @@ export class SaveStore {
       bestScore: count(raw.bestScore),
       bestRank: HAND_ORDER.find((rank) => rank === raw.bestRank) ?? null,
       meta: parseMeta(raw.meta),
-      onboardingDone: flag(raw.onboardingDone, runs > 0),
+      // Version 2 did not know. A deck brings one relic at most, so two mean a visit to the shop.
+      onboardingDone: flag(raw.onboardingDone, runs > 0 || relics.length > 1),
       daily: parseDaily(raw.daily),
     };
   }

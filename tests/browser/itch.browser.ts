@@ -8,9 +8,10 @@ import { MENU, STAGE, START_RUN, TABLE } from './spots';
 const RUN_KEY = 'crooked-pips.run';
 const SETTINGS_KEY = 'crooked-pips.settings';
 const CONTINUE: Spot = [160, 108];
-const HELP_DONE: Spot = [214, 157];
 const ROLL: Spot = [164, 163];
 const MENU_MS = 1200;
+/** The wipe to the table and the deal. Nothing can be rolled before, and some players here have no saved 4X. */
+const DEAL_MS = 1300;
 const FAST_SETTINGS = { sfx: 0.7, music: 0.5, muted: false, crt: false, integerScale: true, speed: 4, shake: true };
 
 let servers: ItchServers;
@@ -175,11 +176,9 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await tap(session, device, START_RUN, 900);
       expect((await readRun(session.page))?.phase).toBe('stage');
 
-      await tap(session, device, STAGE.play, 900);
+      await tap(session, device, STAGE.play, DEAL_MS);
       const playing = await readRun(session.page);
       expect(playing?.phase).toBe('playing');
-      // A fresh profile opens the How to Play overlay on the first table.
-      await tap(session, device, HELP_DONE, 400);
 
       await tap(session, device, ROLL, 700);
       const rolled = await readRun(session.page);
@@ -216,9 +215,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await tap(session, device, MENU.play, 700);
       await tap(session, device, START_RUN, 900);
       expect((await readRun(frame))?.phase).toBe('stage');
-      await tap(session, device, STAGE.play, 900);
+      await tap(session, device, STAGE.play, DEAL_MS);
       expect((await readRun(frame))?.phase).toBe('playing');
-      await tap(session, device, HELP_DONE, 400);
 
       await session.page.keyboard.press('r');
       await session.page.waitForTimeout(1800);
@@ -260,8 +258,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       expect(countDiff(menuPixels, newRunPixels)).toBeGreaterThan(10);
 
       await tap(session, device, START_RUN, 900);
-      await tap(session, device, STAGE.play, 900);
-      await tap(session, device, HELP_DONE, 400);
+      await tap(session, device, STAGE.play, DEAL_MS);
       const tablePixels = await sampleViewport(session.page);
       expect(countDiff(newRunPixels, tablePixels)).toBeGreaterThan(10);
 
