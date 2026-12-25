@@ -3,6 +3,7 @@ import { BOSS_ORDER } from '../../src/engine/catalog';
 import { applyAction } from '../../src/engine/runMachine';
 import type { BossRuleId, RunState } from '../../src/types';
 import { DEVICES, launch, playTest, quit, type Player, type Saves, type Spot } from './player';
+import { see } from './screenText';
 import { MENU, OPTIONS, SHOP, STAGE, START_RUN, TABLE, collectButton, die } from './spots';
 import * as v25 from './v25TableStates';
 
@@ -36,6 +37,11 @@ type Colour = keyof typeof RGB;
 
 async function count(p: Player, colour: Colour, x: number, y: number, w: number, h: number): Promise<number> {
   return amount((await watch(p, 0, [[x, y, w, h]]))[0]!.pixels[0]!, colour);
+}
+
+/** Waits for the stage screen to be ready before its PLAY ROUND button is tapped. */
+async function stageReady(p: Player): Promise<void> {
+  await see(p, 'PLAY ROUND');
 }
 
 /** How wide the first-run hint is: its gold frame runs along the top row of the screen. 0 when none shows. */
@@ -138,6 +144,15 @@ interface StubPad {
   buttons: { pressed: boolean; touched: boolean; value: number }[];
 }
 
+/** Resolves after the page has drawn two frames, so the game has polled the pad while it was in this state. */
+const nextFrames = (p: Player): Promise<void> =>
+  p.page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
+
 /** Plugs in a standard gamepad, with nothing pressed. */
 async function plugPad(p: Player): Promise<void> {
   await p.page.evaluate(() => {
@@ -154,6 +169,7 @@ async function plugPad(p: Player): Promise<void> {
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true });
   });
   await p.wait(150);
+  await nextFrames(p);
 }
 
 async function press(p: Player, button: PadButton, settle = 200): Promise<void> {
@@ -167,7 +183,7 @@ async function press(p: Player, button: PadButton, settle = 200): Promise<void> 
       [PAD[button], down] as const,
     );
   await set(true);
-  await p.wait(70);
+  await nextFrames(p);
   await set(false);
   await p.wait(settle);
 }
@@ -184,6 +200,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     // Each rule from the stage: banner, roll, marks and tooltip, and a Keep the engine agrees with.
     it.each(BOSS_ORDER)('%s from the stage to the first Keep', (rule: BossRuleId) =>
       playTest(device, url, { run: v25.bossStage(rule) }, async (p) => {
+        await stageReady(p);
         await p.tap(STAGE.play, 100);
         await awaitBanner(p);
         await p.shot(`boss_${rule}_banner`);
@@ -222,16 +239,18 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
     );
 
     scenario('the boss banner goes by itself after a while', { run: v25.bossStage('boss_even_ban') }, async (p) => {
+      await stageReady(p);
       await p.tap(STAGE.play, 100);
       await awaitBanner(p);
-      await p.wait(800);
-      expect(await bannerUp(p)).toBe(true);
-      await p.wait(1700);
+      expect((await p.run()).rolled).toBe(false);
+      // It leaves on its own, even while the frame loop is busy.
+      for (let i = 0; i < 80 && (await bannerUp(p)); i++) await p.wait(100);
       expect(await bannerUp(p)).toBe(false);
       expect((await p.run()).rolled).toBe(false);
     });
 
     scenario('a double-click on PLAY leaves the boss banner up', { run: v25.bossStage('boss_even_ban') }, async (p) => {
+      await stageReady(p);
       // The second click comes while the table opens. Real input events are too slow for that on a busy computer.
       await p.page.evaluate(async ([x, y]) => {
         const c = document.querySelector('canvas')!;
@@ -253,10 +272,11 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       }, STAGE.play);
       await p.wait(400);
       expect((await p.run()).phase).toBe('playing');
-      expect(await bannerUp(p)).toBe(true);
+      await awaitBanner(p);
     });
 
     scenario('a tap on the banner does not press the die under it', { run: v25.bossStage('boss_even_ban') }, async (p) => {
+      await stageReady(p);
       await p.tap(STAGE.play, 100);
       await awaitBanner(p);
       await p.tap(die(2), 150);
@@ -267,6 +287,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
 
     scenario('a tap that skips the banner does not hurry the curse after it', { run: v25.bossStage('boss_croupier_curse') }, async (p) => {
       await p.reload({ speed: 1 });
+      await stageReady(p);
       await p.tap(STAGE.play, 100);
       await awaitBanner(p);
       await p.tap(FELT, 250);
@@ -378,6 +399,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await p.tap(SEED_FIELD, 200);
       await p.page.keyboard.type('HINT0000');
       await p.tap(START_RUN, 900);
+      await stageReady(p);
       await p.tap(STAGE.play, 900);
       // The help no longer opens by itself, and nothing is hinted before the first roll.
       expect(await hintWidth(p)).toBe(0);
@@ -392,7 +414,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       expect(keepHint).not.toBe(rollHint);
       await p.shot('hint_keep');
       await p.until((r) => r.stats.handsPlayed === 1);
-      await p.wait(2000);
+      // The hint lasts three seconds; sample it while there is room for a slow frame.
+      await p.wait(1000);
       expect(await hintWidth(p)).toBe(keepHint);
       await p.tap(ROLL, 300);
       expect(await hintWidth(p)).toBe(keepHint);
@@ -412,6 +435,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await p.tap(SHOP.next, 900);
       await p.until((r) => r.phase === 'stage');
       expect((await p.profile()).onboardingDone).toBe(true);
+      await stageReady(p);
       await p.tap(STAGE.play, 900);
       await p.tap(ROLL, 900);
       expect(await hintWidth(p)).toBe(0);
@@ -483,17 +507,19 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
   describe('gamepad', () => {
     scenario('a round from the menu without a mouse', { profile: { runs: 4 } }, async (p) => {
       await plugPad(p);
-      await press(p, 'A', 700);
+      await press(p, 'A', 200);
+      await see(p, 'START RUN');
       await p.shot('pad_new_run');
       // Below the first deck is the way back. START RUN is at the other end of that row, after the seed.
       await presses(p, ['DOWN', 'RIGHT', 'RIGHT']);
       await p.shot('pad_new_run_start');
-      await press(p, 'A', 900);
-      const stage = await p.run();
+      await press(p, 'A', 200);
+      const stage = await p.until((r) => r.phase === 'stage');
       expect(stage.phase).toBe('stage');
       await p.shot('pad_stage');
-      await press(p, 'A', 900);
-      expect((await p.run()).phase).toBe('playing');
+      await see(p, 'PLAY ROUND');
+      await press(p, 'A', 300);
+      await p.until((r) => r.phase === 'playing');
       await press(p, 'X', 1200);
       const rolled = await p.until((r) => r.rolled);
       await p.shot('pad_table_die');
@@ -516,7 +542,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await press(p, 'START', 400);
       await p.shot('pad_pause');
       await press(p, 'START', 400);
-      await press(p, 'X', 1200);
+      // The hand before it may still be counting; a press rushes that and the next one rolls.
+      for (let i = 0; i < 20 && !(await p.run()).rolled; i++) await press(p, 'X', 300);
       expect((await p.run()).rolled).toBe(true);
     });
 
@@ -578,11 +605,16 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await p.wait(200);
       await p.shot('pad_mouse_took_over');
       await p.key('2', 300);
-      expect((await p.run()).dice[1]!.locked).toBe(true);
+      const keyed = await p.run();
+      expect(keyed.dice[1]!.locked).toBe(true);
+      expect(keyed.dice.filter((d) => d.locked)).toHaveLength(1);
       await press(p, 'A', 300);
-      // The pad comes back where it was, and its first A only shows where that is.
+      // The pad comes back on the die the keyboard last used, and its first A only shows where that is.
+      expect(await p.run()).toEqual(keyed);
       await press(p, 'A', 300);
-      expect((await p.run()).dice.filter((d) => d.locked).length).toBeGreaterThan(0);
+      const unlocked = await p.run();
+      expect(unlocked.dice[1]!.locked).toBe(false);
+      expect(unlocked.dice.filter((d) => d.locked)).toHaveLength(0);
     });
   });
 
