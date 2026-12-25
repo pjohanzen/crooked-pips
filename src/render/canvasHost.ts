@@ -5,6 +5,9 @@ import { isPortrait, placeBar } from './rotateBar';
 export const VIEW_W = 320;
 export const VIEW_H = 180;
 
+/** A narrow window on a computer has nothing to turn. */
+const canRotate = (): boolean => window.matchMedia('(any-pointer: coarse)').matches;
+
 /** Owns the 320x180 buffer and presents it, scaled by whole device pixels, to the window. */
 export class CanvasHost {
   readonly buffer: HTMLCanvasElement;
@@ -51,7 +54,7 @@ export class CanvasHost {
     const h = Math.round(VIEW_H * scale);
     this.rect = { x: (width - w) >> 1, y: (height - h) >> 1, w, h };
     this.barAt =
-      this.bar && isPortrait(window.innerWidth, window.innerHeight)
+      this.bar && canRotate() && isPortrait(window.innerWidth, window.innerHeight)
         ? placeBar(width, height, this.rect, this.bar.width, this.bar.height)
         : null;
   }

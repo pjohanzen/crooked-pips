@@ -87,6 +87,8 @@ export class ShopScene implements Scene {
   private quipBad = false;
   private hovered: string | null = null;
   private swapping = false;
+  /** What opened the swap, to go back to. */
+  private swapFrom: string | null = null;
 
   constructor(
     private readonly game: Game,
@@ -109,9 +111,20 @@ export class ShopScene implements Scene {
   }
 
   back(): void {
-    if (this.relics.selected !== null) this.relics.selected = null;
-    else if (this.swapping) this.swapping = false;
+    if (this.relics.selected !== null) this.closeRelic(this.relics.selected);
+    else if (this.swapping) this.closeSwap();
     else this.game.scenes.open(new PauseOverlay(this.game, this.run));
+  }
+
+  private closeSwap(): void {
+    this.swapping = false;
+    this.game.ui.focusId = this.swapFrom;
+  }
+
+  /** The gamepad goes back to the relic, not to whatever for sale is nearest. */
+  private closeRelic(slot: number): void {
+    this.relics.selected = null;
+    this.game.ui.focusId = `relic${Math.min(slot, this.run.relics.length - 1)}`;
   }
 
   draw(ui: Ui): void {
@@ -139,6 +152,7 @@ export class ShopScene implements Scene {
       if (this.act({ type: 'MOVE_RELIC', slot: action.slot, to: action.to })) this.sound('lock');
     } else if (action?.type === 'sell') {
       this.act({ type: 'SELL_RELIC', slot: action.slot });
+      this.closeRelic(action.slot);
     }
     this.restart.draw(ui);
   }
@@ -260,9 +274,7 @@ export class ShopScene implements Scene {
   private drawSign(ui: Ui): void {
     ui.text("BROKER'S", 274, 12, { color: C.goldHi, align: 'center', outline: true });
     ui.text('SHOP', 274, 22, { color: C.goldHi, align: 'center', outline: true });
-    const gear = ui.region('pause', { x: 304, y: 4, w: 13, h: 13 }, { nav: false });
-    ui.sprite('icon_gear', 304, gear.hot ? 3 : 4);
-    if (gear.clicked) this.game.scenes.open(new PauseOverlay(this.game, this.run));
+    if (ui.gear()) this.game.scenes.open(new PauseOverlay(this.game, this.run));
   }
 
   private offers(ui: Ui): OfferCard[] {
@@ -312,6 +324,7 @@ export class ShopScene implements Scene {
           return;
         }
         this.swapping = true;
+        this.swapFrom = ui.focusId;
         ui.focusId = null;
       },
     };
@@ -455,7 +468,7 @@ export class ShopScene implements Scene {
     ui.modal(() => {
       ui.dim();
       if (ui.popup('swap', { x: 50, y: 34, w: 220, h: 112 })) {
-        this.swapping = false;
+        this.closeSwap();
         return;
       }
       const room = this.run.dice.length < bagSize(this.run.deck);
@@ -495,11 +508,11 @@ export class ShopScene implements Scene {
         }
         if (r.hot && !same) ui.focusMark(rect.x + 2, rect.y + 2, 20, 20);
         if (r.clicked) {
-          this.swapping = false;
+          this.closeSwap();
           this.act({ type: 'BUY_DIE', dieId: die?.id ?? null });
         }
       }
-      if (ui.button('swap-cancel', 'CANCEL', 128, 122, 64, 'slate').clicked) this.swapping = false;
+      if (ui.button('swap-cancel', 'CANCEL', 128, 122, 64, 'slate').clicked) this.closeSwap();
     });
   }
 

@@ -49,11 +49,12 @@ export class OptionsOverlay implements Overlay {
       settings.music = ui.slider('slider-music', settings.music, 'slider_fill_mint', 163, ROW_Y(1));
       this.label(ui, 'SOUND', 2);
       if (ui.toggle('muted', !settings.muted, 201, ROW_Y(2) - 2)) settings.muted = !settings.muted;
-      const test = ui.button('test-sfx', 'TEST SFX', 120, 117, 80, 'gold', { disabled: settings.muted || settings.sfx === 0 });
+      const silent = settings.muted || settings.sfx === 0;
+      const test = ui.button('test-sfx', 'TEST SFX', 120, 117, 80, 'gold', { disabled: silent });
       ui.tip(test, {
         anchor: { x: 120, y: 117, w: 80, h: 18 },
         title: 'Test the sound',
-        body: 'Dice, chimes and a coin at the SFX volume.',
+        body: silent ? 'Turn the sound on first.' : 'Dice, chimes and a coin at the SFX volume.',
       });
       if (test.clicked) this.testUntil = ui.time + TEST_RETRY_MS;
       // Once it plays, the sound engine ignores the rest of these calls.

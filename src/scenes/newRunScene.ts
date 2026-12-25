@@ -300,8 +300,10 @@ export class NewRunScene implements Scene {
       title: 'Run seed',
       body: 'Same seed, deck and stake: same dice. Leave empty for a random run.',
     });
-    if (field.clicked) this.editing = true;
-    else if (ui.input.pressed && !field.hot) this.editing = false;
+    if (field.clicked) {
+      this.editing = true;
+      ui.focusId = 'seed';
+    } else if (ui.input.pressed && !field.hot) this.editing = false;
     if (this.seed) {
       const clear = ui.region('seed-clear', { x: 143, y: 158, w: 14, h: 14 });
       ui.sprite('icon_cross', 144, 159);
@@ -330,6 +332,8 @@ export class NewRunScene implements Scene {
     ui.navEnabled = !this.editing;
     if (!this.editing) return;
     const { input } = ui;
+    // A gamepad cannot type: a direction leaves the field again.
+    if (input.takePad('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight')) this.editing = false;
     if (input.pasted) this.seed = normaliseSeed(input.pasted);
     for (const { key } of input.keys) {
       if (key === 'Backspace') this.seed = this.seed.slice(0, -1);

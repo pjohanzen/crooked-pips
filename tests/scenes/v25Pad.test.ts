@@ -5,16 +5,26 @@ import { createRelic } from '../../src/engine/relics';
 import type { CanvasHost } from '../../src/render/canvasHost';
 import { Input } from '../../src/render/input';
 import { ToastOverlay } from '../../src/render/toastOverlay';
+import { C } from '../../src/render/palette';
 import { DRIFT_PIXEL_MS, Ui } from '../../src/render/ui';
+import { defaultProfile } from '../../src/save/storage';
+import { CollectionScene } from '../../src/scenes/collectionScene';
+import { openRun } from '../../src/scenes/flow';
+import { BagOverlay, ForgeOverlay } from '../../src/scenes/forgeModal';
 import type { Game } from '../../src/scenes/game';
-import { GameplayScene } from '../../src/scenes/gameplayScene';
+import { HandLevelsOverlay } from '../../src/scenes/handLevelsModal';
+import { HelpOverlay } from '../../src/scenes/helpOverlay';
+import { MainMenuScene } from '../../src/scenes/mainMenuScene';
+import { NewRunScene } from '../../src/scenes/newRunScene';
 import { OptionsOverlay } from '../../src/scenes/optionsOverlay';
-import { SceneManager } from '../../src/scenes/sceneManager';
+import { PauseOverlay } from '../../src/scenes/pauseOverlay';
+import { type Overlay, type Scene, SceneManager } from '../../src/scenes/sceneManager';
 import type { RunState } from '../../src/types';
+import * as states from '../browser/states';
 import { ivory, relics, rolledRun, run as openingRun, withBoss } from '../helpers';
 
-/** The table on fake sprites, driven by gamepad presses and keys. */
-function boot(run: RunState, profile: { onboardingDone: boolean } = { onboardingDone: true }) {
+/** The game on fake sprites, driven by gamepad presses and keys. It opens on the screen of `run` unless told otherwise. */
+function boot(run: RunState, open: (game: Game) => Scene = (game) => openRun(game, run)) {
   const g = new Proxy({} as Record<string, unknown>, {
     get: (target, key: string) => target[key] ?? (() => {}),
     set: (target, key: string, value) => ((target[key] = value), true),
@@ -24,9 +34,10 @@ function boot(run: RunState, profile: { onboardingDone: boolean } = { onboarding
     addEventListener: (type: string, fn: (e: unknown) => void) => type === 'keydown' && typed.push(fn),
   });
   vi.stubGlobal('document', {
-    body: { style: {} },
+    body: { style: {}, append() {} },
     fullscreenElement: null,
-    createElement: () => ({ width: 0, height: 0, getContext: () => g }),
+    createElement: () => ({ width: 0, height: 0, getContext: () => g, style: {}, select() {}, setSelectionRange() {}, remove() {} }),
+    execCommand: () => false,
   });
   const host = { canvas: { addEventListener: () => {} }, g, toLogical: (x: number, y: number) => ({ x, y }) };
   const input = new Input(host as unknown as CanvasHost, () => {});
@@ -41,7 +52,7 @@ function boot(run: RunState, profile: { onboardingDone: boolean } = { onboarding
   } as unknown as BitmapFont;
   const ui = new Ui(assets, font, input);
   const audio = { play: vi.fn(), chime: vi.fn(), setMood: vi.fn(), testSound: vi.fn() };
-  const save = { saveProfile: vi.fn() };
+  const save = { saveProfile: vi.fn(), loadRun: () => run };
   let latest = run;
   const game = {
     host,
@@ -52,9 +63,9 @@ function boot(run: RunState, profile: { onboardingDone: boolean } = { onboarding
     audio,
     save,
     dice: { static: () => {}, drawRoll: () => false, drawPop: () => false, drawLock: () => {}, lockBob: () => 0 },
-    editions: { relic: () => {}, dieEdition: () => {}, weightPip: () => {} },
+    editions: { relic: () => {}, dieEdition: () => {}, weightPip: () => {}, silhouette: () => {} },
     settings: { sfx: 0.5, music: 0.5, muted: false, crt: false, integerScale: true, speed: 1, shake: true, rotateHint: false },
-    profile: { runs: 1, meta: { feats: [], unlockAll: false }, ...profile },
+    profile: { ...defaultProfile(), runs: 1, onboardingDone: true },
     toasts: new ToastOverlay(),
     applySettings: vi.fn(),
     commit: (state: RunState) => (latest = state),
@@ -77,7 +88,7 @@ function boot(run: RunState, profile: { onboardingDone: boolean } = { onboarding
     for (const fn of typed) fn({ key: name, shiftKey: false, repeat: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {} });
     frames(3);
   };
-  game.scenes.go(() => new GameplayScene(game, run));
+  game.scenes.go(() => open(game));
   frames(30);
   return { game, ui, audio, save, texts, frames, pad, key, latest: () => latest };
 }
@@ -215,20 +226,27 @@ describe('a boss round', () => {
 });
 
 describe('Options', () => {
+  it('tells why TEST SFX does nothing', () => {
+    for (const [patch, body] of [
+      [{}, 'Dice, chimes and a coin at the SFX volume.'],
+      [{ muted: true }, 'Turn the sound on first.'],
+      [{ sfx: 0 }, 'Turn the sound on first.'],
+    ] as const) {
+      const t = boot(table());
+      Object.assign(t.game.settings, patch);
+      t.game.scenes.open(new OptionsOverlay(t.game));
+      Object.assign(t.game.input, { x: 160, y: 126, away: false });
+      t.frames(20);
+      expect(t.texts).toContain(body);
+    }
+  });
+
   it('RESET HINTS brings the hints and the portrait bar back and says so', () => {
     const t = boot(table({ relics: [createRelic(1, 'crown', null)] }));
     t.game.scenes.open(new OptionsOverlay(t.game));
     t.frames(2);
-    t.ui.press('tab-game');
-    const press = (id: string): void => {
-      t.ui.pad = true;
-      t.ui.focusId = id;
-      t.ui.focusVisible = true;
-      t.frames(1);
-      t.pad('Enter');
-    };
-    press('tab-game');
-    press('reset-hints');
+    click(t, 'tab-game');
+    click(t, 'reset-hints');
     expect(t.game.profile.onboardingDone).toBe(false);
     expect(t.game.settings.rotateHint).toBe(true);
     expect(t.save.saveProfile).toHaveBeenCalledOnce();
@@ -249,6 +267,198 @@ describe('Options', () => {
     const calls = t.audio.testSound.mock.calls.length;
     t.frames(10);
     expect(t.audio.testSound.mock.calls.length).toBe(calls);
+  });
+});
+
+/** Presses A on a control. */
+function click(t: ReturnType<typeof boot>, id: string): void {
+  Object.assign(t.ui, { pad: true, focusId: id, focusVisible: true });
+  t.pad('Enter');
+}
+
+/** Where the focus can stand now: every control on the topmost layer that can be pressed. */
+function stopsOf(ui: Ui): string[] {
+  const { regions } = ui as unknown as { regions: { id: string; layer: number; nav: boolean; disabled: boolean }[] };
+  const top = Math.max(...regions.map((r) => r.layer));
+  return regions.filter((r) => r.layer === top && r.nav && !r.disabled).map((r) => r.id);
+}
+
+/** Every control the four directions lead to from where the focus is. */
+function reachable(t: ReturnType<typeof boot>): string[] {
+  const seen = new Set([t.ui.focusId!]);
+  for (const id of seen) {
+    for (const arrow of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+      t.ui.focusId = id;
+      t.pad(arrow, 1);
+      seen.add(t.ui.focusId!);
+    }
+  }
+  return [...seen];
+}
+
+describe('every screen by gamepad', () => {
+  const overlay = (create: (game: Game, run: RunState) => Overlay, run = states.shop()) => (): ReturnType<typeof boot> => {
+    const t = boot(run);
+    t.game.scenes.open(create(t.game, run));
+    return t;
+  };
+  const after = (t: ReturnType<typeof boot>, id: string): ReturnType<typeof boot> => {
+    t.frames(2);
+    click(t, id);
+    return t;
+  };
+  const inOptions = (tab: string) => () => after(overlay((game) => new OptionsOverlay(game))(), tab);
+
+  it.each<[string, () => ReturnType<typeof boot>]>([
+    ['main menu', () => boot(states.table(), (game) => new MainMenuScene(game))],
+    ['New Run', () => boot(states.table(), (game) => new NewRunScene(game))],
+    ['New Run, locked deck', () => boot(states.table(), (game) => new NewRunScene(game, 'the_forger'))],
+    ['New Run, Daily', () => boot(states.table(), (game) => new NewRunScene(game, 'daily'))],
+    ['Collection: dice', () => boot(states.table(), (game) => new CollectionScene(game, 'dice'))],
+    ['Collection: relics', () => boot(states.table(), (game) => new CollectionScene(game, 'relics'))],
+    ['Collection: cheats', () => boot(states.table(), (game) => new CollectionScene(game, 'cheats'))],
+    ['Collection: records', () => boot(states.table(), (game) => new CollectionScene(game, 'records'))],
+    ['stage', () => boot(states.stageOne())],
+    ['boss stage', () => boot(states.bossStage())],
+    ['shop', () => boot(states.shop())],
+    ['relic pop-up in the shop', () => after(boot(states.shop()), 'relic1')],
+    ['swap a die', () => after(boot(states.shop()), 'offer4')],
+    ['Forge', overlay((game, run) => new ForgeOverlay(game, { run: () => run, act: () => false }))],
+    ['Bag', overlay((game, run) => new BagOverlay(game, run))],
+    ['Hands', overlay((game, run) => new HandLevelsOverlay(game, run))],
+    ['Help', overlay((game) => new HelpOverlay(game))],
+    ['Pause', overlay((game, run) => new PauseOverlay(game, run))],
+    ['Options: audio', inOptions('tab-audio')],
+    ['Options: video', inOptions('tab-video')],
+    ['Options: game', inOptions('tab-game')],
+    ['summary', () => boot({ ...states.winningTable(), phase: 'victory' })],
+  ])('%s: the focus gets to every control and is always on one', (_, create) => {
+    const t = create();
+    t.ui.pad = true;
+    t.frames(80);
+    const stops = stopsOf(t.ui);
+    expect(stops).toContain(t.ui.focusId);
+    expect(reachable(t).sort()).toEqual([...stops].sort());
+  });
+
+  it('B leads out of every overlay and back to where the focus was', () => {
+    const t = boot(states.shop());
+    t.ui.focusId = 'forge';
+    const run = t.latest();
+    for (const create of [
+      () => new ForgeOverlay(t.game, { run: () => run, act: () => false }),
+      () => new BagOverlay(t.game, run),
+      () => new HandLevelsOverlay(t.game, run),
+      () => new HelpOverlay(t.game),
+      () => new PauseOverlay(t.game, run),
+      () => new OptionsOverlay(t.game),
+    ]) {
+      t.game.scenes.open(create());
+      t.frames(3);
+      t.pad('Escape');
+      expect(t.game.scenes.hasOverlay).toBe(false);
+      expect(t.ui.focusId).toBe('forge');
+    }
+  });
+
+  it('comes back to the relic after its pop-up in the shop, and to a neighbour after a sale', () => {
+    const t = boot(states.shop());
+    click(t, 'relic1');
+    expect(t.ui.focusId).toBe('relic-sell');
+    t.pad('Escape', 6);
+    expect(t.ui.focusId).toBe('relic1');
+    const { length } = t.latest().relics;
+    t.pad('Enter');
+    t.pad('Enter', 6);
+    expect(t.latest().relics).toHaveLength(length - 1);
+    expect(t.ui.focusId).toBe('relic1');
+  });
+
+  it('comes back to the die for sale after the swap', () => {
+    const t = boot(states.shop());
+    for (const leave of ['Escape', 'Enter']) {
+      click(t, 'offer4');
+      expect(stopsOf(t.ui)).toContain('swap-cancel');
+      if (leave === 'Enter') t.ui.focusId = 'swap-cancel';
+      t.pad(leave, 6);
+      expect(t.ui.focusId).toBe('offer4');
+    }
+  });
+
+  it('starts on the main button of the summary, not on a relic that shows up before it', () => {
+    for (const [run, focus] of [
+      [{ ...states.winningTable(), phase: 'victory' }, 'endless'],
+      [{ ...states.winningTable(), phase: 'bust' }, 'again'],
+    ] as [RunState, string][]) {
+      const t = boot(run);
+      t.ui.pad = true;
+      t.frames(80);
+      expect(t.ui.focusId).toBe(focus);
+    }
+  });
+
+  it('leaves the seed field with a direction, and types nothing', () => {
+    const t = boot(states.table(), (game) => new NewRunScene(game));
+    click(t, 'seed');
+    for (const button of ['[', ']', 'r', ' ']) t.pad(button);
+    expect(t.texts.some((text) => /^[A-Z0-9_]$/.test(text) && text !== '_')).toBe(false);
+    expect(t.ui.focusId).toBe('seed');
+    t.pad('ArrowLeft');
+    t.pad('ArrowLeft');
+    expect(t.ui.focusId).toBe('back');
+  });
+
+  it('marks what is chosen in another colour than the focus', () => {
+    const t = overlay((game, run) => new ForgeOverlay(game, { run: () => run, act: () => false }))();
+    const marks = new Set<unknown>();
+    const { g } = t.game.host;
+    g.fillRect = (_x, _y, w, h) => void ((w === 3 && h === 1) && marks.add(g.fillStyle));
+    t.ui.pad = true;
+    t.frames(3);
+    // The chosen die, and the tool the focus is on.
+    marks.clear();
+    t.frames(1);
+    expect([...marks].sort()).toEqual([C.slate300, C.goldHi].sort());
+    // With a mouse there is no focus, and what is chosen is gold as before.
+    t.ui.pad = false;
+    t.ui.focusVisible = false;
+    marks.clear();
+    t.frames(1);
+    expect([...marks]).toEqual([C.goldHi]);
+  });
+});
+
+describe('the seed in Pause', () => {
+  const paused = (writeText: () => Promise<void>): ReturnType<typeof boot> => {
+    const t = boot(states.shop());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    t.game.scenes.open(new PauseOverlay(t.game, t.latest()));
+    t.frames(2);
+    return t;
+  };
+  const settle = async (t: ReturnType<typeof boot>): Promise<void> => {
+    await new Promise((done) => setTimeout(done));
+    t.frames(1);
+  };
+
+  it('says when copying fails', async () => {
+    const t = paused(() => Promise.reject(new Error('refused')));
+    click(t, 'seed');
+    await settle(t);
+    expect(t.texts).toContain('COPY FAILED');
+  });
+
+  it('copies during the tap itself, once, and not through Options lying over it', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    const t = paused(writeText);
+    t.game.input.tapNow!.run();
+    click(t, 'seed');
+    await settle(t);
+    expect(t.texts).toContain('COPIED!');
+    expect(writeText).toHaveBeenCalledOnce();
+    t.game.scenes.open(new OptionsOverlay(t.game));
+    t.frames(1);
+    expect(t.game.input.tapNow).toBeNull();
   });
 });
 

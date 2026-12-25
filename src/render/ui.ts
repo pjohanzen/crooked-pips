@@ -374,6 +374,13 @@ export class Ui {
     return r;
   }
 
+  /** The gear that pauses, in the top right corner. A finger needs more than the drawing. */
+  gear(): boolean {
+    const r = this.region('pause', { x: 298, y: 0, w: 22, h: 20 }, { nav: false });
+    this.sprite('icon_gear', 304, r.hot ? 3 : 4);
+    return r.clicked;
+  }
+
   toggle(id: string, on: boolean, x: number, y: number): boolean {
     const r = this.region(id, { x: x - 2, y: y - 2, w: 30, h: 16 });
     this.sprite(on ? 'toggle_on' : 'toggle_off', x, y);
@@ -392,7 +399,8 @@ export class Ui {
     const r = this.region(id, { x, y, w: 48, h: 14 });
     this.sprite(active ? 'tab_active' : 'tab_inactive', x, y);
     const color = active ? C.goldHi : r.hot ? C.bone100 : C.slate300;
-    this.text(label, x + 24, y + 4, { color, align: 'center' });
+    // A shadow would fall on the frame.
+    this.text(label, x + 24, y + 4, { color, align: 'center', shadow: null });
     return r.clicked && !active;
   }
 
@@ -432,10 +440,15 @@ export class Ui {
     drawAnim(this.g, this.assets.anim('menu_cursor_die_spin'), this.time, x + w + 3, y + 3);
   }
 
+  /** Corners around the region declared last: the focus, or something chosen. With a focus on screen only that is gold. */
   focusMark(x: number, y: number, w: number, h: number): void {
-    const focus = this.focusVisible ? this.regions.find((r) => r.id === this.focusId) : undefined;
-    if (focus && x >= focus.x && y >= focus.y && x + w <= focus.x + focus.w && y + h <= focus.y + focus.h) this.marked = true;
-    this.g.fillStyle = C.goldHi;
+    const focused = this.focusVisible && this.regions.at(-1)?.id === this.focusId;
+    if (focused) this.marked = true;
+    this.corners(x, y, w, h, focused || !this.focusVisible ? C.goldHi : C.slate300);
+  }
+
+  private corners(x: number, y: number, w: number, h: number, color: string): void {
+    this.g.fillStyle = color;
     const [l, t, r, b] = [x - 2, y - 2, x + w + 1, y + h + 1];
     for (const [cx, cy, sx, sy] of [
       [l, t, 1, 1],
@@ -481,7 +494,7 @@ export class Ui {
     if (!this.pad || !this.markEnabled || this.marked || !this.focusVisible) return;
     const top = this.regions.reduce((max, r) => Math.max(max, r.layer), 0);
     const focus = this.regions.find((r) => r.id === this.focusId && r.layer === top);
-    if (focus) this.focusMark(focus.x + 2, focus.y + 2, focus.w - 4, focus.h - 4);
+    if (focus) this.corners(focus.x + 2, focus.y + 2, focus.w - 4, focus.h - 4, C.goldHi);
   }
 
   private activeId(): string | null {
