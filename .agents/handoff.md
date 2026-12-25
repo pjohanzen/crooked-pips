@@ -3,8 +3,9 @@
 - active_lead: Opus 5.5 High. standby_lead: Gemini Neon High.
 - worker_model: DeepSeek V4.1 Flash 1214 High via OpenCode (`opencode-go/deepseek-v4.1-flash`, variant `high`).
 - current_branch: `feat/crooked-pips-itch-launch`.
-- last_green_commit: `7ad5e87` (docs-only commit on `341dafe`; the green gate on `341dafe`/`7fd33d9` is recorded in `.agents/progress.md` Cycle 3; not re-run since).
-- current_cycle: itch-launch M1. status: RUNNING.
+- last_green_commit: `c868cc7` (all gates passed on `c868cc7`; this and later commits are docs only).
+- current_cycle: itch-launch complete.
+- status: READY_TO_SHIP.
 - locked_decisions:
   - (a) The five Frozen Contracts in [`docs/ITCH_LAUNCH_SWARM_STATE.md`](../docs/ITCH_LAUNCH_SWARM_STATE.md#frozen-contracts).
   - (b) V2.5 constraints from [`docs/V2_5_SPEC.md`](../docs/V2_5_SPEC.md): only existing sprites in `public/assets/crooked_pips/` and colours of `palette/ink_gambler_34.hex` (in `public/assets/crooked_pips/`), no DOM/Canvas/Audio imports in `src/engine/`, TypeScript strict with no `any`, `imageSmoothingEnabled = false`, zero console errors, save compatibility with schemaVersion 2 saves, no backend/multiplayer/Tauri/Steam.
@@ -12,11 +13,13 @@
   - (d) Never commit `dist/`, `dist-itch/`, `release-kit/` or `universal_multi_agent_orchestration_prompt.md`; never push.
   - (e) The repository lives in iCloud Documents and iCloud has evicted files twice: `.git/heavy.sh` fetches evicted files first.
 - in_flight_or_open_defects:
-  - IN FLIGHT: itch-launch M1 Worker A (web UX, iframe focus, save export/import), uncommitted work in worktree `/Users/pjohanzen/.t3/worktrees/Crooked Pips/t3-17acce19-228fa4b11b397d91` on branch `t3/itch-launch-m1-web-ux-save-backup`.
-  - DONE, NOT MERGED: Worker B storefront art kit, branch `t3/itch-storefront-art-kit` at `170ac7f`; independent peer QA of it is starting now.
-  - OPEN, low: `release-kit/` is not in `.gitignore`, so generated art could be committed by accident.
+  - DONE: itch-launch M1 Worker A (web UX, iframe focus, save export/import), merged into `feat/crooked-pips-itch-launch` (`76e887a`, fixes `ed41035`, `fd978a5`, `fdcb140`, `c868cc7`).
+  - DONE: Worker B storefront art kit, merged into `feat/crooked-pips-itch-launch` (`170ac7f`, fixes `8129b6f`).
+  - DONE: independent QA gate on `c868cc7` — `npm run typecheck`, `npm test` (45 files / 720 tests), `npm run build`, `npm run build:itch`, `npm run build:itch-art`, `npm run capture:itch`, 11 browser suites 376/376, and WebKit 2359 on the final zip passed with zero console errors/failed requests/404s. Logs in `/private/tmp/cp-gate-*.log`.
+  - DONE: `release-kit/` added to `.gitignore` in `8129b6f`.
   - OPEN, low: the pause gear icon (`icon_gear.png`) is a tiny 6x3 pixel mark; new art is not allowed, so it stays.
-  - OPEN, info: Playwright WebKit IS installed, at `/private/tmp/claude-501/-Users-pjohanzen-Documents-stuff-Crooked-Pips/2897535b-901d-40d1-887b-7926b0c7724d/scratchpad/pw` (use `PLAYWRIGHT_BROWSERS_PATH=<that>`); the earlier note in `progress.md` that it is absent looked in the wrong folder. The final itch zip has not been played in WebKit since the V2.5 test-only commits.
-  - OPEN, info: sound never heard by a person; touch and gamepad only emulated; real Safari not tested.
-- next_exact_action: when Worker A reports: lead reviews its diff; one independent DeepSeek QA worker audits Worker A's branch (malformed save imports, keyboard scroll prevention inside an iframe, Main Menu button fit, Options GAME coordinates, all touched browser suites); fixes go back to a builder; then merge `t3/itch-storefront-art-kit` and Worker A's branch into `feat/crooked-pips-itch-launch`; then M2 (builds, 4 screenshots, nested iframe QA, WebKit run of the zip, final gate `npm run typecheck && npm test && npm run build && npm run build:itch && npm run build:itch-art`).
+  - OPEN, low: not tested on real devices, real Safari, Firefox, live itch.io or with a real gamepad; touch and gamepad only emulated.
+  - OPEN, low: sound never heard by a person.
+- next_exact_action: User uploads `dist-itch/crooked-pips-web.zip` to itch.io following `docs/ITCH_RELEASE.md` and `docs/ITCH_STORE_COPY.md`, with the art from `release-kit/itch/`. Nothing is pushed: the repository has no remote. Optional next pass only on the user's request.
 - handoff_log: `2026-12-25 15:55 +0800 — Gemini Neon High → Opus 5.5 High — the user switched this thread to Opus 5.5 and pasted the bidirectional failover prompt.`
+- handoff_log: `2026-12-25 — Opus 5.5 High — itch-launch gate passed, READY_TO_SHIP`

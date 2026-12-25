@@ -2,7 +2,7 @@
 
 Base: `feat/crooked-pips-v2.5` (`341dafe`) → Branch: `feat/crooked-pips-itch-launch`
 
-**Status: IN_PROGRESS**
+**Status: ALL_GATES_PASSED**
 
 **To resume:** read this file, `.agents/roadmap.md`, `.agents/progress.md`, `git branch`, `git status` and `git worktree list`. Skip every milestone marked `COMPLETED`, continue at the first one that is not.
 
@@ -18,8 +18,8 @@ Base: `feat/crooked-pips-v2.5` (`341dafe`) → Branch: `feat/crooked-pips-itch-l
 | Milestone | Status | Scope |
 |---|---|---|
 | M0 Branch, swarm state, frozen contracts | COMPLETED | Branch created from `feat/crooked-pips-v2.5` at `341dafe`; docs + `.agents` log updated in the M0 commit |
-| M1 Web UX/save, art/copy, peer QA | IN_PROGRESS | Worker A: Web UX / Save Backup (`saveCodec`, Main Menu web `HOW TO PLAY`, iframe focus/fullscreen/scroll, Options GAME backup UI + `ImportSaveOverlay`, update only the 2 tests targeting Main Menu `QUIT`); Worker B: Storefront art kit (`scripts/buildItchArt.mjs`, `npm run build:itch-art`) + copy/listing polish; Independent Peer QA of both |
-| M2 Build, screenshots, nested iframe QA, final gate | PENDING | `npm run build` + `npm run build:itch`, 4 crisp `1280x720` Playwright captures in `release-kit/itch/screenshots/`, nested-iframe QA (itch.io subpath), final gate and state update |
+| M1 Web UX/save, art/copy, peer QA | COMPLETED | Worker A: Web UX / Save Backup (`saveCodec`, Main Menu web `HOW TO PLAY`, iframe focus/fullscreen/scroll, Options GAME backup UI + `ImportSaveOverlay`, update only the 2 tests targeting Main Menu `QUIT`); Worker B: Storefront art kit (`scripts/buildItchArt.mjs`, `npm run build:itch-art`) + copy/listing polish; Independent Peer QA of both |
+| M2 Build, screenshots, nested iframe QA, final gate | COMPLETED | `npm run build` + `npm run build:itch`, 4 crisp `1280x720` Playwright captures in `release-kit/itch/screenshots/`, nested-iframe QA (itch.io subpath), final gate and state update |
 
 ## Frozen Contracts
 
@@ -64,3 +64,30 @@ These interfaces and coordinates are frozen for M1/M2; changing them requires an
 - Do NOT touch or commit `universal_multi_agent_orchestration_prompt.md` (untracked).
 - Do NOT commit `dist/`, `dist-itch/`, or `release-kit/` yet.
 - Keep changes consistent with the existing structure, naming, and style of the codebase.
+
+## Gate results
+
+Independent QA gate on `c868cc7` (logs `/private/tmp/cp-gate-*.log`):
+
+- `npm run typecheck` exit 0
+- `npm test` exit 0, 45 files / 720 tests, 111.44 s (includes the 7x4x300 balance test; table unchanged from V2.5: Street Hustler 78.0/68.3/41.7/28.0, Heavy Metal 91.7/83.7/60.0/42.3, Glass Cannon 75.0/68.3/47.0/30.0, House Cursed 93.0/90.7/73.0/39.7, The Forger 56.0/40.7/18.3/10.0, Six-Shooter 64.3/54.0/29.7/22.0, High Roller 84.7/76.3/46.7/33.7)
+- `npm run build` exit 0, JS 227.13 kB (gzip 79.10 kB)
+- `npm run build:itch` exit 0, 274 files, 398,248 B unpacked, 254,298 B zip; no .map, .env, absolute /assets/ paths, release-kit or test files
+- `npm run build:itch-art` exit 0: cover 630x500, banner 960x320, icon 256x256
+- `npm run capture:itch` exit 0: four 1280x720 screenshots, main menu shows HOW TO PLAY
+- Browser suites 376/376, no flaky: audioLevels 7, itch 14 (cross-origin iframe without clipboard permission, touch paste box), qaMenus 48, qaRecheck 63, qaRecheck2 17, qaTable 44, smoke 42, v25Menus 32, v25Pad 31, v25Run 14, v25Table 64
+- WebKit 2359 on the final zip under `/nested/embed/` in a cross-origin iframe at 844x390 touch: menu, HOW TO PLAY, a round, EXPORT SAVE, IMPORT through the touch paste box; 548 requests, 0 console errors, 0 failed requests, 0 404s
+
+## Defects
+
+| Area | Defect | Status |
+|---|---|---|
+| QA of the art kit | Store copy overclaims, capture script server leak and fixed sleeps, release-kit not ignored, weak file test | Fixed in `8129b6f` |
+| QA of the web UX/save backup | Left/right focus jumped rows | Fixed in `fd978a5` |
+| QA of the web UX/save backup | Silent PASTE failure, clipboard-read console error, strict bestRank rejection, wrapped codes rejected, duplicated profile parser | Fixed in `ed41035` |
+| QA of the web UX/save backup | No phone path when paste is blocked | Fixed with the touch paste box in `fdcb140`, `c868cc7` |
+| QA of the web UX/save backup | v25Table pad test flaky on random seeds | Test steadied in `80e0960` |
+| QA of the web UX/save backup | qaTable teardown timeout | `hookTimeout` in `80e0960` |
+| Open, low | The pause gear `icon_gear.png` is a tiny 6x3 mark (no new art allowed) | Open |
+| Open, low | Not tested on real devices, real Safari, Firefox, live itch.io or with a real gamepad | Open |
+| Open, low | Sound never heard by a person | Open |

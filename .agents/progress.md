@@ -59,3 +59,9 @@
 - itch-launch M1 Worker B (storefront art kit, branch `t3/itch-storefront-art-kit` at `170ac7f`) is done and awaiting independent peer QA.
 - Worker A (web UX, iframe focus, save export/import) is in flight in the `t3-17acce19-228fa4b11b397d91` worktree.
 - State moved to `.agents/handoff.md`, `.agents/orchestration-prompt.md`; next: review Worker A, peer QA, merge both branches, then M2.
+
+## itch-launch M1/M2 complete
+
+- Merged storefront art kit (`t3/itch-storefront-art-kit`, `170ac7f`, fixes `8129b6f`), web UX/save backup (`76e887a`, fixes `ed41035`, `fd978a5`, `fdcb140`, `c868cc7`), and the QA test fixes (`80e0960`) into `feat/crooked-pips-itch-launch`.
+- Independent QA gate on `c868cc7`: `npm run typecheck` exit 0; `npm test` exit 0, 45 files / 720 tests in 111.44 s (7x4x300 balance table unchanged from V2.5); `npm run build` exit 0, JS 227.13 kB (gzip 79.10 kB); `npm run build:itch` exit 0, 274 files, 398,248 B unpacked, 254,298 B zip, no `.map`/`.env`/absolute `/assets/`/release-kit/test files; `npm run build:itch-art` exit 0 (cover 630x500, banner 960x320, icon 256x256); `npm run capture:itch` exit 0 (four 1280x720 screenshots, main menu shows HOW TO PLAY); 11 browser suites 376/376 with no flakes (`audioLevels` 7, `itch` 14, `qaMenus` 48, `qaRecheck` 63, `qaRecheck2` 17, `qaTable` 44, `smoke` 42, `v25Menus` 32, `v25Pad` 31, `v25Run` 14, `v25Table` 64); WebKit 2359 on the final zip under `/nested/embed/` in a cross-origin iframe at 844x390 touch passed menu, HOW TO PLAY, a round, EXPORT SAVE, and IMPORT through the touch paste box with 548 requests, 0 console errors, 0 failed requests, 0 404s.
+- State updated to `ALL_GATES_PASSED`; status READY_TO_SHIP. Nothing pushed; repository has no remote. Build upload artifacts (`dist-itch/crooked-pips-web.zip`, `release-kit/itch/`) generated locally and ignored by git.
