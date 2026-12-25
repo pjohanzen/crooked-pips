@@ -8,8 +8,8 @@ import * as menus from './qaMenusStates';
 import * as qa from './qaTableStates';
 
 const url = inject('gameUrl');
-beforeAll(() => launch().then(() => undefined), 30_000);
-afterAll(quit, 30_000);
+beforeAll(() => launch().then(() => undefined), 120_000);
+afterAll(quit, 120_000);
 
 /** Right of every pop-up, and on NEXT ROUND: a tap that leaks through a layer leaves the shop. */
 const EDGE: Spot = [309, 163];

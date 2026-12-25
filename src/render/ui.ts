@@ -572,6 +572,8 @@ export class Ui {
     const cy = current.y + current.h / 2;
     let best: Region | null = null;
     let bestCost = Infinity;
+    let otherRow: Region | null = null;
+    let otherRowCost = Infinity;
     for (const r of regions) {
       if (r === current) continue;
       const ox = r.x + r.w / 2 - cx;
@@ -585,12 +587,26 @@ export class Ui {
         // that is partly above or below another counts as straight above or below it.
         if (along < Math.min(current.h, r.h) / 2) continue;
         cost = along + Math.max(0, across - (current.w + r.w) / 2) + across * 0.2;
+      } else {
+        // Left and right go along the row, and what stands above or below this is not on it. Only when
+        // nothing on this row lies that way do they reach across to another row.
+        if (along < Math.min(current.w, r.w) / 2) continue;
+        cost = along + Math.max(0, across - (current.h + r.h) / 2) + across * 0.2;
+        const sameRow = r.y < current.y + current.h && current.y < r.y + r.h;
+        if (!sameRow) {
+          if (cost < otherRowCost) {
+            otherRowCost = cost;
+            otherRow = r;
+          }
+          continue;
+        }
       }
       if (cost < bestCost) {
         bestCost = cost;
         best = r;
       }
     }
-    if (best) this.focusId = best.id;
+    const chosen = best ?? otherRow;
+    if (chosen) this.focusId = chosen.id;
   }
 }

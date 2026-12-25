@@ -9,8 +9,8 @@ import * as menus from './qaMenusStates';
 import * as qa from './qaTableStates';
 
 const url = inject('gameUrl');
-beforeAll(() => launch().then(() => undefined), 30_000);
-afterAll(quit, 30_000);
+beforeAll(() => launch().then(() => undefined), 120_000);
+afterAll(quit, 120_000);
 
 const cheatSlot = (slot: number): Spot => [154 + slot * 30, 131];
 const uids = (r: RunState): number[] => r.relics.map((x) => x.uid);

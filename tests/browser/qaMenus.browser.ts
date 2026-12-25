@@ -8,8 +8,8 @@ import * as qa from './qaMenusStates';
 import * as states from './states';
 
 const url = inject('gameUrl');
-beforeAll(() => launch().then(() => undefined), 30_000);
-afterAll(quit, 30_000);
+beforeAll(() => launch().then(() => undefined), 120_000);
+afterAll(quit, 120_000);
 
 const OUTSIDE: Spot = [5, 5];
 const STAGE_BTN = { pause: [310, 10], bag: [244, 167], hands: [290, 167] } satisfies Record<string, Spot>;

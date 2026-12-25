@@ -8,6 +8,8 @@ export default defineConfig({
     environment: 'node',
     // Only there to end a scenario that hangs. The longest take 45 s, and twice that on a busy computer.
     testTimeout: 180_000,
+    // Starting a browser or closing it under load can take longer than the 10 s default.
+    hookTimeout: 120_000,
     // Each scenario is a whole browser page: more at once would starve the frame loop.
     maxConcurrency: 8,
     fileParallelism: false,

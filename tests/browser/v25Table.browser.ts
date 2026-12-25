@@ -529,6 +529,13 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await press(p, 'RIGHT');
       await press(p, 'A', 300);
       expect((await p.run()).dice.filter((d) => d.locked)).toHaveLength(2);
+      // A hand that clears the round opens the payout card instead of the next hand; reroll until Keep leaves the table open.
+      for (let i = 0; i <= 3; i++) {
+        const current = await p.run();
+        if (current.rerollsLeft <= 0 || applyAction(current, { type: 'KEEP' }).state.phase === 'playing') break;
+        await press(p, 'X', 500);
+      }
+      expect(applyAction(await p.run(), { type: 'KEEP' }).state.phase).toBe('playing');
       await presses(p, ['UP', 'UP']);
       await p.shot('pad_table_relic_row');
       await presses(p, ['DOWN', 'DOWN', 'DOWN']);
