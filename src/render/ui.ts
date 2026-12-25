@@ -589,10 +589,14 @@ export class Ui {
         cost = along + Math.max(0, across - (current.w + r.w) / 2) + across * 0.2;
       } else {
         // Left and right go along the row, and what stands above or below this is not on it. Only when
-        // nothing on this row lies that way do they reach across to another row.
-        if (along < Math.min(current.w, r.w) / 2) continue;
-        cost = along + Math.max(0, across - (current.h + r.h) / 2) + across * 0.2;
+        // nothing on this row lies that way do they reach across to another row, and only to something
+        // that sticks out past this control on that side.
         const sameRow = r.y < current.y + current.h && current.y < r.y + r.h;
+        if (!sameRow) {
+          const beyond = dx > 0 ? r.x + r.w > current.x + current.w : r.x < current.x;
+          if (!beyond) continue;
+        }
+        cost = along + Math.max(0, across - (current.h + r.h) / 2) + across * 0.2;
         if (!sameRow) {
           if (cost < otherRowCost) {
             otherRowCost = cost;
