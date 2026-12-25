@@ -577,7 +577,13 @@ export class Ui {
       const along = ox * dx + oy * dy;
       if (along <= 1) continue;
       const across = Math.abs(ox * dy) + Math.abs(oy * dx);
-      const cost = along + across * 2.5;
+      let cost = along + across * 2.5;
+      if (dy !== 0) {
+        // Up and down go to the next row, and what stands beside this is not one. Controls are wide: one
+        // that is partly above or below another counts as straight above or below it.
+        if (along < Math.min(current.h, r.h) / 2) continue;
+        cost = along + Math.max(0, across - (current.w + r.w) / 2) + across * 0.2;
+      }
       if (cost < bestCost) {
         bestCost = cost;
         best = r;

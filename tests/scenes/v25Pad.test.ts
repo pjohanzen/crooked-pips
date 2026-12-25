@@ -341,6 +341,28 @@ describe('every screen by gamepad', () => {
     expect(reachable(t).sort()).toEqual([...stops].sort());
   });
 
+  it('goes up and down row by row, past no button and not sideways', () => {
+    const walk = (t: ReturnType<typeof boot>, from: string, arrows: string): (string | null)[] => {
+      t.frames(2);
+      Object.assign(t.ui, { pad: true, focusId: from, focusVisible: true });
+      t.frames(1);
+      return arrows.split(' ').map((arrow) => {
+        t.pad(`Arrow${arrow}`, 1);
+        return t.ui.focusId;
+      });
+    };
+    const pause = overlay((game, run) => new PauseOverlay(game, run));
+    expect(walk(pause(), 'resume', 'Down Down Down Up Up Up')).toEqual(['hands', 'options', 'menu', 'options', 'hands', 'resume']);
+    expect(walk(pause(), 'resume', 'Down Right Down Down')).toEqual(['hands', 'help', 'quick-restart', 'menu']);
+    for (const [tab, first] of [['tab-audio', 'slider-sfx'], ['tab-video', 'crt'], ['tab-game', 'speed+']] as const) {
+      expect(walk(inOptions(tab)(), tab, 'Down')).toEqual([first]);
+    }
+    expect(walk(inOptions('tab-audio')(), 'tab-audio', 'Down Down Down Down Down Up')).toEqual(['slider-sfx', 'slider-music', 'muted', 'test-sfx', 'done', 'test-sfx']);
+    expect(walk(inOptions('tab-video')(), 'tab-video', 'Down Down Down Down Up')).toEqual(['crt', 'integer', 'fullscreen', 'done', 'fullscreen']);
+    const forge = overlay((game, run) => new ForgeOverlay(game, { run: () => run, act: () => false }));
+    expect(walk(forge(), 'forge-net-3', 'Down')).toEqual(['forge-net-5']);
+  });
+
   it('B leads out of every overlay and back to where the focus was', () => {
     const t = boot(states.shop());
     t.ui.focusId = 'forge';

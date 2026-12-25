@@ -270,11 +270,11 @@ describe.concurrent('gamepad alone', () => {
     await press(p, 'A', 600);
     await p.shot('pad_forge');
     // Third die, side 3, a 6.
-    await presses(p, 'UP LEFT');
-    await press(p, 'A');
-    await presses(p, 'DOWN');
+    await presses(p, 'UP LEFT LEFT');
     await press(p, 'A');
     await presses(p, 'DOWN DOWN RIGHT');
+    await press(p, 'A');
+    await presses(p, 'RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT');
     await press(p, 'A');
     await p.shot('pad_forge_ready');
     await presses(p, 'DOWN LEFT');
@@ -284,6 +284,7 @@ describe.concurrent('gamepad alone', () => {
     const forged = await p.run();
     expect(forged.stats.forges).toBe(before.stats.forges + 1);
     expect(forged.gold).toBe(before.gold - 4);
+    expect([before, forged].map((r) => r.dice[2]!.faces[2].value)).toEqual([3, 6]);
     await p.shot('pad_forge_done');
     await press(p, 'B', 300);
     await presses(p, 'RIGHT');
@@ -329,7 +330,7 @@ describe.concurrent('gamepad alone', () => {
     expect((await settingsOf(p)).muted).toBe(true);
     await press(p, 'A');
     expect((await settingsOf(p)).muted).toBe(false);
-    await presses(p, 'DOWN UP');
+    await presses(p, 'DOWN UP UP UP UP LEFT');
     await press(p, 'A');
     await presses(p, 'RIGHT DOWN');
     await press(p, 'A');
@@ -391,7 +392,7 @@ describe.concurrent('gamepad alone', () => {
     // The shop after round 8 comes first.
     const shop = await p.run();
     expect([shop.phase, shop.round, shop.won]).toEqual(['shop', 8, true]);
-    await presses(p, 'DOWN DOWN DOWN RIGHT RIGHT RIGHT');
+    await presses(p, 'DOWN DOWN DOWN RIGHT RIGHT');
     await p.shot('pad_endless_shop');
     await press(p, 'A', 900);
     const nine = await p.run();
@@ -588,7 +589,7 @@ describe.concurrent('sound and settings', () => {
       await plugPad(p);
       // The pad opens Options. In a browser that does not count it as a gesture, there is no sound yet.
       await presses(p, 'DOWN DOWN A');
-      await presses(p, 'DOWN');
+      await presses(p, 'DOWN DOWN DOWN DOWN');
       await p.shot('pad_options_test');
       const before = await started(p);
       await p.key('Enter', 1200);
