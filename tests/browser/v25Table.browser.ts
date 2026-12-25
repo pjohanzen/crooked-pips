@@ -41,8 +41,14 @@ async function count(p: Player, colour: Colour, x: number, y: number, w: number,
 /** How wide the first-run hint is: its gold frame runs along the top row of the screen. 0 when none shows. */
 const hintWidth = (p: Player): Promise<number> => count(p, 'gold', 60, 0, 264, 1);
 
-/** The boss banner names the rule in red across the tray. */
-const bannerUp = async (p: Player): Promise<boolean> => (await count(p, 'redHi', TRAY.x + 20, TRAY.y, TRAY.w - 40, 20)) > 4;
+/**
+ * The boss banner: a gold frame as wide as the tray, with the rule's name in red. The stage has the name in red there too,
+ * but no frame, and the tray's own frame is grey.
+ */
+const bannerUp = async (p: Player): Promise<boolean> => {
+  const [now] = await watch(p, 0, [[TRAY.x + 2, TRAY.y + 16, 1, 20], [TRAY.x + 20, TRAY.y, TRAY.w - 40, 20]]);
+  return amount(now!.pixels[0]!, 'gold') === 20 && amount(now!.pixels[1]!, 'redHi') > 4;
+};
 
 /** Waits for the boss banner, and then until a press may take it away. */
 async function awaitBanner(p: Player): Promise<void> {

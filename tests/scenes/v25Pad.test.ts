@@ -202,6 +202,27 @@ describe('the gamepad on the table', () => {
   });
 });
 
+describe('the gear', () => {
+  const smuggled = relics('lucky_penny:smuggled', 'crown:smuggled', 'scales:smuggled', 'magnet', 'echo_chamber', 'loaded_sleeve', 'boxcars_bell', 'heat_sink');
+  it.each<[string, RunState]>([
+    ['stage', states.stageOne()],
+    ['boss stage', states.bossStage()],
+    ['table', table({ relics: smuggled, nextRelicUid: 9 })],
+    ['boss table', withBoss(table({ round: 4 }), 'boss_cold_start')],
+    ['shop', { ...states.shop(), relics: smuggled, nextRelicUid: 9 }],
+  ])('takes no press meant for a neighbour: %s', (_, run) => {
+    const t = boot(run);
+    const { regions } = t.ui as unknown as { regions: { id: string; x: number; y: number; w: number; h: number; disabled: boolean }[] };
+    const gear = regions.find((r) => r.id === 'pause')!;
+    // Disabled regions only show a tooltip.
+    const under = regions.filter(
+      (r) => r !== gear && !r.disabled && r.x < gear.x + gear.w && gear.x < r.x + r.w && r.y < gear.y + gear.h && gear.y < r.y + r.h,
+    );
+    expect(ids(under)).toEqual([]);
+    expect(regions.length).toBeGreaterThan(5);
+  });
+});
+
 describe('a boss round', () => {
   it('announces its rule until a key is pressed', () => {
     const run = withBoss({ ...openingRun(), round: 4 }, 'boss_hot_table');
