@@ -94,6 +94,32 @@ const unit = (value: unknown, fallback: number): number =>
 const flag = (value: unknown, fallback: boolean): boolean =>
   typeof value === 'boolean' ? value : fallback;
 
+/** Turns a stored or imported profile object into a safe, normalised profile. Never throws or mutates input. */
+export function parseProfile(raw: Record<string, unknown>): Profile {
+  const base = defaultProfile();
+  const cleared = (typeof raw.cleared === 'object' && raw.cleared !== null
+    ? raw.cleared
+    : {}) as Record<string, unknown>;
+  for (const deck of DECK_ORDER) base.cleared[deck] = known(cleared[deck], STAKE_ORDER);
+  const runs = count(raw.runs);
+  const relics = known(raw.relics, RELIC_ORDER);
+  return {
+    ...base,
+    dice: known(['ivory', ...known(raw.dice, MATERIAL_ORDER)], MATERIAL_ORDER),
+    relics,
+    cheats: known(raw.cheats, CHEAT_ORDER),
+    runs,
+    wins: count(raw.wins),
+    bestRound: count(raw.bestRound),
+    bestScore: count(raw.bestScore),
+    bestRank: HAND_ORDER.find((rank) => rank === raw.bestRank) ?? null,
+    meta: parseMeta(raw.meta),
+    // Version 2 did not know. A deck brings one relic at most, so two mean a visit to the shop.
+    onboardingDone: flag(raw.onboardingDone, runs > 0 || relics.length > 1),
+    daily: parseDaily(raw.daily),
+  };
+}
+
 /** Persists the run, settings and codex. Storage may be missing or full; play goes on regardless. */
 export class SaveStore {
   constructor(private readonly store: KeyValueStore | null) {}
@@ -136,29 +162,7 @@ export class SaveStore {
   }
 
   loadProfile(): Profile {
-    const base = defaultProfile();
-    const raw = this.readObject(PROFILE_KEY);
-    const cleared = (typeof raw.cleared === 'object' && raw.cleared !== null
-      ? raw.cleared
-      : {}) as Record<string, unknown>;
-    for (const deck of DECK_ORDER) base.cleared[deck] = known(cleared[deck], STAKE_ORDER);
-    const runs = count(raw.runs);
-    const relics = known(raw.relics, RELIC_ORDER);
-    return {
-      ...base,
-      dice: known(['ivory', ...known(raw.dice, MATERIAL_ORDER)], MATERIAL_ORDER),
-      relics,
-      cheats: known(raw.cheats, CHEAT_ORDER),
-      runs,
-      wins: count(raw.wins),
-      bestRound: count(raw.bestRound),
-      bestScore: count(raw.bestScore),
-      bestRank: HAND_ORDER.find((rank) => rank === raw.bestRank) ?? null,
-      meta: parseMeta(raw.meta),
-      // Version 2 did not know. A deck brings one relic at most, so two mean a visit to the shop.
-      onboardingDone: flag(raw.onboardingDone, runs > 0 || relics.length > 1),
-      daily: parseDaily(raw.daily),
-    };
+    return parseProfile(this.readObject(PROFILE_KEY));
   }
 
   saveProfile(profile: Profile): void {

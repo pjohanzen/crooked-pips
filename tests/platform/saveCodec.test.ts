@@ -128,6 +128,19 @@ describe('save backup codec', () => {
     expect(padded).toBe(snapshot);
   });
 
+  it('removes ASCII whitespace inside a code after CP1:', () => {
+    const code = encodeSave(richProfile());
+    const body = code.slice(SAVE_BACKUP_PREFIX.length);
+    const wrap = (text: string, separator: string): string => text.match(/.{1,20}/g)!.join(separator);
+    for (const separator of ['\n', ' ', '\r\n', '\t', ' \r\n\t ']) {
+      const wrapped = `${SAVE_BACKUP_PREFIX}${wrap(body, separator)}`;
+      expect(decodeSave(wrapped)).toEqual({ ok: true, profile: richProfile() });
+    }
+    // A code split in the middle of every 4-character Base64 block still decodes.
+    const split = `${SAVE_BACKUP_PREFIX}${body.slice(0, 2)} ${body.slice(2, 5)}\n${body.slice(5)}`;
+    expect(decodeSave(split)).toEqual({ ok: true, profile: richProfile() });
+  });
+
   it('rejects empty and whitespace-only codes', () => {
     expect(expectRejected('')).toMatch(/empty/i);
     expect(expectRejected('   \n\t ')).toMatch(/empty/i);
@@ -287,7 +300,7 @@ describe('save backup codec', () => {
     }
   });
 
-  it('accepts null or known hand ranks for bestRank and rejects anything else', () => {
+  it('accepts null or known hand ranks for bestRank and sanitises anything else to null', () => {
     for (const rank of [null, ...HAND_ORDER] as (HandRank | null)[]) {
       const payload = richPayload();
       payload.profile.bestRank = rank;
@@ -299,15 +312,30 @@ describe('save backup codec', () => {
       const payload = richPayload();
       if (bad === undefined) delete payload.profile.bestRank;
       else payload.profile.bestRank = bad;
-      expect(expectRejected(fromPayload(payload))).toMatch(/bestRank/i);
+      const result = decodeSave(fromPayload(payload));
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.profile.bestRank).toBeNull();
     }
   });
 
-  it('requires onboardingDone to be boolean when present', () => {
+  it('sanitises a non-boolean onboardingDone with the storage fallback', () => {
     for (const bad of ['yes', 'true', 1, 0, null, {}]) {
       const payload = richPayload();
       payload.profile.onboardingDone = bad;
-      expect(expectRejected(fromPayload(payload))).toMatch(/onboardingDone/i);
+      const result = decodeSave(fromPayload(payload));
+      expect(result.ok).toBe(true);
+      // rich Profile has runs > 0, so the fallback says the player has played.
+      if (result.ok) expect(result.profile.onboardingDone).toBe(true);
+    }
+    for (const bad of ['yes', 1, null, {}]) {
+      const payload = richPayload();
+      payload.profile.runs = 0;
+      payload.profile.wins = 0;
+      payload.profile.relics = ['magnet'];
+      payload.profile.onboardingDone = bad;
+      const result = decodeSave(fromPayload(payload));
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.profile.onboardingDone).toBe(false);
     }
     for (const value of [true, false]) {
       const payload = richPayload();

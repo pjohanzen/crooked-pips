@@ -6,12 +6,40 @@ import type { Overlay } from './sceneManager';
 
 const PANEL = { x: 42, y: 28, w: 236, h: 124 };
 const PROMPT = 'Paste Crooked Pips save code (CP1:...):';
+const BLOCKED_DESKTOP = 'PASTE BLOCKED: USE CTRL+V / CMD+V';
+const BLOCKED_TOUCH = 'PASTE BLOCKED: LONG-PRESS TO PASTE';
+
+interface PolicyDocument extends Document {
+  readonly featurePolicy?: { allowsFeature(name: string): boolean };
+}
+
+/** Asking for the clipboard where a frame forbids it logs a console error, so check the policy first. */
+const clipboardReadAllowed = (): boolean => {
+  try {
+    if (typeof document === 'undefined') return true;
+    return (document as PolicyDocument).featurePolicy?.allowsFeature('clipboard-read') ?? true;
+  } catch {
+    return true;
+  }
+};
+
+const isTouchScreen = (): boolean => {
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(any-pointer: coarse)').matches) return true;
+  } catch {
+    // Fall through to touch points.
+  }
+  return typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+};
 
 /** Reads a `CP1:` backup code from the clipboard, a paste event, or a fallback prompt. */
 export class ImportSaveOverlay implements Overlay {
   readonly focus = 'import-paste';
   private code = '';
   private error = '';
+  private blocked = false;
+  /** A pointer tap on PASTE already ran during its pointerup event. */
+  private tapPasted = false;
 
   constructor(private readonly game: Game) {}
 
@@ -31,8 +59,26 @@ export class ImportSaveOverlay implements Overlay {
     if (this.error) {
       ui.text('INVALID SAVE', 160, 97, { color: C.redHi, align: 'center' });
       ui.text(this.error, 160, 108, { color: C.redHi, align: 'center' });
+    } else if (this.blocked) {
+      ui.text(isTouchScreen() ? BLOCKED_TOUCH : BLOCKED_DESKTOP, 160, 108, {
+        color: C.redHi,
+        align: 'center',
+      });
     }
-    if (ui.button('import-paste', 'PASTE', 56, 124, 64, 'slate').clicked) this.paste();
+    const pasteRect = { x: 56, y: 124, w: 64, h: 18 };
+    const paste = ui.button('import-paste', 'PASTE', pasteRect.x, pasteRect.y, pasteRect.w, 'slate');
+    if (this.game.scenes.isTop(this)) {
+      ui.input.tapNow = {
+        rect: pasteRect,
+        run: () => {
+          this.tapPasted = true;
+          this.paste();
+        },
+      };
+    }
+    const alreadyPasted = this.tapPasted;
+    this.tapPasted = false;
+    if (paste.clicked && !alreadyPasted) this.paste();
     if (ui.button('import-apply', 'IMPORT', 128, 124, 64, 'mint').clicked) this.importCode();
     if (ui.button('import-cancel', 'CANCEL', 200, 124, 64, 'dark').clicked) this.back();
   }
@@ -53,31 +99,38 @@ export class ImportSaveOverlay implements Overlay {
   private setCode(raw: string): void {
     this.code = raw;
     this.error = '';
+    this.blocked = false;
+  }
+
+  private acceptText(text: unknown): boolean {
+    if (typeof text !== 'string' || text.trim().length === 0) return false;
+    this.setCode(text);
+    return true;
   }
 
   private paste(): void {
+    this.blocked = false;
     let clipboard: Clipboard | undefined;
     try {
       clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
     } catch {
       clipboard = undefined;
     }
-    if (clipboard && typeof clipboard.readText === 'function') {
+    if (clipboard && typeof clipboard.readText === 'function' && clipboardReadAllowed()) {
       try {
         const read: unknown = clipboard.readText();
         if (read && typeof (read as PromiseLike<unknown>).then === 'function') {
           void Promise.resolve(read).then(
             (text) => {
-              if (typeof text === 'string' && text.trim().length > 0) this.setCode(text);
-              else this.promptFallback();
+              if (!this.acceptText(text)) this.promptFallback();
             },
             () => this.promptFallback(),
           );
           return;
         }
         if (typeof read === 'string') {
-          if (read.trim().length > 0) this.setCode(read);
-          else this.promptFallback();
+          if (this.acceptText(read)) return;
+          this.promptFallback();
           return;
         }
       } catch {
@@ -89,15 +142,18 @@ export class ImportSaveOverlay implements Overlay {
 
   private promptFallback(): void {
     try {
-      if (typeof window === 'undefined' || typeof window.prompt !== 'function') return;
-      const text = window.prompt(PROMPT);
-      if (typeof text === 'string') this.setCode(text);
+      if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+        const text = window.prompt(PROMPT);
+        if (this.acceptText(text)) return;
+      }
     } catch {
       // Some frames forbid the prompt as well; the paste event still works.
     }
+    this.blocked = true;
   }
 
   private importCode(): void {
+    this.blocked = false;
     const result = decodeSave(this.code);
     if (!result.ok) {
       this.error = result.error;

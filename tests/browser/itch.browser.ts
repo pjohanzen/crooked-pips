@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CDPSession, Frame, Page } from 'playwright-core';
+import type { CDPSession, Dialog, Frame, Page } from 'playwright-core';
 import { DECK_ORDER } from '../../src/engine/catalog';
 import { decodeSave, encodeSave } from '../../src/platform/saveCodec';
 import { defaultProfile, type Profile } from '../../src/save/storage';
@@ -198,6 +198,77 @@ async function waitForGameFrame(page: Page, gameBaseUrl: string): Promise<Frame>
   throw new Error('Game iframe did not load.');
 }
 
+const CELL = { w: 6, h: 8 };
+const EXTRA = ["'", '"', '×', '·', '=', '#', '<', '>', '_'];
+
+interface FrameGlyph {
+  cell: number;
+  x: number;
+  y: number;
+}
+
+type SpyWindow = Window & { glyphs?: FrameGlyph[] };
+
+/** Notes every letter drawn in one frame, inside the game iframe. */
+function spyGlyphs({ w, h }: { w: number; h: number }): void {
+  const page = window as SpyWindow;
+  if (page.glyphs) return;
+  page.glyphs = [];
+  let frame: FrameGlyph[] = [];
+  const draw = CanvasRenderingContext2D.prototype.drawImage as (...args: unknown[]) => void;
+  CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+    const [source, sx, sy, sw, sh, x, y] = args as [HTMLCanvasElement, ...number[]];
+    if (args.length === 9 && sw === w && sh === h) {
+      frame.push({ cell: (sy! / h) * (source.width / w) + sx! / w, x: x!, y: y! });
+    }
+    draw.apply(this, args);
+  };
+  const next = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (run) =>
+    next((now) => {
+      frame = [];
+      run(now);
+      page.glyphs = frame;
+    });
+}
+
+async function readFrameScreen(page: Page, frame: Frame): Promise<string[]> {
+  await frame.evaluate(spyGlyphs, CELL);
+  await page.waitForTimeout(80);
+  const [glyphs, order] = await frame.evaluate(async () => {
+    const response = await fetch('assets/crooked_pips/sprites/ui/font/bitmap_font_6x8.json');
+    const font = (await response.json()) as { order: string[] };
+    return [(window as SpyWindow).glyphs ?? [], font.order] as const;
+  });
+  const chars = [...order, ...EXTRA];
+  const rows = new Map<number, Map<number, string>>();
+  for (const { cell, x, y } of glyphs) {
+    if (!rows.has(y)) rows.set(y, new Map());
+    rows.get(y)!.set(x, chars[cell] ?? '?');
+  }
+  const lines: string[] = [];
+  for (const [, row] of rows) {
+    for (const start of [...row.keys()].sort((a, b) => a - b)) {
+      if (row.has(start - CELL.w) || row.has(start - 2 * CELL.w)) continue;
+      let text = '';
+      for (let x = start; row.has(x) || row.has(x + CELL.w); x += CELL.w) text += row.get(x) ?? ' ';
+      lines.push(text);
+    }
+  }
+  return [...new Set(lines)];
+}
+
+async function seeInFrame(page: Page, frame: Frame, text: string, ms = 2000): Promise<string[]> {
+  const end = Date.now() + ms;
+  let lines: string[] = [];
+  while (Date.now() < end) {
+    lines = await readFrameScreen(page, frame);
+    if (lines.some((line) => line.toUpperCase().includes(text.toUpperCase()))) return lines;
+    await page.waitForTimeout(60);
+  }
+  throw new Error(`Never saw "${text}". On screen: ${lines.join(' | ')}`);
+}
+
 describe.concurrent.each(DEVICES)('$name', (device) => {
   it('starts from /nested/game/ and /nested/game/index.html without errors or stray requests', async () => {
     for (const url of [servers.gameBaseUrl, `${servers.gameBaseUrl}index.html`]) {
@@ -322,6 +393,80 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       const keptPixels = await sampleViewport(session.page);
       expect(countDiff(rolledPixels, keptPixels)).toBeGreaterThan(5);
       expect(session.problems).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe.concurrent.each(DEVICES)('cross-origin iframe without clipboard permissions: $name', (device) => {
+  it('exports through selection fallback, imports via prompt, and shows the blocked line when dismissed', async () => {
+    const session = await openSession(device);
+    try {
+      const gameOrigin = new URL(servers.gameBaseUrl).origin;
+      await session.page.addInitScript(
+        ([origin, settings, profile]) => {
+          if (location.origin !== origin) return;
+          localStorage.setItem('crooked-pips.settings', settings);
+          localStorage.setItem('crooked-pips.profile', profile);
+        },
+        [gameOrigin, JSON.stringify(FAST_SETTINGS), seededProfile] as const,
+      );
+      const embedUrl = `${servers.parentOrigin}/embed?src=${encodeURIComponent(servers.gameBaseUrl)}`;
+      await session.page.goto(embedUrl, { waitUntil: 'networkidle' });
+      expect(await session.page.locator('iframe').getAttribute('allow')).toBe('autoplay; fullscreen; gamepad');
+      const frame = await waitForGameFrame(session.page, servers.gameBaseUrl);
+      await frame.waitForLoadState('networkidle');
+      await session.page.waitForTimeout(MENU_MS);
+      const policyAllows = await frame.evaluate(() => {
+        const doc = document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } };
+        return doc.featurePolicy?.allowsFeature('clipboard-read');
+      });
+      expect(policyAllows).not.toBe(true);
+
+      await tap(session, device, MENU.options, 500);
+      await tap(session, device, OPTIONS.game, 400);
+      await tap(session, device, EXPORT_SAVE, 450);
+      const exported = await seeInFrame(session.page, frame, 'SAVE COPIED');
+      expect(exported.some((line) => line.includes('SAVE COPIED'))).toBe(true);
+      expect(session.problems).toEqual([]);
+      await session.page.waitForTimeout(2400);
+
+      await tap(session, device, IMPORT_SAVE, 500);
+      const target = importedProfile();
+      const validCode = encodeSave(target);
+      let promptText: string | null = null;
+      let prompts = 0;
+      const onDialog = (dialog: Dialog): void => {
+        prompts++;
+        if (promptText === null) void dialog.dismiss();
+        else void dialog.accept(promptText);
+      };
+      session.page.on('dialog', onDialog);
+
+      await tap(session, device, IMPORT_PASTE, 450);
+      expect(prompts).toBe(1);
+      const blocked = await seeInFrame(session.page, frame, 'PASTE BLOCKED');
+      const blockedLine = blocked.find((line) => line.includes('PASTE BLOCKED')) ?? '';
+      expect(blockedLine).not.toBe('');
+      if (device.touch) expect(blockedLine).toContain('LONG-PRESS');
+      else expect(blockedLine).toContain('CTRL+V');
+      if (process.env.SHOTS) {
+        await session.page.screenshot({
+          path: `${process.env.SHOTS}/${device.touch ? 'touch' : 'desktop'}_itch_blocked.png`,
+        });
+      }
+      expect(session.problems).toEqual([]);
+
+      promptText = validCode;
+      await tap(session, device, IMPORT_PASTE, 450);
+      expect(prompts).toBe(2);
+      await tap(session, device, IMPORT_APPLY, 700);
+      expect(
+        await frame.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown, PROFILE_KEY),
+      ).toEqual(target);
+      expect(session.problems).toEqual([]);
+      session.page.off('dialog', onDialog);
     } finally {
       await session.close();
     }

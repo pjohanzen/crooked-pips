@@ -1,15 +1,5 @@
-import {
-  CHEAT_ORDER,
-  DECK_ORDER,
-  HAND_ORDER,
-  MATERIAL_ORDER,
-  RELIC_ORDER,
-  STAKE_ORDER,
-} from '../engine/catalog';
-import { parseDaily } from '../engine/dailyRun';
-import { parseMeta } from '../engine/metaProfile';
-import type { Profile } from '../save/storage';
-import type { DeckId, HandRank, StakeId } from '../types';
+import { DECK_ORDER } from '../engine/catalog';
+import { parseProfile, type Profile } from '../save/storage';
 
 export const SAVE_BACKUP_VERSION = 1;
 export const SAVE_BACKUP_PREFIX = 'CP1:';
@@ -35,12 +25,6 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
-
-const known = <T extends string>(value: unknown, all: readonly T[]): T[] =>
-  Array.isArray(value) ? all.filter((item) => value.includes(item)) : [];
-
-const count = (value: unknown): number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
 
 function encodeBase64(bytes: Uint8Array): string {
   let out = '';
@@ -77,39 +61,11 @@ function decodeBase64(text: string): Uint8Array | null {
   return encodeBase64(bytes) === text ? bytes : null;
 }
 
-function normalizeProfile(raw: unknown): Profile {
-  const data = isPlainObject(raw) ? raw : {};
-  const dice = known(Array.isArray(data.dice) ? data.dice : [], MATERIAL_ORDER);
-  const relics = known(Array.isArray(data.relics) ? data.relics : [], RELIC_ORDER);
-  const cheats = known(Array.isArray(data.cheats) ? data.cheats : [], CHEAT_ORDER);
-  const runs = count(data.runs);
-  const clearedRaw = isPlainObject(data.cleared) ? data.cleared : {};
-  const cleared = Object.fromEntries(DECK_ORDER.map((deck) => [deck, known(clearedRaw[deck], STAKE_ORDER)])) as unknown as Record<
-    DeckId,
-    StakeId[]
-  >;
-  return {
-    dice: known(['ivory', ...dice], MATERIAL_ORDER),
-    relics,
-    cheats,
-    runs,
-    wins: count(data.wins),
-    bestRound: count(data.bestRound),
-    bestScore: count(data.bestScore),
-    bestRank: HAND_ORDER.find((rank) => rank === data.bestRank) ?? null,
-    cleared,
-    meta: parseMeta(data.meta),
-    onboardingDone:
-      typeof data.onboardingDone === 'boolean' ? data.onboardingDone : runs > 0 || relics.length > 1,
-    daily: parseDaily(data.daily),
-  };
-}
-
 const fail = (error: string): DecodeSaveResult => ({ ok: false, error });
 
 /** Serialises a profile as a compact, prefixed save-backup code. */
 export function encodeSave(profile: Profile): string {
-  const normalized = normalizeProfile(profile);
+  const normalized = parseProfile(profile as unknown as Record<string, unknown>);
   const json = JSON.stringify({ v: SAVE_BACKUP_VERSION, profile: normalized });
   return `${SAVE_BACKUP_PREFIX}${encodeBase64(textEncoder.encode(json))}`;
 }
@@ -123,7 +79,9 @@ export function decodeSave(raw: string): DecodeSaveResult {
     if (code.length > MAX_SAVE_CODE_LENGTH) return fail('Save code is too long.');
     if (!code.startsWith(SAVE_BACKUP_PREFIX)) return fail('Code must start with CP1:.');
 
-    const bytes = decodeBase64(code.slice(SAVE_BACKUP_PREFIX.length));
+    // Phone notes apps wrap long codes. Space, tab and line breaks after the prefix are not part of the code.
+    const base64 = code.slice(SAVE_BACKUP_PREFIX.length).replace(/[ \t\r\n]/g, '');
+    const bytes = decodeBase64(base64);
     if (!bytes) return fail('Save code is not valid Base64.');
 
     let json: string;
@@ -164,16 +122,8 @@ export function decodeSave(raw: string): DecodeSaveResult {
       }
     }
 
-    const bestRank = profile.bestRank;
-    if (bestRank !== null && !HAND_ORDER.includes(bestRank as HandRank)) {
-      return fail('Invalid bestRank.');
-    }
-    if (profile.onboardingDone !== undefined && typeof profile.onboardingDone !== 'boolean') {
-      return fail('Invalid onboardingDone.');
-    }
-
-    // The strict checks above prove these are safe to sanitize with the same rules as storage.
-    return { ok: true, profile: normalizeProfile(profile) };
+    // The checks above prove the required sections are intact; catalog IDs, bestRank and onboardingDone are sanitized.
+    return { ok: true, profile: parseProfile(profile) };
   } catch {
     return fail('Save code could not be read.');
   }
