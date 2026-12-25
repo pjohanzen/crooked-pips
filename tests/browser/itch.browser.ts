@@ -18,6 +18,7 @@ const ROLL: Spot = [164, 163];
 const EXPORT_SAVE: Spot = [117, 136];
 const IMPORT_SAVE: Spot = [203, 136];
 const IMPORT_PASTE: Spot = [88, 133];
+const IMPORT_BOX: Spot = [160, 108];
 const IMPORT_APPLY: Spot = [160, 133];
 const IMPORT_CANCEL: Spot = [232, 133];
 const MENU_MS = 1200;
@@ -446,11 +447,18 @@ describe.concurrent.each(DEVICES)('cross-origin iframe without clipboard permiss
 
       await tap(session, device, IMPORT_PASTE, 450);
       expect(prompts).toBe(1);
-      const blocked = await seeInFrame(session.page, frame, 'PASTE BLOCKED');
-      const blockedLine = blocked.find((line) => line.includes('PASTE BLOCKED')) ?? '';
-      expect(blockedLine).not.toBe('');
-      if (device.touch) expect(blockedLine).toContain('LONG-PRESS');
-      else expect(blockedLine).toContain('CTRL+V');
+      const blocked = await seeInFrame(session.page, frame, device.touch ? 'TAP BOX TO PASTE' : 'PASTE BLOCKED');
+      if (device.touch) {
+        const touchLine = blocked.find((line) => line.includes('TAP BOX TO PASTE')) ?? '';
+        expect(touchLine).toBe('TAP BOX TO PASTE');
+        expect(blocked.some((line) => line.includes('LONG-PRESS'))).toBe(false);
+        expect(await frame.locator('textarea#paste-box').count()).toBe(1);
+      } else {
+        const blockedLine = blocked.find((line) => line.includes('PASTE BLOCKED')) ?? '';
+        expect(blockedLine).not.toBe('');
+        expect(blockedLine).toContain('CTRL+V');
+        expect(await frame.locator('textarea#paste-box').count()).toBe(0);
+      }
       if (process.env.SHOTS) {
         await session.page.screenshot({
           path: `${process.env.SHOTS}/${device.touch ? 'touch' : 'desktop'}_itch_blocked.png`,
@@ -461,10 +469,175 @@ describe.concurrent.each(DEVICES)('cross-origin iframe without clipboard permiss
       promptText = validCode;
       await tap(session, device, IMPORT_PASTE, 450);
       expect(prompts).toBe(2);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(0);
       await tap(session, device, IMPORT_APPLY, 700);
       expect(
         await frame.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown, PROFILE_KEY),
       ).toEqual(target);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(0);
+      expect(session.problems).toEqual([]);
+      session.page.off('dialog', onDialog);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe.concurrent.each(DEVICES.filter((device) => device.touch))('cross-origin iframe touch paste box: $name', (device) => {
+  it('imports through the invisible textarea, removes it on import and cancel, and keeps taps off the game', async () => {
+    const session = await openSession(device);
+    try {
+      const gameOrigin = new URL(servers.gameBaseUrl).origin;
+      await session.page.addInitScript(
+        ([origin, settings, profile]) => {
+          if (location.origin !== origin) return;
+          localStorage.setItem('crooked-pips.settings', settings);
+          localStorage.setItem('crooked-pips.profile', profile);
+        },
+        [gameOrigin, JSON.stringify(FAST_SETTINGS), seededProfile] as const,
+      );
+      const embedUrl = `${servers.parentOrigin}/embed?src=${encodeURIComponent(servers.gameBaseUrl)}`;
+      await session.page.goto(embedUrl, { waitUntil: 'networkidle' });
+      const frame = await waitForGameFrame(session.page, servers.gameBaseUrl);
+      await frame.waitForLoadState('networkidle');
+      await session.page.waitForTimeout(MENU_MS);
+
+      let prompts = 0;
+      const onDialog = (dialog: Dialog): void => {
+        prompts++;
+        void dialog.dismiss();
+      };
+      session.page.on('dialog', onDialog);
+
+      await tap(session, device, MENU.options, 500);
+      await tap(session, device, OPTIONS.game, 400);
+      await tap(session, device, IMPORT_SAVE, 500);
+      await tap(session, device, IMPORT_PASTE, 450);
+      expect(prompts).toBe(1);
+      const lines = await seeInFrame(session.page, frame, 'TAP BOX TO PASTE');
+      expect(lines.find((line) => line.includes('TAP BOX TO PASTE'))).toBe('TAP BOX TO PASTE');
+      expect(lines.some((line) => line.includes('LONG-PRESS'))).toBe(false);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(1);
+
+      const box = await frame.evaluate(() => {
+        const area = document.querySelector<HTMLTextAreaElement>('textarea#paste-box');
+        const canvas = document.querySelector<HTMLCanvasElement>('#game');
+        if (!area || !canvas) return null;
+        const style = getComputedStyle(area);
+        const r = area.getBoundingClientRect();
+        const bounds = canvas.getBoundingClientRect();
+        const logical = { x: 58, y: 95, w: 204, h: 26 };
+        const width = canvas.width;
+        const height = canvas.height;
+        const fit = Math.min(width / 320, height / 180);
+        const scale = fit >= 1 ? Math.floor(fit) : fit;
+        const w = Math.round(320 * scale);
+        const h = Math.round(180 * scale);
+        const ox = (width - w) >> 1;
+        const oy = (height - h) >> 1;
+        const sx = bounds.width / width;
+        const sy = bounds.height / height;
+        const expected = {
+          x: bounds.left + (ox + (logical.x / 320) * w) * sx,
+          y: bounds.top + (oy + (logical.y / 180) * h) * sy,
+          w: (logical.w / 320) * w * sx,
+          h: (logical.h / 180) * h * sy,
+        };
+        return {
+          rect: { x: r.x, y: r.y, w: r.width, h: r.height },
+          expected,
+          viewport: { w: innerWidth, h: innerHeight },
+          display: style.display,
+          visibility: style.visibility,
+          pointerEvents: style.pointerEvents,
+          background: style.backgroundColor,
+          color: style.color,
+          caret: style.caretColor,
+          borderWidth: style.borderTopWidth,
+          outlineStyle: style.outlineStyle,
+          fontSize: style.fontSize,
+          resize: style.resize,
+          aria: area.getAttribute('aria-label'),
+          autocapitalize: area.getAttribute('autocapitalize'),
+          autocomplete: area.getAttribute('autocomplete'),
+          autocorrect: area.getAttribute('autocorrect'),
+          spellcheck: area.getAttribute('spellcheck'),
+        };
+      });
+      expect(box).not.toBeNull();
+      if (!box) return;
+      expect(box.rect.x).toBeCloseTo(box.expected.x, 0);
+      expect(box.rect.y).toBeCloseTo(box.expected.y, 0);
+      expect(box.rect.w).toBeCloseTo(box.expected.w, 0);
+      expect(box.rect.h).toBeCloseTo(box.expected.h, 0);
+      expect(box.rect.x).toBeGreaterThanOrEqual(0);
+      expect(box.rect.y).toBeGreaterThanOrEqual(0);
+      expect(box.rect.x + box.rect.w).toBeLessThanOrEqual(box.viewport.w + 0.5);
+      expect(box.rect.y + box.rect.h).toBeLessThanOrEqual(box.viewport.h + 0.5);
+      expect(box.display).not.toBe('none');
+      expect(box.visibility).not.toBe('hidden');
+      expect(box.pointerEvents).not.toBe('none');
+      expect(box.background).toBe('rgba(0, 0, 0, 0)');
+      expect(box.color).toBe('rgba(0, 0, 0, 0)');
+      expect(box.caret).toBe('rgba(0, 0, 0, 0)');
+      expect(box.borderWidth).toBe('0px');
+      expect(box.outlineStyle).toBe('none');
+      expect(box.fontSize).toBe('16px');
+      expect(box.resize).toBe('none');
+      expect(box.aria).toBe('Paste save code');
+      expect(box.autocapitalize).toBe('off');
+      expect(box.autocomplete).toBe('off');
+      expect(box.autocorrect).toBe('off');
+      expect(box.spellcheck).toBe('false');
+
+      // A tap on the box reaches the textarea only: nothing bubbles to the game and the panel stays open.
+      await frame.evaluate(() => {
+        const w = window as unknown as { leaked: string[] };
+        w.leaked = [];
+        for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click'] as const) {
+          window.addEventListener(type, () => w.leaked.push(type));
+        }
+      });
+      await tap(session, device, IMPORT_BOX, 400);
+      expect(await frame.evaluate(() => (window as unknown as { leaked: string[] }).leaked)).toEqual([]);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(1);
+      await seeInFrame(session.page, frame, 'TAP BOX TO PASTE');
+
+      const target = importedProfile();
+      const validCode = encodeSave(target);
+      await frame.evaluate((code) => {
+        const area = document.querySelector<HTMLTextAreaElement>('textarea#paste-box');
+        if (!area) throw new Error('Missing paste box');
+        const data = new DataTransfer();
+        data.setData('text/plain', code);
+        area.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      }, validCode);
+      await session.page.waitForTimeout(250);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(0);
+      await seeInFrame(session.page, frame, 'CHARS');
+      await tap(session, device, IMPORT_APPLY, 700);
+      expect(
+        await frame.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown, PROFILE_KEY),
+      ).toEqual(target);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(0);
+
+      // CANCEL drops the box with the panel.
+      await tap(session, device, IMPORT_SAVE, 500);
+      await tap(session, device, IMPORT_PASTE, 450);
+      expect(prompts).toBe(2);
+      await seeInFrame(session.page, frame, 'TAP BOX TO PASTE');
+      expect(await frame.locator('textarea#paste-box').count()).toBe(1);
+      await tap(session, device, IMPORT_CANCEL, 500);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(0);
+
+      // Tapping outside the panel also closes it and removes the box.
+      await tap(session, device, IMPORT_SAVE, 500);
+      await tap(session, device, IMPORT_PASTE, 450);
+      expect(prompts).toBe(3);
+      await seeInFrame(session.page, frame, 'TAP BOX TO PASTE');
+      expect(await frame.locator('textarea#paste-box').count()).toBe(1);
+      await tap(session, device, [10, 10], 500);
+      expect(await frame.locator('textarea#paste-box').count()).toBe(0);
       expect(session.problems).toEqual([]);
       session.page.off('dialog', onDialog);
     } finally {

@@ -1,13 +1,15 @@
 import { decodeSave } from '../platform/saveCodec';
 import { C } from '../render/palette';
+import { PasteBox } from '../render/pasteBox';
 import type { Ui } from '../render/ui';
 import type { Game } from './game';
 import type { Overlay } from './sceneManager';
 
 const PANEL = { x: 42, y: 28, w: 236, h: 124 };
+const PASTE_BOX = { x: 58, y: 95, w: 204, h: 26 };
 const PROMPT = 'Paste Crooked Pips save code (CP1:...):';
 const BLOCKED_DESKTOP = 'PASTE BLOCKED: USE CTRL+V / CMD+V';
-const BLOCKED_TOUCH = 'PASTE BLOCKED: LONG-PRESS TO PASTE';
+const BLOCKED_TOUCH = 'TAP BOX TO PASTE';
 
 interface PolicyDocument extends Document {
   readonly featurePolicy?: { allowsFeature(name: string): boolean };
@@ -40,10 +42,23 @@ export class ImportSaveOverlay implements Overlay {
   private blocked = false;
   /** A pointer tap on PASTE already ran during its pointerup event. */
   private tapPasted = false;
+  private readonly pasteBox: PasteBox;
 
-  constructor(private readonly game: Game) {}
+  constructor(private readonly game: Game) {
+    this.pasteBox = new PasteBox(
+      game.host.canvas,
+      PASTE_BOX,
+      () => game.host.integerScale,
+      () => this.blocked && isTouchScreen() && this.game.scenes.isTop(this),
+      {
+        onText: (text) => this.setCode(text),
+        onCancel: () => this.back(),
+      },
+    );
+  }
 
   back(): void {
+    this.pasteBox.hide();
     this.game.scenes.close();
   }
 
@@ -56,14 +71,17 @@ export class ImportSaveOverlay implements Overlay {
     ui.text('IMPORT SAVE', 160, 38, { color: C.goldHi, align: 'center' });
     ui.text('PASTE CP1:... CODE (CTRL+V)', 160, 50, { color: C.bone500, align: 'center' });
     this.drawPreview(ui);
+    const touch = isTouchScreen();
     if (this.error) {
       ui.text('INVALID SAVE', 160, 97, { color: C.redHi, align: 'center' });
       ui.text(this.error, 160, 108, { color: C.redHi, align: 'center' });
     } else if (this.blocked) {
-      ui.text(isTouchScreen() ? BLOCKED_TOUCH : BLOCKED_DESKTOP, 160, 108, {
-        color: C.redHi,
-        align: 'center',
-      });
+      if (touch) {
+        ui.panel('panel_dark_9s', PASTE_BOX.x, PASTE_BOX.y, PASTE_BOX.w, PASTE_BOX.h);
+        ui.text(BLOCKED_TOUCH, 160, PASTE_BOX.y + 9, { color: C.goldHi, align: 'center' });
+      } else {
+        ui.text(BLOCKED_DESKTOP, 160, 108, { color: C.redHi, align: 'center' });
+      }
     }
     const pasteRect = { x: 56, y: 124, w: 64, h: 18 };
     const paste = ui.button('import-paste', 'PASTE', pasteRect.x, pasteRect.y, pasteRect.w, 'slate');
@@ -81,6 +99,9 @@ export class ImportSaveOverlay implements Overlay {
     if (paste.clicked && !alreadyPasted) this.paste();
     if (ui.button('import-apply', 'IMPORT', 128, 124, 64, 'mint').clicked) this.importCode();
     if (ui.button('import-cancel', 'CANCEL', 200, 124, 64, 'dark').clicked) this.back();
+    const showBox = this.blocked && touch && this.game.scenes.isTop(this);
+    if (showBox) this.pasteBox.show();
+    else this.pasteBox.hide();
   }
 
   private drawPreview(ui: Ui): void {
@@ -100,6 +121,7 @@ export class ImportSaveOverlay implements Overlay {
     this.code = raw;
     this.error = '';
     this.blocked = false;
+    this.pasteBox.hide();
   }
 
   private acceptText(text: unknown): boolean {
@@ -110,6 +132,7 @@ export class ImportSaveOverlay implements Overlay {
 
   private paste(): void {
     this.blocked = false;
+    this.pasteBox.hide();
     let clipboard: Clipboard | undefined;
     try {
       clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
