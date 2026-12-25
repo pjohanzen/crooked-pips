@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -75,7 +75,9 @@ afterAll(() => {
 
 describe('itch.io storefront art kit', () => {
   it('builds exactly the three expected files', () => {
-    expect(builtA.map((entry) => entry.file)).toEqual(EXPECTED.map((entry) => entry.file));
+    const expectedNames = EXPECTED.map((entry) => entry.file);
+    expect(builtA.map((entry) => entry.file)).toEqual(expectedNames);
+    expect(readdirSync(dirA).sort()).toEqual([...expectedNames].sort());
     for (const { file } of EXPECTED) {
       expect(existsSync(join(dirA, file))).toBe(true);
     }

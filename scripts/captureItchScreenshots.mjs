@@ -21,8 +21,17 @@ const DIST = process.env.ITCH_DIST ? resolve(process.env.ITCH_DIST) : join(ROOT,
 const OUT_DIR = join(ROOT, 'release-kit', 'itch', 'screenshots');
 const VIEW = { width: 1280, height: 720 };
 const SCALE = 4;
-const MENU_MS = 1400;
 const CONTINUE = [160, 108];
+/** Every wait for a screen state has a hard time limit. */
+const SCENE_TIMEOUT_MS = 15_000;
+/**
+ * The scene wipe is 190 ms of canvas animation and is not exposed through the DOM or
+ * localStorage. This short settle runs only after the destination screen has drawn its
+ * text, so the wipe can finish; it is not a state wait.
+ */
+const WIPE_SETTLE_MS = 250;
+/** The characters the font file lacks, in the order BitmapFont adds them. */
+const EXTRA_GLYPHS = ["'", '"', '×', '·', '=', '#', '<', '>', '_'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -56,6 +65,76 @@ const SETTINGS = {
   shake: true,
   rotateHint: false,
 };
+
+/**
+ * Records every bitmap-font glyph the game draws, so the capture script can wait for
+ * the exact screen it is about to photograph instead of sleeping a guessed time.
+ * Installed before the game boots, the same way tests/browser/screenText.ts does it.
+ */
+function installTextSpy({ cellW, cellH, chars }) {
+  if (window.__glyphSpy) return;
+  const spy = { frame: [], glyphs: [] };
+  window.__glyphSpy = spy;
+  window.__screenLines = () => {
+    const rows = new Map();
+    for (const { cell, x, y } of spy.glyphs) {
+      let row = rows.get(y);
+      if (!row) {
+        row = new Map();
+        rows.set(y, row);
+      }
+      row.set(x, chars[cell] ?? '?');
+    }
+    const lines = [];
+    for (const [y, row] of rows) {
+      const starts = [...row.keys()].sort((a, b) => a - b);
+      for (const start of starts) {
+        if (row.has(start - cellW) || row.has(start - cellW * 2)) continue;
+        let text = '';
+        for (let x = start; row.has(x) || row.has(x + cellW); x += cellW) {
+          text += row.get(x) ?? ' ';
+        }
+        lines.push({ text, x: start, y });
+      }
+    }
+    return lines.map((line) => line.text);
+  };
+  const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+    if (args.length === 9) {
+      const [source, sx, sy, sw, sh, x, y] = args;
+      if (sw === cellW && sh === cellH && source && typeof source.width === 'number') {
+        const columns = source.width / cellW;
+        const cell = Math.floor(sy / cellH) * columns + Math.floor(sx / cellW);
+        if (Number.isInteger(cell)) spy.frame.push({ cell, x, y });
+      }
+    }
+    return drawImage.apply(this, args);
+  };
+  const requestFrame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (run) =>
+    requestFrame((now) => {
+      spy.frame = [];
+      run(now);
+      spy.glyphs = spy.frame;
+    });
+}
+
+/** Waits until the game has drawn `text` on its canvas, with a time limit. */
+async function waitForText(page, text, timeoutMs = SCENE_TIMEOUT_MS) {
+  try {
+    await page.waitForFunction(
+      (needle) => (window.__screenLines?.() ?? []).some((line) => line.includes(needle)),
+      text.toUpperCase(),
+      { timeout: timeoutMs, polling: 50 },
+    );
+  } catch {
+    const saw = await page.evaluate(() => window.__screenLines?.() ?? []).catch(() => []);
+    throw new Error(
+      `Timed out after ${timeoutMs} ms waiting for "${text}" on screen. Saw: ${saw.join(' | ') || '(nothing)'}`,
+    );
+  }
+}
 
 /** Builds the saved profile and run states with the real engine modules through Vite's SSR loader. */
 async function buildStates() {
@@ -179,7 +258,7 @@ function pngSize(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
-async function capture(browser, url, state, profile, run, file) {
+async function capture(browser, url, state, profile, run, file, spyConfig) {
   const context = await browser.newContext({
     viewport: VIEW,
     deviceScaleFactor: 1,
@@ -196,6 +275,7 @@ async function capture(browser, url, state, profile, run, file) {
   page.on('requestfailed', (request) => problems.push(`requestfailed: ${request.url()}`));
 
   try {
+    await page.addInitScript(installTextSpy, spyConfig);
     const storage = {
       'crooked-pips.settings': JSON.stringify(SETTINGS),
       'crooked-pips.profile': JSON.stringify(profile),
@@ -206,28 +286,32 @@ async function capture(browser, url, state, profile, run, file) {
     }, Object.entries(storage));
 
     await page.goto(url, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(MENU_MS);
+    await waitForText(page, 'DAILY');
+    await page.waitForTimeout(WIPE_SETTLE_MS);
 
     if (run) {
       const [x, y] = CONTINUE;
-      await page.mouse.move(x * SCALE, y * SCALE);
-      await page.waitForTimeout(60);
-      await page.mouse.down();
-      await page.waitForTimeout(40);
-      await page.mouse.up();
-      // 04 catches the boss rule banner (2.2 s) while it is on screen; the others settle.
-      await page.waitForTimeout(state === 'boss' ? 800 : 1300);
+      await page.mouse.click(x * SCALE, y * SCALE);
+      // Park the pointer on an empty corner so no hover tooltip covers the capture.
+      await page.mouse.move(2 * SCALE, 2 * SCALE);
+      const expected = state === 'boss' ? 'SKULL CURSE' : state === 'shop' ? 'BROKER' : 'ROUND';
+      // 04 waits for the boss rule banner text; the banner stays up for 2.2 s.
+      await waitForText(page, expected);
+      await page.waitForTimeout(WIPE_SETTLE_MS);
     }
 
+    if (problems.length > 0) {
+      throw new Error(`${file}: console problems while capturing:\n  ${problems.join('\n  ')}`);
+    }
     const png = await page.screenshot({ type: 'png' });
     const { width, height } = pngSize(png);
     if (width !== VIEW.width || height !== VIEW.height) {
       throw new Error(`${file}: captured ${width}x${height}, expected ${VIEW.width}x${VIEW.height}.`);
     }
-    writeFileSync(join(OUT_DIR, file), png);
     if (problems.length > 0) {
       throw new Error(`${file}: console problems while capturing:\n  ${problems.join('\n  ')}`);
     }
+    writeFileSync(join(OUT_DIR, file), png);
     return { file, width, height, bytes: png.length };
   } finally {
     await context.close();
@@ -238,24 +322,38 @@ async function main() {
   if (!existsSync(join(DIST, 'index.html'))) {
     throw new Error(`Missing ${join(DIST, 'index.html')}. Run "npm run build:itch" before capturing screenshots.`);
   }
+  const fontFile = join(DIST, 'assets', 'crooked_pips', 'sprites', 'ui', 'font', 'bitmap_font_6x8.json');
+  if (!existsSync(fontFile)) throw new Error(`Missing ${fontFile}.`);
+  const font = JSON.parse(readFileSync(fontFile, 'utf8'));
+  const spyConfig = {
+    cellW: font.cellWidth,
+    cellH: font.cellHeight,
+    chars: [...font.order, ...EXTRA_GLYPHS],
+  };
   mkdirSync(OUT_DIR, { recursive: true });
 
   const { profile, runs } = await buildStates();
   const { server, port } = await startStaticServer(DIST);
   const url = `http://127.0.0.1:${port}/`;
-  const browser = await chromium.launch();
+  let browser = null;
   try {
+    browser = await chromium.launch();
     for (const shot of SHOTS) {
       const run = shot.state === 'menu' ? null : runs[shot.state];
       if (shot.state !== 'menu' && !run) throw new Error(`Missing seeded run for ${shot.state}.`);
-      const result = await capture(browser, url, shot.state, profile, run, shot.file);
+      const result = await capture(browser, url, shot.state, profile, run, shot.file, spyConfig);
       process.stdout.write(
         `itch shot: ${result.file} ${result.width}x${result.height} ${result.bytes} bytes -> ${join(OUT_DIR, result.file)}\n`,
       );
     }
   } finally {
-    await browser.close();
-    await closeServer(server);
+    try {
+      if (browser) await browser.close();
+    } catch {
+      // Keep the original failure, and still close the HTTP server below.
+    } finally {
+      await closeServer(server);
+    }
   }
 }
 
