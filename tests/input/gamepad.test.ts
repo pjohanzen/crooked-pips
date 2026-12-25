@@ -136,6 +136,25 @@ describe('Gamepads', () => {
     expect(gp.poll(440)).toEqual([{ key: 'ArrowLeft', shift: false }]);
   });
 
+  it('follows the way the stick leans most, so a push that is not quite straight stays one direction', () => {
+    let pads: (Gamepad | null)[] = [makePad()];
+    const gp = new Gamepads(() => pads);
+    const lean = (x: number, y: number, now: number): string[] => {
+      pads = [makePad({ axes: [x, y] })];
+      return gp.poll(now).map(({ key }) => key);
+    };
+    lean(0, 0, 0);
+    expect(lean(0.6, 0.3, 10)).toEqual(['ArrowRight']);
+    expect(lean(0.85, 0.52, 20)).toEqual([]);
+    expect(lean(0.85, 0.52, 370)).toEqual(['ArrowRight']);
+    // Rolled on to straight down, trembling around the diagonal on the way.
+    expect(lean(0.68, 0.72, 380)).toEqual(['ArrowDown']);
+    expect(lean(0.72, 0.68, 390)).toEqual([]);
+    expect(lean(0.68, 0.72, 400)).toEqual([]);
+    expect(lean(0.3, 0.95, 410)).toEqual([]);
+    expect(lean(0, 0, 420)).toEqual([]);
+  });
+
   it('ignores buttons and directions already held when the pad first appears until released once', () => {
     let pads: (Gamepad | null)[] = [makePad({ pressed: [0, 14], axes: [0, 0.9] })];
     const gp = new Gamepads(() => pads);

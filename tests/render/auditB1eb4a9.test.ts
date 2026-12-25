@@ -583,7 +583,7 @@ describe('Audit b1eb4a9: real play scenarios', () => {
     game.commit = vi.fn((state) => {
       latest = state;
     });
-    const scene = new GameplayScene(game, run, false);
+    const scene = new GameplayScene(game, run);
     h.settleScene(game, scene);
     // Finish the opening round-intro script so controls are interactive.
     for (let i = 0; i < 40; i++) h.stepScene(game, 25);

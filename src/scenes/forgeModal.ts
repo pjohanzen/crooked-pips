@@ -121,10 +121,10 @@ export class ForgeOverlay implements Overlay {
 
     ui.panel('panel_highlight_9s', 14, 8, 292, 164);
     ui.text('FORGE', 22, 14, { color: C.goldHi });
-    const counter = isFree
-      ? `${run.forge!.free} FREE`
-      : `$${run.gold > 9999 ? formatCompact(run.gold) : run.gold}`;
-    ui.text(counter, 298, 14, { color: isFree ? C.mintHi : C.goldHi, align: 'right' });
+    const free = isFree ? `^g${run.forge!.free} FREE^0` : '';
+    // Gold counts again after the free jobs, but there is nothing to pay for on the stage.
+    const gold = isFreeStage ? '' : `$${run.gold > 9999 ? formatCompact(run.gold) : run.gold}`;
+    ui.text([free, gold].filter(Boolean).join(' · '), 298, 14, { color: C.goldHi, align: 'right' });
 
     const die = this.resolveDie(run);
     this.drawDieSelector(ui, run, die);
@@ -292,13 +292,13 @@ export class ForgeOverlay implements Overlay {
     const applyLabel = isFree ? 'APPLY FREE' : `APPLY $${cost}`;
     const canApply = op !== null && blocker === null && this.autoCloseAt === null;
     if (ui.button('forge-apply', applyLabel, 146, 146, 86, 'mint', { disabled: !canApply }).clicked && op) {
-      const wasFree = isFree;
       if (this.host.act({ type: 'FORGE', op })) {
         this.game.audio.play('forge');
         const target = op.kind === 'clone' ? op.to : op.slot;
         this.flash = { slot: target, until: ui.time + 300 };
         this.clearChoice();
-        if (wasFree && this.host.run().forge === null) {
+        // In the shop the Forge stays open: from here on it takes gold.
+        if (isFreeStage && this.host.run().forge === null) {
           this.autoCloseAt = ui.time + 550;
         }
       }

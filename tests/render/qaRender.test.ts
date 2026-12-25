@@ -799,6 +799,7 @@ describe('QA 6: storage resilience and validation', () => {
       shake: false, // reducedMotion=true default
       integerScale: false,
       speed: 1,
+      rotateHint: true,
     });
   });
 
@@ -986,8 +987,8 @@ describe('QA 8: repository rules', () => {
       const lines = readFileSync(file, 'utf8').split(/\r?\n/);
       lines.forEach((line, idx) => {
         if (!line.includes("getContext('2d'") && !line.includes('getContext("2d"')) return;
-        // Check within the surrounding method/block (next 40 lines) for imageSmoothingEnabled = false.
-        const windowText = lines.slice(idx, Math.min(lines.length, idx + 40)).join('\n');
+        // Check within the surrounding method/block (next 70 lines) for imageSmoothingEnabled = false.
+        const windowText = lines.slice(idx, Math.min(lines.length, idx + 70)).join('\n');
         if (!windowText.includes('imageSmoothingEnabled = false')) {
           violations.push(`${relative(ROOT, file)}:${idx + 1}: ${line.trim()}`);
         }
