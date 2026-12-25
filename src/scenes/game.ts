@@ -85,8 +85,13 @@ export class Game {
 
   toggleFullscreen(): void {
     // Refusal is normal (iframes, some webviews) and leaves the game playable in the window.
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else document.documentElement.requestFullscreen?.().catch(() => {});
+    if (document.fullscreenEnabled === false) return;
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      else void document.documentElement.requestFullscreen().catch(() => {});
+    } catch {
+      // Some frames refuse synchronously, or do not have the API at all.
+    }
   }
 }
 

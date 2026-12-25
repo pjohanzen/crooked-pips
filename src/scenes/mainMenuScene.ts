@@ -19,6 +19,8 @@ const MENU_X = 116;
 const MENU_Y = 80;
 const ROW = 19;
 const DAILY_X = 10;
+/** A Tauri desktop shell can close its own window; a web page or itch.io iframe cannot. */
+const isDesktopShell = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /** Layout follows sprites/menu/mockups/main_menu_mockup_320x180.png. */
 export class MainMenuScene implements Scene {
@@ -147,6 +149,12 @@ export class MainMenuScene implements Scene {
       const y = MENU_Y + i * ROW;
       if (row.enabled === false) {
         ui.button(row.id, 'CONTINUE', MENU_X, y, 88, 'dark', { disabled: true });
+        return;
+      }
+      if (row.id === 'quit' && !isDesktopShell()) {
+        const howTo = ui.button('how-to-play', 'HOW TO PLAY', MENU_X, y, 88, 'slate');
+        if (howTo.hot) ui.menuCursors(MENU_X, y, 88);
+        if (howTo.clicked) game.scenes.open(new HelpOverlay(game));
         return;
       }
       const r = ui.menuButton(row.id, row.sprite, MENU_X, y);

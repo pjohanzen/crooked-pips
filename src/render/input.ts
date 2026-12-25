@@ -17,6 +17,22 @@ interface PointerStep {
 const inside = ({ x, y, w, h }: Rect, p: { x: number; y: number }): boolean =>
   p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
 
+const focusCanvas = (canvas: HTMLCanvasElement): void => {
+  try {
+    canvas.focus({ preventScroll: true });
+  } catch {
+    try {
+      canvas.focus();
+    } catch {
+      // A canvas that cannot take focus is still playable by pointer.
+    }
+  }
+};
+
+const isTypingTarget = (target: EventTarget | null): boolean =>
+  (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement) ||
+  (typeof HTMLTextAreaElement !== 'undefined' && target instanceof HTMLTextAreaElement);
+
 /** Collects DOM events between frames. The frame loop reads them, then calls endFrame. */
 export class Input {
   x = -1;
@@ -33,6 +49,8 @@ export class Input {
   moved = false;
   keys: KeyPress[] = [];
   pasted = '';
+  /** On web builds F11 toggles fullscreen through the game, caught if the frame refuses. */
+  onFullscreen?: () => void;
   /** Asked first about every press, in window coordinates. Returns true to keep it, and its release, from the game. */
   claim: ((clientX: number, clientY: number) => boolean) | null = null;
   private claimedId: number | null = null;
@@ -86,6 +104,7 @@ export class Input {
       else this.step(false, () => track(e));
     });
     canvas.addEventListener('pointerdown', (e) => {
+      focusCanvas(canvas);
       onGesture();
       this.claimedId = null;
       if (e.button === 0 && this.claim?.(e.clientX, e.clientY)) {
@@ -98,7 +117,14 @@ export class Input {
       }
       press(e);
     });
-    canvas.addEventListener('touchstart', () => onGesture(), { passive: true });
+    canvas.addEventListener(
+      'touchstart',
+      () => {
+        focusCanvas(canvas);
+        onGesture();
+      },
+      { passive: true },
+    );
     canvas.addEventListener('touchend', () => onGesture(), { passive: true });
     canvas.addEventListener('pointerup', (e) => {
       if (this.isClaimed(e)) {
@@ -118,10 +144,29 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('keydown', (e) => {
+      if (isTypingTarget(e.target)) return;
+      if (e.key === 'F11') {
+        e.preventDefault();
+        this.onFullscreen?.();
+        return;
+      }
       // Leave browser and system shortcuts alone.
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       onGesture();
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab', 'Backspace'].includes(e.key)) {
+      if (
+        [
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight',
+          ' ',
+          'Spacebar',
+          'PageUp',
+          'PageDown',
+          'Tab',
+          'Backspace',
+        ].includes(e.key)
+      ) {
         e.preventDefault();
       }
       // Held keys may repeat for navigation and typing, never for actions.

@@ -21,6 +21,7 @@
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
+        outline: none;
       }
       #boot-error {
         position: fixed;
@@ -31,7 +32,7 @@
     </style>
   </head>
   <body>
-    <canvas id="game" role="application" aria-label="Crooked Pips, a dice roguelike. Arrow keys and Enter work in menus."></canvas>
+    <canvas id="game" tabindex="0" role="application" aria-label="Crooked Pips, a dice roguelike. Arrow keys and Enter work in menus."></canvas>
     <p id="boot-error" role="alert"></p>
     <script type="module" src="/src/main.ts"></script>
   </body>

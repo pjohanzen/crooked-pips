@@ -67,6 +67,7 @@ async function boot(): Promise<void> {
     save.loadProfile(),
   );
   game.scenes = new SceneManager(game);
+  input.onFullscreen = () => game.toggleFullscreen();
   game.applySettings();
   input.claim = (x, y) => {
     if (!host.onBar(x, y)) return false;
