@@ -1,8 +1,11 @@
 import type { CanvasHost } from './canvasHost';
+import type { Rect } from './tooltipRenderer';
 
 export interface KeyPress {
   key: string;
   shift: boolean;
+  /** Pressed on a gamepad. The table gives some keys another meaning there. */
+  pad?: true;
 }
 
 interface PointerStep {
@@ -10,6 +13,9 @@ interface PointerStep {
   press: boolean;
   run: () => void;
 }
+
+const inside = ({ x, y, w, h }: Rect, p: { x: number; y: number }): boolean =>
+  p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
 
 /** Collects DOM events between frames. The frame loop reads them, then calls endFrame. */
 export class Input {
@@ -27,6 +33,16 @@ export class Input {
   moved = false;
   keys: KeyPress[] = [];
   pasted = '';
+  /** Asked first about every press, in window coordinates. Returns true to keep it, and its release, from the game. */
+  claim: ((clientX: number, clientY: number) => boolean) | null = null;
+  private claimedId: number | null = null;
+  /**
+   * Runs during the event that ends a tap on `rect`, before any frame sees it. Safari lets a page copy text
+   * only then. The scene on screen sets it again every frame.
+   */
+  tapNow: { rect: Rect; run: () => void } | null = null;
+  /** The press now down began on that `rect`. One that began before it was there is meant for something else. */
+  private onTapNow = false;
   private left = false;
   private readonly heldKeys = new Set<string>();
 
@@ -63,6 +79,7 @@ export class Input {
     const letGo = (): void => this.step(false, () => (this.down = false));
 
     canvas.addEventListener('pointermove', (e) => {
+      if (this.isClaimed(e)) return;
       // While one mouse button is down, browsers report the others as a move.
       if (e.button === 0) (e.buttons & 1 ? press : release)(e);
       else if (e.button === 2 && e.buttons & 2) press(e);
@@ -70,13 +87,32 @@ export class Input {
     });
     canvas.addEventListener('pointerdown', (e) => {
       onGesture();
-      if (e.button === 0) canvas.setPointerCapture(e.pointerId);
+      this.claimedId = null;
+      if (e.button === 0 && this.claim?.(e.clientX, e.clientY)) {
+        this.claimedId = e.pointerId;
+        return;
+      }
+      if (e.button === 0) {
+        canvas.setPointerCapture(e.pointerId);
+        this.onTapNow = this.tapNow !== null && inside(this.tapNow.rect, host.toLogical(e.clientX, e.clientY));
+      }
       press(e);
     });
     canvas.addEventListener('touchstart', () => onGesture(), { passive: true });
     canvas.addEventListener('touchend', () => onGesture(), { passive: true });
-    canvas.addEventListener('pointerup', release);
-    canvas.addEventListener('pointercancel', letGo);
+    canvas.addEventListener('pointerup', (e) => {
+      if (this.isClaimed(e)) {
+        this.claimedId = null;
+        return;
+      }
+      release(e);
+      const { tapNow, onTapNow } = this;
+      if (e.button === 0 && onTapNow && tapNow && inside(tapNow.rect, host.toLogical(e.clientX, e.clientY))) tapNow.run();
+    });
+    canvas.addEventListener('pointercancel', () => {
+      this.claimedId = null;
+      letGo();
+    });
     // A lifted finger leaves in the same instant, before a frame has seen where the tap was.
     canvas.addEventListener('pointerleave', () => this.step(false, () => (this.left = !this.down)));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -99,9 +135,14 @@ export class Input {
     );
     window.addEventListener('paste', (e) => (this.pasted = e.clipboardData?.getData('text') ?? ''));
     window.addEventListener('blur', () => {
+      this.claimedId = null;
       letGo();
       this.heldKeys.clear();
     });
+  }
+
+  private isClaimed(e: PointerEvent): boolean {
+    return this.claimedId !== null && this.claimedId === e.pointerId;
   }
 
   private step(press: boolean, run: () => void): void {
@@ -128,6 +169,18 @@ export class Input {
     if (index < 0) return false;
     this.keys.splice(index, 1);
     return true;
+  }
+
+  /** Adds what a gamepad pressed. Only the first counts, so one frame never does two things. Buttons come before directions. */
+  pushPad(presses: readonly KeyPress[]): void {
+    const first = presses[0];
+    if (first) this.keys.push({ ...first, pad: true });
+  }
+
+  /** The gamepad's key among `names`, removed. Every key when none are named. */
+  takePad(...names: string[]): string | null {
+    const index = this.keys.findIndex((k) => k.pad && (names.length === 0 || names.includes(k.key)));
+    return index < 0 ? null : this.keys.splice(index, 1)[0]!.key;
   }
 
   /** Runs `use` as if nothing was typed: what lies under an overlay must not react to its keys. */

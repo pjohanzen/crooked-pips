@@ -35,6 +35,8 @@ export interface Settings {
   shake: boolean;
   integerScale: boolean;
   speed: 1 | 2 | 4;
+  /** Offer to turn a phone that is held upright. False once dismissed. */
+  rotateHint: boolean;
 }
 
 export interface Profile {
@@ -65,6 +67,7 @@ export const defaultSettings = (reducedMotion = false): Settings => ({
   shake: !reducedMotion,
   integerScale: true,
   speed: 1,
+  rotateHint: true,
 });
 
 export const defaultProfile = (): Profile => ({
@@ -124,6 +127,7 @@ export class SaveStore {
       shake: flag(raw.shake, base.shake),
       integerScale: flag(raw.integerScale, base.integerScale),
       speed: raw.speed === 2 || raw.speed === 4 ? raw.speed : 1,
+      rotateHint: flag(raw.rotateHint, base.rotateHint),
     };
   }
 
@@ -139,10 +143,11 @@ export class SaveStore {
       : {}) as Record<string, unknown>;
     for (const deck of DECK_ORDER) base.cleared[deck] = known(cleared[deck], STAKE_ORDER);
     const runs = count(raw.runs);
+    const relics = known(raw.relics, RELIC_ORDER);
     return {
       ...base,
       dice: known(['ivory', ...known(raw.dice, MATERIAL_ORDER)], MATERIAL_ORDER),
-      relics: known(raw.relics, RELIC_ORDER),
+      relics,
       cheats: known(raw.cheats, CHEAT_ORDER),
       runs,
       wins: count(raw.wins),
@@ -150,7 +155,8 @@ export class SaveStore {
       bestScore: count(raw.bestScore),
       bestRank: HAND_ORDER.find((rank) => rank === raw.bestRank) ?? null,
       meta: parseMeta(raw.meta),
-      onboardingDone: flag(raw.onboardingDone, runs > 0),
+      // Version 2 did not know. A deck brings one relic at most, so two mean a visit to the shop.
+      onboardingDone: flag(raw.onboardingDone, runs > 0 || relics.length > 1),
       daily: parseDaily(raw.daily),
     };
   }

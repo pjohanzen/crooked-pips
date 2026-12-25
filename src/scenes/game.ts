@@ -2,8 +2,8 @@ import type { Assets } from '../assets/assetLoader';
 import type { BitmapFont } from '../assets/bitmapFont';
 import type { DiceSprites } from '../assets/diceSprites';
 import type { SoundEngine } from '../audio/soundEngine';
-import { RELICS } from '../engine/catalog';
-import { FEATS, newFeats } from '../engine/metaProfile';
+import { DECKS, RELICS } from '../engine/catalog';
+import { FEATS, newFeats, unlockedDecks } from '../engine/metaProfile';
 import type { CanvasHost } from '../render/canvasHost';
 import { type EditionSprites, relicArt } from '../render/editionSprites';
 import type { Input } from '../render/input';
@@ -44,6 +44,7 @@ export class Game {
     const s = this.settings;
     this.audio.configure(s.sfx, s.music, s.muted);
     this.host.crt = s.crt;
+    this.host.rotateHint = s.rotateHint;
     if (this.host.integerScale !== s.integerScale) {
       this.host.integerScale = s.integerScale;
       this.host.resize();
@@ -60,6 +61,7 @@ export class Game {
     const feats = newFeats(this.profile.meta, run, events);
     for (const feat of feats) {
       const { name, relic } = FEATS[feat];
+      const open = unlockedDecks(this.profile.meta);
       this.profile.meta.feats.push(feat);
       this.toasts.push({
         title: `UNLOCKED: ${RELICS[relic].name.toUpperCase()}`,
@@ -67,6 +69,15 @@ export class Game {
         tone: 'unlock',
         icon: relicArt(relic).sprite,
       });
+      for (const deck of unlockedDecks(this.profile.meta)) {
+        if (open.includes(deck)) continue;
+        this.toasts.push({
+          title: `NEW DECK: ${DECKS[deck].name.toUpperCase()}`,
+          text: name,
+          tone: 'unlock',
+          icon: `die_${DECKS[deck].dice[0]!}_special`,
+        });
+      }
     }
     if (feats.length > 0) this.audio.play('unlock_feat');
     if (found || finished || feats.length > 0) this.save.saveProfile(this.profile);

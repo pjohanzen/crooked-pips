@@ -3,7 +3,7 @@ import type { BitmapFont } from '../assets/bitmapFont';
 import { type Ctx, animDuration, drawAnim } from '../assets/spriteAnim';
 import { C } from './palette';
 
-export type BadgeTone = 'pips' | 'mult' | 'gold' | 'good' | 'bad' | 'curse';
+export type BadgeTone = 'pips' | 'mult' | 'gold' | 'good' | 'bad' | 'curse' | 'dull';
 
 const TONES: Record<BadgeTone, { fill: string; edge: string; text: string }> = {
   pips: { fill: C.blue700, edge: C.blue, text: C.iceHi },
@@ -12,6 +12,7 @@ const TONES: Record<BadgeTone, { fill: string; edge: string; text: string }> = {
   good: { fill: C.green900, edge: C.mint, text: C.mintHi },
   bad: { fill: C.blood, edge: C.red, text: C.redHi },
   curse: { fill: C.violet900, edge: C.violet, text: C.violetHi },
+  dull: { fill: C.slate900, edge: C.slate500, text: C.slate100 },
 };
 
 /** Labels the pack ships as finished badge sprites. */

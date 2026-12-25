@@ -836,6 +836,10 @@ function upgradeFromV2(raw: Record<string, unknown>): void {
     const at = bossIndex(round) % order.length;
     order[order.indexOf(boss)] = order[at]!;
     order[at] = boss;
+  } else if (round === 6 && raw.phase === 'playing') {
+    // No boss was at this table. The one who comes in late must not take a later hand for the first.
+    const at = bossIndex(round);
+    if (order[at] === 'boss_cold_start') order.splice(at, 2, order[at + 1]!, order[at]!);
   }
   raw.schemaVersion = SCHEMA_VERSION;
   raw.daily = null;

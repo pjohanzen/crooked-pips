@@ -6,12 +6,17 @@ import type { Overlay } from './sceneManager';
 type Tab = 'audio' | 'video' | 'game';
 const TABS: readonly Tab[] = ['audio', 'video', 'game'];
 const SPEEDS = [1, 2, 4] as const;
+/** A browser may take a moment to start sound after the very first tap. */
+const TEST_RETRY_MS = 400;
+const DONE_MS = 2500;
 const ROW_Y = (row: number): number => 61 + row * 18;
 
 /** Layout follows sprites/menu/mockups/options_modal_mockup_320x180.png. */
 export class OptionsOverlay implements Overlay {
   readonly focus = 'tab-audio';
   private tab: Tab = 'audio';
+  private testUntil = 0;
+  private hintsResetUntil = 0;
 
   constructor(private readonly game: Game) {}
 
@@ -22,7 +27,7 @@ export class OptionsOverlay implements Overlay {
   draw(ui: Ui): void {
     const { settings, profile } = this.game;
     const before = JSON.stringify(settings);
-    if (ui.popup('options', { x: 67, y: 18, w: 186, h: 144 })) {
+    if (ui.popup('options', { x: 67, y: 18, w: 186, h: 152 })) {
       this.back();
       return;
     }
@@ -44,6 +49,16 @@ export class OptionsOverlay implements Overlay {
       settings.music = ui.slider('slider-music', settings.music, 'slider_fill_mint', 163, ROW_Y(1));
       this.label(ui, 'SOUND', 2);
       if (ui.toggle('muted', !settings.muted, 201, ROW_Y(2) - 2)) settings.muted = !settings.muted;
+      const silent = settings.muted || settings.sfx === 0;
+      const test = ui.button('test-sfx', 'TEST SFX', 120, 117, 80, 'gold', { disabled: silent });
+      ui.tip(test, {
+        anchor: { x: 120, y: 117, w: 80, h: 18 },
+        title: 'Test the sound',
+        body: silent ? 'Turn the sound on first.' : 'Dice, chimes and a coin at the SFX volume.',
+      });
+      if (test.clicked) this.testUntil = ui.time + TEST_RETRY_MS;
+      // Once it plays, the sound engine ignores the rest of these calls.
+      if (ui.time < this.testUntil) this.game.audio.testSound();
     } else if (this.tab === 'video') {
       this.label(ui, 'CRT FILTER', 0);
       if (ui.toggle('crt', settings.crt, 201, ROW_Y(0) - 2)) settings.crt = !settings.crt;
@@ -85,15 +100,22 @@ export class OptionsOverlay implements Overlay {
         profile.meta.unlockAll = !profile.meta.unlockAll;
         this.game.save.saveProfile(profile);
       }
-      ui.text('Click to rush the scoring.', 160, 120, {
-        color: C.slate300,
+      if (ui.button('reset-hints', 'RESET HINTS', 115, 113, 90, 'slate').clicked) {
+        profile.onboardingDone = false;
+        this.game.save.saveProfile(profile);
+        settings.rotateHint = true;
+        this.hintsResetUntil = ui.time + DONE_MS;
+      }
+      const done = ui.time < this.hintsResetUntil;
+      ui.text(done ? 'HINTS WILL SHOW AGAIN' : 'Click to rush the scoring.', 160, 134, {
+        color: done ? C.mintHi : C.slate300,
         align: 'center',
         shadow: null,
       });
     }
 
     if (JSON.stringify(settings) !== before) this.game.applySettings();
-    if (ui.button('done', 'DONE', 128, 138, 64, 'mint').clicked) this.back();
+    if (ui.button('done', 'DONE', 128, 146, 64, 'mint').clicked) this.back();
   }
 
   private label(ui: Ui, text: string, row: number): void {

@@ -1,5 +1,5 @@
 import type { Mood } from '../audio/soundEngine';
-import { bossFor } from '../engine/bosses';
+import { bossFor, nextBoss } from '../engine/bosses';
 import {
   BOSSES,
   CHEATS,
@@ -71,7 +71,6 @@ export class PreRoundScene implements Scene {
   constructor(
     private readonly game: Game,
     private run: RunState,
-    private readonly fresh = false,
   ) {
     this.restart = new HoldRestart(game);
     game.ui.focusId = 'play';
@@ -133,9 +132,7 @@ export class PreRoundScene implements Scene {
     const sub = this.run.round > TOTAL_ROUNDS ? 'ENDLESS' : `ACT ${act}`;
     ui.text(sub, 160, 16, { color: C.slate100, align: 'center', outline: true });
 
-    const gear = ui.region('pause', { x: 304, y: 4, w: 13, h: 13 }, { nav: false });
-    ui.sprite('icon_gear', 304, gear.hot ? 3 : 4);
-    if (gear.clicked) this.game.scenes.open(new PauseOverlay(this.game, this.run));
+    if (ui.gear()) this.game.scenes.open(new PauseOverlay(this.game, this.run));
   }
 
   private drawRoundCard(ui: Ui, bossId: BossRuleId | null): void {
@@ -149,14 +146,16 @@ export class PreRoundScene implements Scene {
     ui.panel('panel_highlight_9s', x, y, w, h);
 
     if (!bossId && !cursed) {
-      ui.text('GOAL', cx, y + 18, { color: C.slate100, align: 'center' });
-      ui.text(formatCompact(this.run.goal), cx, y + 32, {
+      ui.text('GOAL', cx, y + 9, { color: C.slate100, align: 'center' });
+      ui.text(formatCompact(this.run.goal), cx, y + 21, {
         color: C.goldHi,
         align: 'center',
         outline: true,
       });
-      ui.rule(x + 14, y + 50, w - 28, C.slate500);
-      this.drawRoundCounts(ui, x + 8, y + 62);
+      ui.rule(x + 14, y + 36, w - 28, C.slate500);
+      this.drawRoundCounts(ui, x + 8, y + 46);
+      ui.rule(x + 14, y + 63, w - 28, C.slate500);
+      this.drawNextBoss(ui, x + 14, y + 67, w - 28);
       return;
     }
 
@@ -194,6 +193,20 @@ export class PreRoundScene implements Scene {
         align: 'center',
       });
     }
+  }
+
+  /** The boss still to come, so there is time to build against its rule. */
+  private drawNextBoss(ui: Ui, x: number, y: number, w: number): void {
+    const { round, rule } = nextBoss(this.run);
+    const boss = BOSSES[rule];
+    const rect = { x, y, w, h: 32 };
+    const r = ui.region('stage-next-boss', rect);
+    if (r.hot && ui.focusVisible) ui.focusMark(rect.x, rect.y, rect.w, rect.h);
+    ui.text(`NEXT BOSS: ROUND ${round}`, x + w / 2, y + 5, { color: C.slate100, align: 'center' });
+    const nameX = Math.round(x + (w - 14 - this.game.font.measure(boss.name)) / 2);
+    ui.sprite('icon_skull', nameX, y + 16);
+    ui.text(boss.name, nameX + 14, y + 19, { color: C.redHi });
+    ui.tip(r, { anchor: rect, title: `Boss: ${boss.name}`, body: boss.text, titleColor: C.redHi });
   }
 
   private drawRoundCounts(ui: Ui, x: number, y: number): void {
@@ -313,7 +326,7 @@ export class PreRoundScene implements Scene {
     this.run = state;
     this.game.commit(state, events);
     this.game.audio.play('rattle');
-    this.game.scenes.go(() => openRun(this.game, state, this.fresh));
+    this.game.scenes.go(() => openRun(this.game, state));
   }
 
   private skipRound(): void {

@@ -452,7 +452,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       if (round === 11 || round === 17 || round === 26) await p.shot(`area5_r${round}_table`);
       await p.tap(TABLE.keep, 200);
       const cleared = await p.until((r) => r.phase === 'round_clear');
-      await p.wait(1200);
+      // Saved the moment KEEP is pressed. The card comes up when the count is over, after about 1.4 s.
+      await p.wait(2500);
       await p.tap(collectButton(cleared.payout), 700);
       const shop = await p.until((r) => r.phase === 'shop');
       expect(shop.phase).toBe('shop');
