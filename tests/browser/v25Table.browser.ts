@@ -485,8 +485,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       await plugPad(p);
       await press(p, 'A', 700);
       await p.shot('pad_new_run');
-      // START RUN is below the decks.
-      await presses(p, ['DOWN', 'DOWN', 'DOWN']);
+      // Below the first deck is the way back. START RUN is at the other end of that row, after the seed.
+      await presses(p, ['DOWN', 'RIGHT', 'RIGHT']);
       await p.shot('pad_new_run_start');
       await press(p, 'A', 900);
       const stage = await p.run();
@@ -522,8 +522,8 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
 
     scenario('a cheat that needs a die', { run: v25.cheatTable('mercury_vial') }, async (p) => {
       await plugPad(p);
-      await press(p, 'DOWN');
-      await press(p, 'RIGHT');
+      // The first press only shows where the pad is: on the first die.
+      await presses(p, ['DOWN', 'DOWN', 'RIGHT']);
       await p.shot('pad_cheat');
       await press(p, 'A', 300);
       await p.shot('pad_cheat_target');
