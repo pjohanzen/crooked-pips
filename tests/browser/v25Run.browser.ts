@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { bossFor, nextBoss } from '../../src/engine/bosses';
 import { BOSSES, DECKS, HAND_ORDER, TOTAL_ROUNDS } from '../../src/engine/catalog';
 import { dailyKey, dailySetup, previousDay } from '../../src/engine/dailyRun';
+import { FEAT_ORDER } from '../../src/engine/metaProfile';
 import { applyAction } from '../../src/engine/runMachine';
 import type { BossRuleId, DailyRunState, HandRank, RunAction, RunState } from '../../src/types';
 import { stageWithTag } from './qaMenusStates';
@@ -175,7 +176,9 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
 
   /** Reloads and continues. The saved run and the words on the screen must be what they were. */
   async function sameAfterReload(p: Player, name: string): Promise<void> {
-    // Toasts, badges and counting numbers come to rest first.
+    // Toasts, badges and counting numbers come to rest first. A tooltip under the mouse is not part of
+    // the save either, so the pointer goes to a corner where nothing is drawn over the table.
+    if (!device.touch) await p.page.mouse.move(1, 1);
     await p.wait(1500);
     const [run, screen] = [await p.run(), await readScreen(p)];
     await p.reload();
@@ -187,14 +190,15 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
   }
   /** Does it on the screen, and expects exactly what the engine makes of the run saved before. */
   async function likeEngine(p: Player, action: RunAction, spot: Spot): Promise<RunState> {
-    const expected = applyAction(await p.run(), action).state;
+    const { state: expected, events } = applyAction(await p.run(), action);
+    expect(events[0]?.type, action.type).not.toBe('denied');
     await p.tap(spot, 100);
     const after = await p.until((r) => JSON.stringify(r) === JSON.stringify(expected)).catch(() => p.run());
     expect(after).toEqual(expected);
     return after;
   }
 
-  scenario('a reload at any point of a round continues exactly', { run: states.stageOne() }, async (p) => {
+  scenario('a reload at any point of a round continues exactly', { run: states.stageOne(), profile: v25.profileWith([...FEAT_ORDER]) }, async (p) => {
     await sameAfterReload(p, 'stage');
     await likeEngine(p, { type: 'PLAY_ROUND' }, STAGE.play);
     await p.wait(800);
@@ -268,7 +272,7 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
         await p.shot(`v2_${name}`);
         // CONTINUE only opens the run. It is saved again with the next action.
         expect((await p.run()).seed, name).toBe(saved.seed);
-        const sign = { stage: saved.forge ? 'FORGE' : `ROUND ${saved.round}`, playing: 'KEEP', round_clear: saved.stash ? 'STASH' : 'ROUND CLEAR!', shop: "BROKER'S" };
+        const sign = { stage: saved.forge ? 'FORGE' : `ROUND ${saved.round}`, playing: 'ROLLS', round_clear: saved.stash ? 'STASH' : 'ROUND CLEAR!', shop: "BROKER'S" };
         expect(screen.some((line) => line.includes(sign[saved.phase as keyof typeof sign])), `${name}: ${screen.join(' | ')}`).toBe(true);
         // Somebody who has played before needs no first steps.
         expect(screen.some((line) => /TAP DICE TO|RELICS TRIGGER|BUY RELICS/.test(line)), name).toBe(false);
