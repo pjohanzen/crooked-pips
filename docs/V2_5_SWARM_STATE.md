@@ -113,6 +113,12 @@ House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starte
 | 3 | QA A+B | medium | Cold Start silenced relics in the score, but they still grew and Glass Foundry still paid on that hand | fixed |
 | 4 | QA A+B | low | A damaged Daily streak stayed at 0 for the day; an Endless result without an entry counted 0 attempts | fixed |
 | 5 | QA A+B | low | A best hand worth 0 points showed as none | fixed |
+| 6 | QA 1 (Opus 5.6 High) | medium | A tap on the boss banner reached the dice under it; a double-click on PLAY took the banner away unread | fixed, `9cbedfb` |
+| 7 | QA 1 | low | The score bar showed points that a Skull or No Repeats took away again; tooltips counted a Skull Token asleep under Cold Start | fixed, `9cbedfb` |
+| 8 | QA 2 (Opus 5.6 High) | medium | Gamepad: a slightly slanted stick moved two ways at once; the focus got lost after closing a shop dialog and on the summary | fixed, `ad71f21` |
+| 9 | QA 2 | low | COPY SEED in Pause did not report a failure; the gear was too small for a finger; the portrait hint also showed in a narrow desktop window | fixed, `ad71f21` |
+| 10 | QA 3 (Opus 5.6 High) | low | A V2 save in the middle of round 6 could get Cold Start on a later hand; V2 players who had been in the shop got the first-steps hints | fixed, `bbc6c58` |
+| 11 | QA 3 | low | New Run did not say that it ends a saved run | fixed, `36085f1` |
 
 ## Quota log
 
@@ -125,3 +131,5 @@ House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starte
 - 21:10 Claude 5-hour limit (reset 01:50): orchestrator and both Opus 5.5 reviewers stopped. Helium's quota came back at 01:15; both reviews continue on Helium.
 - 01:14 iCloud evicted 644 files of the repository (Git's own files too) because the disk is 93% full; Git reported a broken pack and unreadable commits. Nothing was lost: all fetched back with `brctl download`, `git fsck` clean, a mirror copy made outside iCloud. `.git/heavy.sh` now fetches evicted files before every job. The repository should leave Documents (iCloud).
 - 02:08 Helium: weekly quota used up, out until 30 December. Before that the menu review finished its suites (qaMenus 48, smoke 42, v25Menus 32 passed) and found one fault: a tap that skipped the counting on the summary could copy the seed. Fixed by the orchestrator with a test. The table review goes to Opus 5.5, starting from a baseline run by the orchestrator.
+- 02:38 Claude 5-hour limit (reset 06:50): all three Opus 5.6 High reviewers stopped, T3 Code resumed two of them at 06:58. From 07:01 the Mac was on battery and slept between short wake-ups, so both runs failed (07:35 and 08:07). iCloud also removed the Git index of one worktree; rebuilt, no file lost.
+- 09:00 The fixes of all three are merged into `v25-m2` (tsc exit 0). `.git/heavy.sh` now keeps the Mac awake during a command. Three new Opus 5.6 High agents finish the browser suites on the merged code.
