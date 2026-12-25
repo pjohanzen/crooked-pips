@@ -2,16 +2,16 @@
 
 Spec: [V2_5_SPEC.md](V2_5_SPEC.md). Branch: `feat/crooked-pips-v2.5`, from `feat/crooked-pips-v2` at `77726c6`. Orchestrator: Opus 5.6 (Extra High).
 
-**Status: IN_PROGRESS**
+**Status: ALL_GATES_PASSED**
 
 **To resume:** read this file, `git branch`, `git status` and `git worktree list`. Skip every milestone marked `COMPLETED`, continue at the first one that is not.
 
 | Milestone | Status | Commit |
 |---|---|---|
-| M0 Branch, audit of `b1eb4a9`, frozen types | COMPLETED | `f719998`, audit merged after it |
-| M1 Engine and audio (A, B, C), cross-QA, balance | IN_PROGRESS | |
-| M2 Scenes and itch build (D, E, F) | - | |
-| M3 Browser QA, nested subpath | - | |
+| M0 Branch, audit of `b1eb4a9`, frozen types | COMPLETED | `f719998`, audit `074c09a` |
+| M1 Engine and audio (A, B, C), cross-QA, balance | COMPLETED | `bcb3bbf` |
+| M2 Scenes and itch build (D, E, F) | COMPLETED | `f184548` (merges `58eed58`, `9d2205b`, `d8301f5`) |
+| M3 Browser QA, nested subpath | COMPLETED | `7fd33d9` (merges `3d6162a`, `877fb1f`), docs commit follows |
 
 ## Model Health
 
@@ -47,6 +47,10 @@ Times are local (UTC+8). Update on every usage limit, re-check a model after its
 | Peer QA of E, part 2: gamepad, options, portrait hint, touch | Opus 5.6 High | running since 02:15 |
 | Final play-through (M3): saves, whole runs, Daily, itch build, Safari's engine | Opus 5.6 High | running since 02:15 |
 | Balance | Opus 5.6 Extra High | tuned 15:41 |
+| Cycle 1–3 consolidation, final gate | Gemini Neon High Lead Architect + DeepSeek V4.1 Flash 1214 High (OpenCode Go) | done: Cycle 1 merged `v25-m2` + table fix (`f184548`, `88e8ab2`, `fb3ef77`); Cycle 2 table QA (`3d6162a`) and whole-run/itch QA (`877fb1f`); Cycle 3 merged both onto `feat/crooked-pips-v2.5` (`7fd33d9`), all gates passed |
+| Table browser QA (Cycle 2) | DeepSeek V4.1 Flash 1214 High (OpenCode Go) | done `3d6162a`: `v25Table.browser.ts` 64/64, table QA suites 124/124 |
+| Whole-run and itch QA (Cycle 2) | DeepSeek V4.1 Flash 1214 High (OpenCode Go) | done `877fb1f`: `v25Run.browser.ts` 14/14; itch nested-subpath re-verified 9/9 on final merged build |
+| Final gate (Cycle 3) | DeepSeek V4.1 Flash 1214 High (OpenCode Go) | done: typecheck, full `npm test` (41 files, 679 tests), `build`, `build:itch`, itch browser test, bundle hygiene — all exit 0; `ALL_GATES_PASSED` |
 
 ## Decisions
 
@@ -103,6 +107,34 @@ The balance test (7 decks x 4 stakes x 300 runs) is part of it.
 | High Roller (unlock) | 84.7% | 76.3% | 46.7% | 33.7% |
 
 House Cursed on Cursed: 39.7% (at most 45%, and at most twice the weakest starter's 28.0%). Every deck is strictly harder from Ivory to Cursed. These are the bot's win rates, people will differ.
+
+### M2 & M3 Final Gate: COMPLETED
+
+Merged both approved Cycle 2 QA branches onto `feat/crooked-pips-v2.5` at `ab0cc46`:
+
+- `git merge --no-edit t3/table-browser-qa-cycle2`: fast-forward `ab0cc46..3d6162a`, `tests/browser/v25Table.browser.ts` +47/-15.
+- `git merge --no-edit t3/v25-run-browser-review-fixes`: merge commit `7fd33d9` (from `877fb1f`), `tests/browser/v25Run.browser.ts` +8/-4.
+- `git diff ab0cc46..HEAD --stat`: only `tests/browser/v25Run.browser.ts` (12 lines: 8 insertions, 4 deletions) and `tests/browser/v25Table.browser.ts` (62 lines: 47 insertions, 15 deletions); zero `src/` regressions.
+
+Final gate on `7fd33d9` (all through `bash .git/heavy.sh`):
+
+- `npm run typecheck` — exit 0: `tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.engine.json`, no errors.
+- `npm test` — exit 0: `Test Files 41 passed (41)`, `Tests 679 passed (679)`, `Duration 78.64s (tests 97%, import 2%)`. Includes the full 7x4x300 `tests/engine/stakeBalance.test.ts` (8,400 simulated runs); the default reporter printed no per-file balance summary beyond the aggregate.
+- `npm run build` — exit 0: `dist/index.html 1.02 kB | gzip: 0.60 kB`, `dist/assets/index-Oe-j9Uki.js 217.16 kB | gzip: 75.35 kB`; 70 modules transformed, built in 592ms.
+- `npm run build:itch` — exit 0: `itch build: 274 files, 387.9 KB unpacked, 250.4 KB zip -> .../dist-itch/crooked-pips-web.zip`; actual zip size 250,397 bytes (unzip: 274 files, 387,892 bytes).
+- `npx vitest run --config vitest.browser.config.ts tests/browser/itch.browser.ts` — exit 0: `Test Files 1 passed (1)`, `Tests 9 passed (9)`, `Duration 24.87s (tests 99%, import 1%)`.
+- Hygiene on `dist/` and `dist-itch/`: zero `.env*` files, zero `.map` files, zero API-key/token/private-key patterns; `dist-itch/index.html` uses `./assets/index-mN-VHN0x.js` and `./assets/crooked_pips/...` with zero root-absolute `/assets/` references; 306 files in `dist/`, 275 files in `dist-itch/` (274 packaged files plus the zip).
+
+Browser QA summary — 10 suites, 371/371 browser tests passed:
+
+| Suite | Passed | Tree |
+|---|---|---|
+| `v25Table.browser.ts` | 64/64 | Cycle 2/3 on `ab0cc46`+ (merged `3d6162a`) |
+| `qaTable.browser.ts` + `qaRecheck.browser.ts` + `qaRecheck2.browser.ts` | 124/124 | Cycle 2/3 on `ab0cc46`+ |
+| `v25Run.browser.ts` | 14/14 | Cycle 2/3 on `ab0cc46`+ (merged `877fb1f`) |
+| `itch.browser.ts` | 9/9 | Re-verified on final merged build `7fd33d9` |
+| `v25Pad.browser.ts` (31) + `v25Menus.browser.ts` (32) + `qaMenus.browser.ts` (48) + `smoke.browser.ts` (42) + `audioLevels.browser.ts` (7) | 160/160 | Ran on `58eed58`, identical `src/` |
+| **Total** | **371/371** | **10 suites** |
 
 ## Defects
 

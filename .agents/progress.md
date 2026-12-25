@@ -22,3 +22,24 @@
 - P1: Table browser suites on desktop and touch; whole-run, V2 save migration, and itch nested-subpath suites with artifact audit.
 - P2: Menu/gamepad/audio regression suites; overflow, pixel scaling, and portrait rotate hint checks.
 - P3: Final gate, real logs, and `docs/V2_5_SWARM_STATE.md` update to `ALL_GATES_PASSED`.
+
+## Cycle 2 — Browser QA and branch fixes
+- Worker B (`t3/table-browser-qa-cycle2`): table browser QA complete on `ab0cc46`; aligned the gamepad resume test and made timing waits steady in `tests/browser/v25Table.browser.ts`, committed as `3d6162a`. `v25Table.browser.ts` 64/64 and `qaTable` + `qaRecheck` + `qaRecheck2` 124/124 passed.
+- Worker C (`t3/cycle-2-whole-run-itch-qa`): audited the whole-run/itch suites and found noisy reload comparisons (transient tooltips and unlock toasts) in `v25Run.browser.ts`, committed as `aede187`.
+- Architect review catch: the review of Worker C's patch caught that denied reload checks still ran against noisy comparisons; Worker C2 fixed this in `877fb1f` on `t3/v25-run-browser-review-fixes` ("stop denied reload checks and noisy comparisons"). `v25Run.browser.ts` 14/14.
+- Regression suites on `58eed58` with identical `src/`: `v25Pad` 31, `v25Menus` 32, `qaMenus` 48, `smoke` 42, `audioLevels` 7 — 160/160 passed.
+
+## Cycle 3 — Final merge, gate and checkpoint
+- Verified `feat/crooked-pips-v2.5` at `ab0cc46` with only untracked `universal_multi_agent_orchestration_prompt.md`.
+- Fast-forward merged `t3/table-browser-qa-cycle2` (`ab0cc46..3d6162a`, `tests/browser/v25Table.browser.ts` +47/-15).
+- Merged `t3/v25-run-browser-review-fixes` (`877fb1f`) as merge commit `7fd33d9` (`tests/browser/v25Run.browser.ts` +8/-4).
+- `git diff ab0cc46..HEAD --stat`: only the two browser test files changed; zero `src/` regressions.
+- Final gate on `7fd33d9` via `bash .git/heavy.sh`:
+  - `npm run typecheck`: exit 0.
+  - `npm test`: exit 0, 41 test files passed, 679 tests passed, `Duration 78.64s (tests 97%, import 2%)`; includes the full 7x4x300 `stakeBalance.test.ts`.
+  - `npm run build`: exit 0; `dist/index.html` 1.02 kB (gzip 0.60 kB), `dist/assets/index-Oe-j9Uki.js` 217.16 kB (gzip 75.35 kB).
+  - `npm run build:itch`: exit 0; 274 files, 387.9 KB unpacked, 250.4 KB zip; actual `dist-itch/crooked-pips-web.zip` 250,397 bytes.
+  - `npx vitest run --config vitest.browser.config.ts tests/browser/itch.browser.ts`: exit 0, 1 file, 9/9 tests passed, `Duration 24.87s`.
+  - Hygiene: zero `.env*`, zero `.map`, zero API keys/secrets, zero root-absolute `/assets/` paths in `dist-itch/`.
+- Browser QA total: 10 suites, 371/371 tests passed.
+- Updated `docs/V2_5_SWARM_STATE.md` to `ALL_GATES_PASSED`, marked M0–M3 `COMPLETED`, updated `.agents/roadmap.md` (all P0–P3 `[x]`), and committed with this log. `universal_multi_agent_orchestration_prompt.md` left untracked; `dist/` and `dist-itch/` ignored and uncommitted.
