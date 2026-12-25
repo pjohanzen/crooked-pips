@@ -53,6 +53,7 @@ export class BitmapFont {
     this.atlas.width = source.width;
     this.atlas.height = source.height;
     const g = this.atlas.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
     g.drawImage(source, 0, 0);
     this.meta.order.forEach((char, i) => this.cells.set(char, i));
 
@@ -146,6 +147,7 @@ export class BitmapFont {
       canvas.width = this.atlas.width;
       canvas.height = this.atlas.height;
       const g = canvas.getContext('2d')!;
+      g.imageSmoothingEnabled = false;
       g.drawImage(this.atlas, 0, 0);
       g.globalCompositeOperation = 'source-in';
       g.fillStyle = color;

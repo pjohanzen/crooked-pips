@@ -19,6 +19,7 @@ export class CrtOverlay {
     canvas.width = w;
     canvas.height = h;
     const g = canvas.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
     const row = h / ROWS;
     g.fillStyle = C.ink;
 

@@ -14,6 +14,7 @@ interface Region extends Rect {
   nav: boolean;
   draggable: boolean;
   inspectable: boolean;
+  eager: boolean;
 }
 
 export interface Response {
@@ -33,6 +34,8 @@ export interface RegionOptions {
   draggable?: boolean;
   /** Reports right-clicks and long presses as `inspected`. A long press is then not a click. */
   inspectable?: boolean;
+  /** A press that began while it was still disabled counts too. */
+  eager?: boolean;
 }
 
 export type Skin = 'vermilion' | 'mint' | 'gold' | 'slate' | 'dark';
@@ -46,9 +49,18 @@ const LABEL_COLOR: Record<Skin, string> = {
   dark: C.bone500,
 };
 const TOOLTIP_DELAY = 260;
+/** A gamepad always stands on something. On the table its tooltip would cover the hand for good. */
+const PAD_TIP_MS = 3500;
 /** Logical pixels the pointer may wander before a press becomes a drag. */
 const DRAG_SLOP = 3;
+/** The game screen and the black bars around it, on any window. */
+const EVERYWHERE: Rect = { x: -5000, y: -5000, w: 10_000 + VIEW_W, h: 10_000 + VIEW_H };
 const LONG_PRESS_MS = 420;
+/** The table pattern moves a pixel every 160 ms and repeats every 32. */
+export const DRIFT_PIXEL_MS = 160;
+const DRIFT_LOOP_MS = DRIFT_PIXEL_MS * 32;
+/** Change of drift speed per second: from Cool to Blazing takes one. */
+const DRIFT_EASE = 1.4;
 
 /**
  * Small immediate-mode UI. Scenes declare widgets while drawing; hits are resolved against the
@@ -64,30 +76,54 @@ export class Ui {
   navEnabled = true;
   /** Off while something is animating that a tooltip would cover. Back on every frame. */
   tipsEnabled = true;
+  /** The gamepad was used last. Then a focus mark is always shown, and always on something that is there. */
+  pad = false;
+  /** Off while something covers the screen that is not a layer of its own. Back on every frame. */
+  markEnabled = true;
+  /** How fast the table pattern should drift. A screen that wants more than 1 says so every frame. */
+  driftTarget = 1;
+  /** Milliseconds of drift so far, wrapped where the pattern repeats. */
+  drift = 0;
   playSound: (sound: UiSound) => void = () => {};
 
   private regions: Region[] = [];
   private previous: Region[] = [];
   private layer = 0;
+  /** The layer that takes input this frame: the topmost one drawn last frame. */
+  private liveLayer = 0;
   private hotId: string | null = null;
   private heldId: string | null = null;
+  /** The press began on something disabled. Letting go once it is live again must not click it. */
+  private tooEarly = false;
+  private refused = false;
   private clickedId: string | null = null;
   private dragId: string | null = null;
   private droppedId: string | null = null;
+  /** Let go of in this frame, wherever the pointer was. */
+  private releasedId: string | null = null;
   private inspectedId: string | null = null;
   private pressedAt = 0;
-  private pressX = 0;
-  private pressY = 0;
   private lastHot: string | null = null;
   private hotSince = 0;
   private tooltip: Tooltip | null = null;
   private dimmer: HTMLCanvasElement | null = null;
+  private driftSpeed = 1;
+  /** Where the focused widget was, for finding the next one when it goes away. */
+  private focusAt = { x: 0, y: 0 };
+  private focusLostFor = 0;
+  /** A widget has marked itself as focused in this frame. */
+  private marked = false;
 
   constructor(
     readonly assets: Assets,
     readonly font: BitmapFont,
     readonly input: Input,
   ) {}
+
+  /** Where the pointer counts this frame. After a release that is where it let go, not where it went next. */
+  get pointer(): { x: number; y: number } {
+    return this.input.released ? this.input.releasedAt : this.input;
+  }
 
   begin(g: Ctx, dt: number): void {
     this.g = g;
@@ -97,33 +133,45 @@ export class Ui {
     this.layer = 0;
     this.tooltip = null;
     this.tipsEnabled = true;
+    this.markEnabled = true;
+    this.marked = false;
+    this.advanceDrift(dt);
     this.clickedId = null;
+    this.refused = false;
     this.droppedId = null;
+    this.releasedId = null;
 
     const { input } = this;
     const top = this.topRegions();
-    this.hotId = null;
-    for (const r of top) {
-      if (input.x >= r.x && input.x < r.x + r.w && input.y >= r.y && input.y < r.y + r.h) {
-        this.hotId = r.id;
-      }
-    }
+    const at = ({ x, y }: { x: number; y: number }): Region | undefined =>
+      top.findLast((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+    this.hotId = (input.away ? null : at(input)?.id) ?? null;
     if (input.moved || input.pressed) this.focusVisible = false;
     if (input.pressed) {
-      this.heldId = this.hotId;
-      this.pressX = input.x;
-      this.pressY = input.y;
+      const target = at(input.pressedAt);
+      this.heldId = target?.id ?? null;
+      this.tooEarly = target !== undefined && target.disabled && !target.eager;
       this.pressedAt = this.time;
     }
+    // A cancelled touch or a window that lost focus: no release will come.
+    if (!input.down && !input.released) this.heldId = this.dragId = null;
     this.trackDrag(top);
     this.trackLongPress(top);
     if (input.released) {
       if (this.dragId !== null) this.droppedId = this.dragId;
-      else if (this.heldId !== null && this.heldId === this.hotId) this.clickedId = this.hotId;
+      else if (this.heldId !== null && this.heldId === at(input.releasedAt)?.id) {
+        this.clickedId = this.heldId;
+        this.refused = this.tooEarly;
+      }
+      this.releasedId = this.heldId;
       this.heldId = null;
       this.dragId = null;
     }
-    if (this.navEnabled) this.navigate(top.filter((r) => r.nav && !r.disabled));
+    if (this.navEnabled) {
+      const stops = top.filter((r) => r.nav && !r.disabled);
+      if (this.pad) this.keepFocus(stops);
+      this.navigate(stops);
+    } else if (this.pad) this.focusVisible = true;
 
     const active = this.activeId();
     if (active !== this.lastHot) {
@@ -135,6 +183,7 @@ export class Ui {
 
   end(): void {
     this.inspectedId = null;
+    this.markFocus();
     if (this.tooltip) drawTooltip(this.g, this.assets, this.font, this.tooltip);
     const hot = this.regions.find((r) => r.id === this.hotId);
     document.body.style.cursor = this.dragId ? 'grabbing' : hot && !hot.disabled ? 'pointer' : 'default';
@@ -144,6 +193,15 @@ export class Ui {
   modal(draw: () => void): void {
     this.layer++;
     draw();
+  }
+
+  /** The frame of a pop-up. Returns true when the player tapped outside it to close it. */
+  popup(id: string, rect: Rect): boolean {
+    const outside = this.region(`${id}-outside`, EVERYWHERE, { nav: false });
+    if (outside.clicked) return true;
+    this.region(`${id}-panel`, rect, { disabled: true, nav: false });
+    this.panel('panel_highlight_9s', rect.x, rect.y, rect.w, rect.h);
+    return false;
   }
 
   /** Drops held state and focus when the screen underneath changes. */
@@ -159,6 +217,17 @@ export class Ui {
     this.navEnabled = true;
   }
 
+  /** Clicks a widget that will be declared later in this frame. */
+  press(id: string): void {
+    this.clickedId = id;
+    this.refused = false;
+  }
+
+  /** Whether the last frame had this widget, covered or not. */
+  has(id: string): boolean {
+    return this.regions.some((r) => r.id === id);
+  }
+
   region(id: string, rect: Rect, options: RegionOptions = {}): Response {
     const disabled = options.disabled ?? false;
     this.regions.push({
@@ -169,13 +238,19 @@ export class Ui {
       nav: options.nav ?? true,
       draggable: options.draggable ?? false,
       inspectable: options.inspectable ?? false,
+      eager: options.eager ?? false,
     });
+    // A covered screen may use the same ids as what covers it. Only the top one answers.
+    if (this.layer !== this.liveLayer) return { hot: false, held: false, clicked: false, inspected: false };
+    // It may have gone dim in the last frame, after `begin` could know.
+    if (this.input.pressed && this.heldId === id && disabled && !options.eager) this.tooEarly = true;
     const clicked = this.clickedId === id;
-    if (clicked) this.playSound(disabled ? 'denied' : 'click');
+    const denied = disabled || this.refused;
+    if (clicked) this.playSound(denied ? 'denied' : 'click');
     return {
       hot: this.activeId() === id,
-      held: !disabled && this.heldId === id && this.hotId === id,
-      clicked: clicked && !disabled,
+      held: !disabled && !this.tooEarly && this.heldId === id && this.hotId === id,
+      clicked: clicked && !denied,
       inspected: this.inspectedId === id && !disabled,
     };
   }
@@ -207,7 +282,9 @@ export class Ui {
 
   tip(response: Response, tooltip: Tooltip): void {
     if (!this.tipsEnabled || this.dragId !== null) return;
-    if (response.hot && this.time - this.hotSince >= TOOLTIP_DELAY) this.tooltip = tooltip;
+    const age = this.time - this.hotSince;
+    if (this.pad && !this.navEnabled && age > PAD_TIP_MS) return;
+    if (response.hot && age >= TOOLTIP_DELAY) this.tooltip = tooltip;
   }
 
   // --- Drawing helpers -------------------------------------------------------------------------
@@ -231,17 +308,27 @@ export class Ui {
 
   /** 50% checkerboard of ink, as in the options mockup: dims without leaving the palette. */
   dim(): void {
+    this.g.drawImage(this.dither(), 0, 0);
+  }
+
+  /** The same checkerboard over a part of the screen. */
+  dimRect(x: number, y: number, w: number, h: number): void {
+    this.g.drawImage(this.dither(), x, y, w, h, x, y, w, h);
+  }
+
+  private dither(): HTMLCanvasElement {
     if (!this.dimmer) {
       this.dimmer = document.createElement('canvas');
       this.dimmer.width = VIEW_W;
       this.dimmer.height = VIEW_H;
       const d = this.dimmer.getContext('2d')!;
+      d.imageSmoothingEnabled = false;
       d.fillStyle = C.ink;
       for (let y = 0; y < VIEW_H; y++) {
         for (let x = y % 2; x < VIEW_W; x += 2) d.fillRect(x, y, 1, 1);
       }
     }
-    this.g.drawImage(this.dimmer, 0, 0);
+    return this.dimmer;
   }
 
   // --- Widgets ---------------------------------------------------------------------------------
@@ -253,20 +340,22 @@ export class Ui {
     y: number,
     w: number,
     skin: Skin,
-    options: RegionOptions = {},
+    options: RegionOptions & { h?: number } = {},
   ): Response {
-    const r = this.region(id, { x, y, w, h: 18 }, options);
+    const { h = 18, ...regionOptions } = options;
+    const r = this.region(id, { x, y, w, h }, regionOptions);
     const wide = skin === 'dark' || w > 60;
     const prefix = wide ? 'menu_btn_blank' : 'btn';
+    const labelY = y + (h < 18 ? (r.held ? 5 : 4) : r.held ? 6 : 5);
     if (options.disabled) {
-      this.panel('menu_btn_blank_dark_pressed', x, y, w, 18);
-      this.text(label, x + w / 2, y + 6, { color: C.slate500, align: 'center', shadow: null });
+      this.panel('menu_btn_blank_dark_pressed', x, y, w, h);
+      this.text(label, x + w / 2, labelY, { color: C.slate500, align: 'center', shadow: null });
       return r;
     }
     const state = r.held ? 'pressed' : r.hot ? 'hover' : 'normal';
-    this.panel(`${prefix}_${skin}_${state}`, x, y, w, 18);
+    this.panel(`${prefix}_${skin}_${state}`, x, y, w, h);
     const color = r.hot && skin === 'slate' ? C.ink : r.hot && skin === 'dark' ? C.bone100 : LABEL_COLOR[skin];
-    this.text(label, x + w / 2, y + (r.held ? 6 : 5), {
+    this.text(label, x + w / 2, labelY, {
       color,
       align: 'center',
       shadow: color === C.ink ? null : C.ink,
@@ -287,6 +376,13 @@ export class Ui {
     return r;
   }
 
+  /** The gear that pauses, in the top right corner. A finger needs more than the drawing. */
+  gear(): boolean {
+    const r = this.region('pause', { x: 298, y: 0, w: 22, h: 20 }, { nav: false });
+    this.sprite('icon_gear', 304, r.hot ? 3 : 4);
+    return r.clicked;
+  }
+
   toggle(id: string, on: boolean, x: number, y: number): boolean {
     const r = this.region(id, { x: x - 2, y: y - 2, w: 30, h: 16 });
     this.sprite(on ? 'toggle_on' : 'toggle_off', x, y);
@@ -305,7 +401,8 @@ export class Ui {
     const r = this.region(id, { x, y, w: 48, h: 14 });
     this.sprite(active ? 'tab_active' : 'tab_inactive', x, y);
     const color = active ? C.goldHi : r.hot ? C.bone100 : C.slate300;
-    this.text(label, x + 24, y + 4, { color, align: 'center' });
+    // A shadow would fall on the frame.
+    this.text(label, x + 24, y + 4, { color, align: 'center', shadow: null });
     return r.clicked && !active;
   }
 
@@ -313,7 +410,7 @@ export class Ui {
   slider(id: string, value: number, fill: string, x: number, y: number): number {
     const r = this.region(id, { x: x - 4, y: y - 3, w: 72, h: 14 });
     let next = value;
-    if (this.heldId === id) next = (this.input.x - x - 3) / 58;
+    if (this.heldId === id || this.releasedId === id) next = (this.pointer.x - x - 3) / 58;
     else if (r.hot && this.focusVisible) {
       if (this.input.takeKey('ArrowLeft')) next -= 0.1;
       if (this.input.takeKey('ArrowRight')) next += 0.1;
@@ -345,8 +442,15 @@ export class Ui {
     drawAnim(this.g, this.assets.anim('menu_cursor_die_spin'), this.time, x + w + 3, y + 3);
   }
 
+  /** Corners around the region declared last: the focus, or something chosen. With a focus on screen only that is gold. */
   focusMark(x: number, y: number, w: number, h: number): void {
-    this.g.fillStyle = C.goldHi;
+    const focused = this.focusVisible && this.regions.at(-1)?.id === this.focusId;
+    if (focused) this.marked = true;
+    this.corners(x, y, w, h, focused || !this.focusVisible ? C.goldHi : C.slate300);
+  }
+
+  private corners(x: number, y: number, w: number, h: number, color: string): void {
+    this.g.fillStyle = color;
     const [l, t, r, b] = [x - 2, y - 2, x + w + 1, y + h + 1];
     for (const [cx, cy, sx, sy] of [
       [l, t, 1, 1],
@@ -361,6 +465,40 @@ export class Ui {
 
   // --- Internals -------------------------------------------------------------------------------
 
+  private advanceDrift(dt: number): void {
+    const step = (dt * DRIFT_EASE) / 1000;
+    this.driftSpeed += Math.max(-step, Math.min(step, this.driftTarget - this.driftSpeed));
+    this.drift = (this.drift + dt * this.driftSpeed) % DRIFT_LOOP_MS;
+    this.driftTarget = 1;
+  }
+
+  /** With a gamepad there is no pointer to fall back on: a focus that went away moves to its nearest neighbour. */
+  private keepFocus(stops: readonly Region[]): void {
+    if (!this.focusVisible) {
+      this.focusVisible = true;
+      // Nothing showed what this would press.
+      this.input.takePad('Enter');
+    }
+    const current = stops.find((r) => r.id === this.focusId);
+    if (current) {
+      this.focusAt = { x: current.x + current.w / 2, y: current.y + current.h / 2 };
+      this.focusLostFor = 0;
+      return;
+    }
+    // A screen that opened a layer may have named a widget that is only drawn from this frame on.
+    if (++this.focusLostFor < 2 || stops.length === 0) return;
+    const { x, y } = this.focusAt;
+    const far = (r: Region): number => Math.hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y);
+    this.focusId = stops.reduce((a, b) => (far(b) < far(a) ? b : a)).id;
+  }
+
+  private markFocus(): void {
+    if (!this.pad || !this.markEnabled || this.marked || !this.focusVisible) return;
+    const top = this.regions.reduce((max, r) => Math.max(max, r.layer), 0);
+    const focus = this.regions.find((r) => r.id === this.focusId && r.layer === top);
+    if (focus) this.corners(focus.x + 2, focus.y + 2, focus.w - 4, focus.h - 4, C.goldHi);
+  }
+
   private activeId(): string | null {
     if (this.dragId !== null) return this.dragId;
     return this.focusVisible ? this.focusId : this.hotId;
@@ -368,7 +506,7 @@ export class Ui {
 
   private trackLongPress(top: readonly Region[]): void {
     if (this.heldId === null || this.dragId !== null || !this.input.down) return;
-    if (this.time - this.pressedAt < LONG_PRESS_MS) return;
+    if (this.time - this.pressedAt < LONG_PRESS_MS || this.hotId !== this.heldId) return;
     const held = top.find((r) => r.id === this.heldId && r.inspectable && !r.disabled);
     if (!held) return;
     this.inspectedId = held.id;
@@ -379,28 +517,30 @@ export class Ui {
     const { input } = this;
     if (this.heldId === null) return;
     const held = top.find((r) => r.id === this.heldId && r.draggable && !r.disabled);
-    // The window lost focus, or the widget was taken away mid-drag.
-    if (this.dragId !== null && (!held || (!input.down && !input.released))) {
+    // The widget was taken away mid-drag.
+    if (this.dragId !== null && !held) {
       this.cancelDrag();
       return;
     }
-    if (held && Math.hypot(input.x - this.pressX, input.y - this.pressY) > DRAG_SLOP) {
+    const { x, y } = this.pointer;
+    if (held && Math.hypot(x - input.pressedAt.x, y - input.pressedAt.y) > DRAG_SLOP) {
       this.dragId = held.id;
     }
   }
 
   private topRegions(): Region[] {
-    let top = 0;
-    for (const r of this.previous) top = Math.max(top, r.layer);
-    return this.previous.filter((r) => r.layer === top);
+    this.liveLayer = this.previous.reduce((top, r) => Math.max(top, r.layer), 0);
+    return this.previous.filter((r) => r.layer === this.liveLayer);
   }
 
   private navigate(regions: Region[]): void {
     const { input } = this;
     const current = regions.find((r) => r.id === this.focusId);
-    if (current && this.focusVisible && input.hasKey('Enter', ' ')) {
+    // The pad's Y sends a space too, but it keeps the hand and presses nothing.
+    if (current && this.focusVisible && input.keys.some((k) => k.key === 'Enter' || (k.key === ' ' && !k.pad))) {
       input.takeKey('Enter', ' ');
       this.clickedId = current.id;
+      this.refused = false;
       return;
     }
     // Sliders use left and right themselves.
@@ -432,6 +572,8 @@ export class Ui {
     const cy = current.y + current.h / 2;
     let best: Region | null = null;
     let bestCost = Infinity;
+    let otherRow: Region | null = null;
+    let otherRowCost = Infinity;
     for (const r of regions) {
       if (r === current) continue;
       const ox = r.x + r.w / 2 - cx;
@@ -439,12 +581,36 @@ export class Ui {
       const along = ox * dx + oy * dy;
       if (along <= 1) continue;
       const across = Math.abs(ox * dy) + Math.abs(oy * dx);
-      const cost = along + across * 2.5;
+      let cost = along + across * 2.5;
+      if (dy !== 0) {
+        // Up and down go to the next row, and what stands beside this is not one. Controls are wide: one
+        // that is partly above or below another counts as straight above or below it.
+        if (along < Math.min(current.h, r.h) / 2) continue;
+        cost = along + Math.max(0, across - (current.w + r.w) / 2) + across * 0.2;
+      } else {
+        // Left and right go along the row, and what stands above or below this is not on it. Only when
+        // nothing on this row lies that way do they reach across to another row, and only to something
+        // that sticks out past this control on that side.
+        const sameRow = r.y < current.y + current.h && current.y < r.y + r.h;
+        if (!sameRow) {
+          const beyond = dx > 0 ? r.x + r.w > current.x + current.w : r.x < current.x;
+          if (!beyond) continue;
+        }
+        cost = along + Math.max(0, across - (current.h + r.h) / 2) + across * 0.2;
+        if (!sameRow) {
+          if (cost < otherRowCost) {
+            otherRowCost = cost;
+            otherRow = r;
+          }
+          continue;
+        }
+      }
       if (cost < bestCost) {
         bestCost = cost;
         best = r;
       }
     }
-    if (best) this.focusId = best.id;
+    const chosen = best ?? otherRow;
+    if (chosen) this.focusId = chosen.id;
   }
 }

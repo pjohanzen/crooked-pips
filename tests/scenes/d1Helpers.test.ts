@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { HAND_ORDER, MAX_HAND_LEVEL, handBase } from '../../src/engine/catalog';
 import { createDie, hexDie } from '../../src/engine/dice';
 import { applyForge } from '../../src/engine/diceForge';
 import { createRelic } from '../../src/engine/relics';
+import { formatMult } from '../../src/engine/scoring';
+import { formatCompact } from '../../src/render/numberFormat';
 import { C } from '../../src/render/palette';
 import { formatOdds, oddsColor, summarizeOdds } from '../../src/scenes/dieNet';
 import { buildForgeOp, dieForgeBlocker, forgeNextHint } from '../../src/scenes/forgeModal';
-import { handNextLine } from '../../src/scenes/handLevelsModal';
+import { LABEL_GAP, handLabel, handNextLine } from '../../src/scenes/handLevelsModal';
 import { tagToast } from '../../src/scenes/preRoundScene';
 
 describe('dieNet pure helpers', () => {
@@ -103,6 +106,28 @@ describe('handNextLine and tagToast', () => {
     const hb = handNextLine('house_break', 278, measure);
     expect(measure(hb)).toBeLessThanOrEqual(278);
     expect(hb).toContain('+45 PIPS +3 MULT');
+  });
+
+  it('shows every hand and its level on the table, at every level', () => {
+    for (const rank of HAND_ORDER) {
+      for (let level = 1; level <= MAX_HAND_LEVEL; level++) {
+        const base = handBase(rank, level);
+        // As drawHandLine lays it out: 164 px, 5 px margins, 3 px around the ×, 4 px before the numbers.
+        const numbers = measure(formatCompact(base.pips)) + 11 + measure(formatMult(base.mult));
+        const room = 154 - numbers - 4;
+        const { name, tag } = handLabel(rank, level, room, measure);
+        expect(tag, `${rank} ${level}`).toBe(`LV.${level}`);
+        expect(measure(name) + LABEL_GAP + measure(tag)).toBeLessThanOrEqual(room);
+      }
+    }
+  });
+
+  it('shortens the name, then drops the level, then the name when the numbers grow', () => {
+    expect(handLabel('three_kind', 5, 117, measure)).toEqual({ name: 'Three of a Kind', tag: 'LV.5' });
+    expect(handLabel('three_kind', 5, 116, measure)).toEqual({ name: '3 of a Kind', tag: 'LV.5' });
+    expect(handLabel('three_kind', 5, 92, measure)).toEqual({ name: '3 Alike', tag: 'LV.5' });
+    expect(handLabel('three_kind', 5, 68, measure)).toEqual({ name: '3 Alike', tag: '' });
+    expect(handLabel('three_kind', 5, 40, measure)).toEqual({ name: '', tag: '' });
   });
 
   it('builds informative tag toasts', () => {

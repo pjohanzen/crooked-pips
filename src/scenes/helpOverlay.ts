@@ -35,33 +35,36 @@ const HEAT_LINES = [
   `^yBribe^0 ($${BRIBE_COST}) vents ^g-${BRIBE_VENT}%^0 Heat. Clearing an Audit pays a ^gStash^0 ($${STASH_GOLD} or relic).`,
 ];
 
-const KEYS: readonly [string, string][] = [
-  ['1-7', 'Lock a die'],
-  ['ARROWS / DRAG', 'Reorder dice'],
-  ['R', 'Roll'],
+/** Key, what it does, and the gamepad button that does it. */
+const KEYS: readonly [string, string, string?][] = [
+  ['1-7', 'Lock a die', 'PAD A'],
+  ['ARROWS / DRAG', 'Reorder dice', 'PAD LB RB'],
+  ['R', 'Roll', 'PAD X'],
   ['HOLD R', 'New run'],
-  ['SPACE', 'Keep hand'],
-  ['Z X C V', 'Use a cheat'],
+  ['SPACE', 'Keep hand', 'PAD Y'],
+  ['Z X C V', 'Use a cheat', 'PAD A'],
   ['B', 'Open bag'],
   ['R-CLICK / HOLD', 'Inspect a die'],
   ['H', 'Hand ranks'],
-  ['ESC', 'Pause, back'],
+  ['ESC', 'Pause, back', 'PAD START B'],
 ];
 
 /** How to play, Heat and Controls across three pages. */
 export class HelpOverlay implements Overlay {
+  readonly focus = 'help-done';
   private page = 0;
 
-  constructor(private readonly game: Game) {
-    game.ui.focusId = 'help-done';
-  }
+  constructor(private readonly game: Game) {}
 
   back(): void {
     this.game.scenes.close();
   }
 
   draw(ui: Ui): void {
-    ui.panel('panel_highlight_9s', 24, 8, 272, 164);
+    if (ui.popup('help', { x: 24, y: 8, w: 272, h: 164 })) {
+      this.back();
+      return;
+    }
     ui.text(PAGE_TITLES[this.page]!, 160, 15, { color: C.goldHi, align: 'center' });
     ui.text(`${this.page + 1}/${PAGE_TITLES.length}`, 286, 15, {
       color: C.slate300,
@@ -74,10 +77,11 @@ export class HelpOverlay implements Overlay {
     } else if (this.page === 1) {
       this.drawBullets(ui, HEAT_LINES, 'icon_bolt');
     } else {
-      KEYS.forEach(([key, action], i) => {
+      KEYS.forEach(([key, action, pad], i) => {
         const y = 31 + i * 11;
         ui.text(key, 128, y, { color: C.goldHi, align: 'right' });
         ui.text(action, 140, y, { color: C.bone500 });
+        if (pad) ui.text(pad, 286, y, { color: C.mintHi, align: 'right' });
       });
     }
 

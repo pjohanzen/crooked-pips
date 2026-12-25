@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RELIC_ORDER, goalFor, roundDef } from '../../src/engine/catalog';
 import { createDie, hexDie } from '../../src/engine/dice';
 import { applyForge } from '../../src/engine/diceForge';
-import { endlessBoss, endlessGoal, formatCompact } from '../../src/engine/endless';
+import { endlessGoal, formatCompact, isEndlessBossRound } from '../../src/engine/endless';
 import {
   FEATS,
   FEAT_ORDER,
@@ -74,20 +74,10 @@ describe('endless rules', () => {
     });
   });
 
-  describe('endlessBoss', () => {
-    it('is null below 11 and rotates every 3 rounds starting at R11', () => {
-      expect(endlessBoss(9)).toBeNull();
-      expect(endlessBoss(10)).toBeNull();
-      expect(endlessBoss(11)).toBe('loaded_house');
-      expect(endlessBoss(12)).toBeNull();
-      expect(endlessBoss(13)).toBeNull();
-      expect(endlessBoss(14)).toBe('tax_collector');
-      expect(endlessBoss(15)).toBeNull();
-      expect(endlessBoss(16)).toBeNull();
-      expect(endlessBoss(17)).toBe('the_house');
-      expect(endlessBoss(20)).toBe('loaded_house');
-      expect(endlessBoss(23)).toBe('tax_collector');
-      expect(endlessBoss(26)).toBe('the_house');
+  describe('isEndlessBossRound', () => {
+    it('is every third round from R11', () => {
+      const rounds = Array.from({ length: 27 }, (_, i) => i + 1);
+      expect(rounds.filter(isEndlessBossRound)).toEqual([11, 14, 17, 20, 23, 26]);
     });
   });
 
@@ -106,7 +96,7 @@ describe('endless rules', () => {
       expect(formatCompact(950)).toBe('950');
       expect(formatCompact(3_800)).toBe('3,800');
       expect(formatCompact(9_999.4)).toBe('9,999');
-      expect(formatCompact(9_999.6)).toBe('10.0K');
+      expect(formatCompact(9_999.6)).toBe('9,999');
     });
 
     it('formats K, M, B with 3 significant digits and scientific notation from 1e12', () => {
@@ -119,13 +109,15 @@ describe('endless rules', () => {
       expect(formatCompact(4.5e15)).toBe('4.5E15');
     });
 
-    it('carries rounding across precision and suffix boundaries', () => {
-      expect(formatCompact(99_960)).toBe('100K');
-      expect(formatCompact(999_999)).toBe('1.00M');
-      expect(formatCompact(9_996_000)).toBe('10.0M');
-      expect(formatCompact(999_999_999)).toBe('1.00B');
-      expect(formatCompact(999_999_999_999)).toBe('1.0E12');
-      expect(formatCompact(9.96e12)).toBe('1.0E13');
+    it('rounds down, so a number never reads as more than it is', () => {
+      expect(formatCompact(99_960)).toBe('99.9K');
+      expect(formatCompact(999_999)).toBe('999K');
+      expect(formatCompact(9_996_000)).toBe('9.99M');
+      expect(formatCompact(999_999_999)).toBe('999M');
+      expect(formatCompact(999_999_999_999)).toBe('999B');
+      expect(formatCompact(9.96e12)).toBe('9.9E12');
+      // 1.15 * 100 is 114.99 in floating point.
+      expect(formatCompact(1_150_000)).toBe('1.15M');
     });
 
     it('is never longer than 7 characters for values up to 1e99', () => {
@@ -341,7 +333,7 @@ describe('big hands', () => {
 describe('endless run', () => {
   it('goes on from the victory at round 8 through round 20 with rising goals and a boss every third round', () => {
     let state: RunState = { ...createRun({ seed: 'ENDLESS', deck: 'street_hustler', stake: 'ivory' }), round: 8 };
-    const seen: [round: number, goal: number, boss: string | null, skippable: boolean][] = [];
+    const seen: [round: number, goal: number, boss: boolean, skippable: boolean][] = [];
     while (state.round < 20) {
       state = clearAndShop(state);
       expect(state.phase).toBe('stage');
@@ -352,8 +344,8 @@ describe('endless run', () => {
     expect(seen.slice(0, 6).map(([, goal]) => goal)).toEqual([45e3, 120e3, 350e3, 1.2e6, 5e6, 25e6]);
     for (const [round, goal, boss, skippable] of seen) {
       expect(goal).toBe(goalFor(round, 'ivory'));
-      expect(boss !== null).toBe([11, 14, 17, 20].includes(round));
-      expect(skippable).toBe(boss === null);
+      expect(boss).toBe([11, 14, 17, 20].includes(round));
+      expect(skippable).toBe(!boss);
     }
   });
 

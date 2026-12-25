@@ -1,5 +1,5 @@
 import type { Die, DieFace, Face, FaceSlot, ForgeKind, ForgeOp, RelicInstance } from '../types';
-import { faceWeights, slotMaterial } from './dice';
+import { FACE_SLOTS, faceWeights, slotMaterial } from './dice';
 
 export const FORGE_COST: Record<ForgeKind, number> = { carve: 4, clone: 5, stamp: 6, weight: 5 };
 export const MAX_WEIGHTED_FACES = 2;
@@ -15,6 +15,8 @@ export function faceOdds(die: Die, relics: readonly RelicInstance[]): number[] {
 export function forgeBlocker(die: Die, op: ForgeOp): string | null {
   if (die.hexedFrom) return 'Die is cursed';
   if (die.temp) return 'Temporary die';
+  const slots = op.kind === 'clone' ? [op.from, op.to] : [op.slot];
+  if (!slots.every((slot) => FACE_SLOTS.includes(slot))) return 'No such face';
 
   switch (op.kind) {
     case 'carve': {

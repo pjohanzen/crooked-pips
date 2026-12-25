@@ -24,6 +24,9 @@ const score = (tray: Die[], o: Opts = {}): ScoreResult =>
     gold: 0,
     heat: 0,
     boss: false,
+    bossRule: null,
+    firstHand: false,
+    repeat: false,
     bribed: false,
   });
 

@@ -1,0 +1,9 @@
+# Orchestration rules (saved from the user's prompt, 2026-12-25)
+
+- Lead pool, planning, architecture, delegation and diff review ONLY: Lead A Gemini Neon High, Lead B Opus 5.5 High. The active lead never edits application source, tests or configs.
+- Execution workers: DeepSeek V4.1 Flash 1214 High through OpenCode (`opencode-go/deepseek-v4.1-flash`, variant `high`), delegated with `delegate_task` in async mode. All file edits, commands, tests, builds and QA run on them. If DeepSeek hits a rate limit: retry or checkpoint, never move coding onto Gemini or Opus.
+- Each cycle: 2 to 3 parallel workers with non-overlapping file ownership (A backend/data, B frontend/UI, C independent adversarial QA). Coding workers self-verify (typecheck + relevant tests). The lead reviews every diff; worker C runs the full gates and files defect tickets back to the owner until no blockers remain.
+- Priorities: P0 build/type/test failures, crashes, data loss, secret leaks; P1 polish, states, responsive layout, accessibility, edge cases, real tests; P2 performance, dead code; P3 release readiness, docs, final QA report.
+- `.agents/handoff.md` is updated at the end of every green cycle: active_lead, standby_lead, worker_model, current_branch, last_green_commit (real `git rev-parse --short HEAD`), current_cycle, status (RUNNING | HANDOFF_READY | BLOCKED | READY_TO_SHIP), locked_decisions, in_flight_or_open_defects, next_exact_action, handoff_log.
+- Failover: when limits tighten, finish in-flight workers, confirm a clean green state, have a worker set status HANDOFF_READY in handoff/roadmap/progress, then tell the user to open a thread on the standby lead and paste the same prompt. A takeover with `last_green_commit` equal to HEAD resumes at `next_exact_action` without re-auditing.
+- Never reverse locked decisions, invent results or hashes, mark planned work done, add needless complexity, or commit secrets. End every cycle buildable and verified.

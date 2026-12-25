@@ -2,10 +2,12 @@ import { Assets } from './assets/assetLoader';
 import { BitmapFont } from './assets/bitmapFont';
 import { DiceSprites } from './assets/diceSprites';
 import { SoundEngine } from './audio/soundEngine';
+import { createGamepads } from './input/gamepad';
 import { CanvasHost, VIEW_H, VIEW_W } from './render/canvasHost';
 import { EditionSprites } from './render/editionSprites';
 import { Input } from './render/input';
 import { C } from './render/palette';
+import { drawBar } from './render/rotateBar';
 import { Ui } from './render/ui';
 import { type KeyValueStore, SaveStore } from './save/storage';
 import { Game } from './scenes/game';
@@ -42,8 +44,10 @@ async function boot(): Promise<void> {
 
   const assets = await Assets.load((done, total) => drawLoading(host, done / total));
   const font = new BitmapFont(assets);
+  host.setBar(drawBar(assets, font));
   const audio = new SoundEngine();
   const input = new Input(host, () => audio.unlock());
+  const gamepads = createGamepads();
   const ui = new Ui(assets, font, input);
   ui.playSound = (sound) => audio.play(sound);
 
@@ -63,13 +67,27 @@ async function boot(): Promise<void> {
     save.loadProfile(),
   );
   game.scenes = new SceneManager(game);
+  input.onFullscreen = () => game.toggleFullscreen();
   game.applySettings();
+  input.claim = (x, y) => {
+    if (!host.onBar(x, y)) return false;
+    game.settings.rotateHint = false;
+    game.applySettings();
+    return true;
+  };
   game.scenes.go(() => new MainMenuScene(game));
 
   let last = performance.now();
   const frame = (now: number): void => {
     const dt = Math.min(MAX_FRAME_MS, Math.max(0, now - last));
     last = now;
+    if (input.moved || input.pressed || input.keys.length > 0) gamepads.idle();
+    const padKeys = gamepads.poll(now);
+    if (padKeys.length > 0) {
+      audio.unlock();
+      input.pushPad(padKeys);
+    }
+    ui.pad = gamepads.active;
     game.scenes.frame(dt);
     host.present();
     input.endFrame();

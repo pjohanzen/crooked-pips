@@ -1,14 +1,17 @@
 import {
   CHEAT_ORDER,
   DECK_ORDER,
+  HAND_ORDER,
   MATERIAL_ORDER,
   RELIC_ORDER,
   STAKE_ORDER,
 } from '../engine/catalog';
+import { defaultDaily, parseDaily, recordDaily } from '../engine/dailyRun';
 import { deserializeRun, serializeRun } from '../engine/runMachine';
 import { defaultMeta, parseMeta } from '../engine/metaProfile';
 import type {
   CheatId,
+  DailyRunState,
   DeckId,
   HandRank,
   Material,
@@ -32,6 +35,8 @@ export interface Settings {
   shake: boolean;
   integerScale: boolean;
   speed: 1 | 2 | 4;
+  /** Offer to turn a phone that is held upright. False once dismissed. */
+  rotateHint: boolean;
 }
 
 export interface Profile {
@@ -46,6 +51,8 @@ export interface Profile {
   /** Stakes beaten with each deck. */
   cleared: Record<DeckId, StakeId[]>;
   meta: MetaProfile;
+  onboardingDone: boolean;
+  daily: DailyRunState;
 }
 
 const RUN_KEY = 'crooked-pips.run';
@@ -60,6 +67,7 @@ export const defaultSettings = (reducedMotion = false): Settings => ({
   shake: !reducedMotion,
   integerScale: true,
   speed: 1,
+  rotateHint: true,
 });
 
 export const defaultProfile = (): Profile => ({
@@ -71,8 +79,10 @@ export const defaultProfile = (): Profile => ({
   bestRound: 0,
   bestScore: 0,
   bestRank: null,
-  cleared: { street_hustler: [], heavy_metal: [], glass_cannon: [], house_cursed: [] },
+  cleared: Object.fromEntries(DECK_ORDER.map((deck) => [deck, []])) as unknown as Record<DeckId, StakeId[]>,
   meta: defaultMeta(),
+  onboardingDone: false,
+  daily: defaultDaily(),
 });
 
 const known = <T extends string>(value: unknown, all: readonly T[]): T[] =>
@@ -83,6 +93,32 @@ const unit = (value: unknown, fallback: number): number =>
   typeof value === 'number' && value >= 0 && value <= 1 ? value : fallback;
 const flag = (value: unknown, fallback: boolean): boolean =>
   typeof value === 'boolean' ? value : fallback;
+
+/** Turns a stored or imported profile object into a safe, normalised profile. Never throws or mutates input. */
+export function parseProfile(raw: Record<string, unknown>): Profile {
+  const base = defaultProfile();
+  const cleared = (typeof raw.cleared === 'object' && raw.cleared !== null
+    ? raw.cleared
+    : {}) as Record<string, unknown>;
+  for (const deck of DECK_ORDER) base.cleared[deck] = known(cleared[deck], STAKE_ORDER);
+  const runs = count(raw.runs);
+  const relics = known(raw.relics, RELIC_ORDER);
+  return {
+    ...base,
+    dice: known(['ivory', ...known(raw.dice, MATERIAL_ORDER)], MATERIAL_ORDER),
+    relics,
+    cheats: known(raw.cheats, CHEAT_ORDER),
+    runs,
+    wins: count(raw.wins),
+    bestRound: count(raw.bestRound),
+    bestScore: count(raw.bestScore),
+    bestRank: HAND_ORDER.find((rank) => rank === raw.bestRank) ?? null,
+    meta: parseMeta(raw.meta),
+    // Version 2 did not know. A deck brings one relic at most, so two mean a visit to the shop.
+    onboardingDone: flag(raw.onboardingDone, runs > 0 || relics.length > 1),
+    daily: parseDaily(raw.daily),
+  };
+}
 
 /** Persists the run, settings and codex. Storage may be missing or full; play goes on regardless. */
 export class SaveStore {
@@ -117,6 +153,7 @@ export class SaveStore {
       shake: flag(raw.shake, base.shake),
       integerScale: flag(raw.integerScale, base.integerScale),
       speed: raw.speed === 2 || raw.speed === 4 ? raw.speed : 1,
+      rotateHint: flag(raw.rotateHint, base.rotateHint),
     };
   }
 
@@ -125,24 +162,7 @@ export class SaveStore {
   }
 
   loadProfile(): Profile {
-    const base = defaultProfile();
-    const raw = this.readObject(PROFILE_KEY);
-    const cleared = (typeof raw.cleared === 'object' && raw.cleared !== null
-      ? raw.cleared
-      : {}) as Record<string, unknown>;
-    for (const deck of DECK_ORDER) base.cleared[deck] = known(cleared[deck], STAKE_ORDER);
-    return {
-      ...base,
-      dice: known(['ivory', ...known(raw.dice, MATERIAL_ORDER)], MATERIAL_ORDER),
-      relics: known(raw.relics, RELIC_ORDER),
-      cheats: known(raw.cheats, CHEAT_ORDER),
-      runs: count(raw.runs),
-      wins: count(raw.wins),
-      bestRound: count(raw.bestRound),
-      bestScore: count(raw.bestScore),
-      bestRank: typeof raw.bestRank === 'string' ? (raw.bestRank as HandRank) : null,
-      meta: parseMeta(raw.meta),
-    };
+    return parseProfile(this.readObject(PROFILE_KEY));
   }
 
   saveProfile(profile: Profile): void {
@@ -210,4 +230,5 @@ export function recordResult(profile: Profile, run: RunState): void {
     profile.bestRank = run.stats.bestRank;
   }
   if (won) addNew(profile.cleared[run.deck], [run.stake]);
+  profile.daily = recordDaily(profile.daily, run);
 }

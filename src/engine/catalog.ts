@@ -1,26 +1,27 @@
 import type {
   AuditKind,
-  BossId,
+  BossRuleId,
   CheatId,
   DeckId,
   Edition,
   Face,
+  FeatId,
   HandRank,
   Material,
   RelicId,
   SkipTagId,
   StakeId,
 } from '../types';
-import { endlessBoss, endlessGoal } from './endless';
+import { endlessGoal, isEndlessBossRound } from './endless';
 
 /**
  * Text uses ^-codes for colour: ^y gold, ^g mint, ^r red, ^b blue, ^v violet, ^0 default.
  * The renderer owns what those codes mean; the engine only stores strings.
  */
 
+/** Most decks. See `handsPerRound` for the hands a deck really gets. */
 export const HANDS_PER_ROUND = 4;
 export const REROLLS_PER_HAND = 3;
-export const BAG_SIZE = 5;
 export const MAX_DICE = 7;
 export const MAX_RELICS = 5;
 export const MAX_CHEATS = 4;
@@ -45,6 +46,8 @@ export const GLASS_CRACK_SHATTER_ODDS = 0.5;
 
 export interface HandDef {
   name: string;
+  /** For the table, longest first, when a high level or a big combo leaves no room for the whole name. */
+  shortNames?: readonly string[];
   pips: number;
   mult: number;
   hint: string;
@@ -98,6 +101,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   three_kind: {
     name: 'Three of a Kind',
+    shortNames: ['3 of a Kind', '3 Alike'],
     pips: 60,
     mult: 2.5,
     hint: '3 alike',
@@ -107,6 +111,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   small_straight: {
     name: 'Small Straight',
+    shortNames: ['S.Straight'],
     pips: 80,
     mult: 3,
     hint: '4 in a row',
@@ -116,6 +121,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   full_house: {
     name: 'Full House',
+    shortNames: ['F.House'],
     pips: 100,
     mult: 3.5,
     hint: '3 + 2 alike',
@@ -125,6 +131,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   large_straight: {
     name: 'Large Straight',
+    shortNames: ['L.Straight'],
     pips: 130,
     mult: 4,
     hint: '5 in a row',
@@ -134,6 +141,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   four_kind: {
     name: 'Four of a Kind',
+    shortNames: ['4 of a Kind', '4 Alike'],
     pips: 160,
     mult: 4.5,
     hint: '4 alike',
@@ -143,6 +151,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   five_kind: {
     name: 'Crooked Flush',
+    shortNames: ['C.Flush'],
     pips: 240,
     mult: 6,
     hint: '5 alike',
@@ -152,6 +161,7 @@ export const HANDS: Record<HandRank, HandDef> = {
   },
   house_break: {
     name: 'House Break',
+    shortNames: ['H.Break'],
     pips: 400,
     mult: 8,
     hint: '6 alike or 3 specials',
@@ -555,13 +565,24 @@ export interface DeckDef {
   gold: number;
   relics: readonly RelicId[];
   cheats: readonly CheatId[];
+  hands: number;
+  goalMult: number;
+  /** Forge actions that cost nothing, per shop visit. */
+  freeForges: number;
+  /** Any one of these feats opens the deck. Null when it is open from the start. */
+  unlock: { feats: readonly FeatId[]; text: string } | null;
 }
+
+const PLAIN = { hands: HANDS_PER_ROUND, goalMult: 1, freeForges: 0, unlock: null } as const;
 
 export const DECK_ORDER: readonly DeckId[] = [
   'street_hustler',
   'heavy_metal',
   'glass_cannon',
   'house_cursed',
+  'the_forger',
+  'six_shooter',
+  'high_roller',
 ];
 
 export const DECKS: Record<DeckId, DeckDef> = {
@@ -570,9 +591,10 @@ export const DECKS: Record<DeckId, DeckDef> = {
     short: 'Hustler',
     text: 'Clean dice, deep pockets and a vial up the sleeve.',
     dice: ['ivory', 'ivory', 'ivory', 'ivory', 'ivory'],
-    gold: 6,
+    gold: 10,
     relics: [],
     cheats: ['mercury_vial'],
+    ...PLAIN,
   },
   heavy_metal: {
     name: 'Heavy Metal',
@@ -582,6 +604,7 @@ export const DECKS: Record<DeckId, DeckDef> = {
     gold: 4,
     relics: ['padlock'],
     cheats: [],
+    ...PLAIN,
   },
   glass_cannon: {
     name: 'Glass Cannon',
@@ -591,17 +614,60 @@ export const DECKS: Record<DeckId, DeckDef> = {
     gold: 5,
     relics: ['clover'],
     cheats: [],
+    ...PLAIN,
   },
   house_cursed: {
     name: 'House Cursed',
     short: 'Cursed',
-    text: 'Skulls pay you. The House hates that.',
+    text: 'A Cursed die and two Cheats. Goals are 15% higher.',
     dice: ['ivory', 'ivory', 'ivory', 'gold', 'cursed'],
     gold: 4,
-    relics: ['skull_token'],
-    cheats: ['paradox_chip'],
+    relics: [],
+    cheats: ['paradox_chip', 'mercury_vial'],
+    ...PLAIN,
+    goalMult: 1.15,
+  },
+  the_forger: {
+    name: 'The Forger',
+    short: 'Forger',
+    text: 'Flat broke, but one Forge job per shop is free.',
+    dice: ['ivory', 'ivory', 'ivory', 'ivory', 'ivory'],
+    gold: 0,
+    relics: [],
+    cheats: [],
+    ...PLAIN,
+    freeForges: 1,
+    unlock: { feats: ['four_faces'], text: 'Sculpt 4 identical faces on one die.' },
+  },
+  six_shooter: {
+    name: 'Six-Shooter',
+    short: 'Shooter',
+    text: 'Six dice in every hand, but only 3 hands a round.',
+    dice: ['ivory', 'ivory', 'ivory', 'ivory', 'ivory', 'ivory'],
+    gold: 6,
+    relics: [],
+    cheats: [],
+    ...PLAIN,
+    hands: 3,
+    unlock: { feats: ['win_mint', 'win_gold', 'win_cursed'], text: 'Win a run on Mint Stake or higher.' },
+  },
+  high_roller: {
+    name: 'High Roller',
+    short: 'Roller',
+    text: 'Rich from the start. Every goal is 20% higher.',
+    dice: ['ivory', 'ivory', 'ivory', 'ivory', 'ivory'],
+    gold: 20,
+    relics: ['tax_haven'],
+    cheats: [],
+    ...PLAIN,
+    goalMult: 1.2,
+    unlock: { feats: ['high_roller'], text: 'Hold $40 in a run.' },
   },
 };
+
+export const handsPerRound = (deck: DeckId): number => DECKS[deck].hands;
+/** Dice the bag holds: a shattered one can be replaced up to here. */
+export const bagSize = (deck: DeckId): number => DECKS[deck].dice.length;
 
 export interface StakeDef {
   name: string;
@@ -664,32 +730,77 @@ export const STAKES: Record<StakeId, StakeDef> = {
 export interface RoundDef {
   goal: number;
   act: 1 | 2 | 3 | 4;
-  boss: BossId | null;
+  /** Which rule it plays by is up to the run: see `bossFor` in bosses.ts. */
+  boss: boolean;
 }
 
 export const ROUNDS: readonly RoundDef[] = [
-  { goal: 300, act: 1, boss: null },
-  { goal: 650, act: 1, boss: null },
-  { goal: 1200, act: 2, boss: null },
-  { goal: 2200, act: 2, boss: 'loaded_house' },
-  { goal: 3800, act: 2, boss: null },
-  { goal: 6500, act: 3, boss: null },
-  { goal: 11000, act: 3, boss: null },
-  { goal: 18000, act: 4, boss: 'the_house' },
+  { goal: 300, act: 1, boss: false },
+  { goal: 650, act: 1, boss: false },
+  { goal: 1200, act: 2, boss: false },
+  { goal: 2200, act: 2, boss: true },
+  { goal: 3800, act: 2, boss: false },
+  { goal: 6500, act: 3, boss: true },
+  { goal: 11000, act: 3, boss: false },
+  { goal: 18000, act: 4, boss: true },
 ];
 
-export const BOSSES: Record<BossId, { name: string; text: string }> = {
-  loaded_house: {
+export const BOSS_ORDER: readonly BossRuleId[] = [
+  'boss_loaded_house',
+  'boss_tax_collector',
+  'boss_croupier_curse',
+  'boss_even_ban',
+  'boss_odd_ban',
+  'boss_cold_start',
+  'boss_short_leash',
+  'boss_hot_table',
+  'boss_silenced_high',
+  'boss_no_repeats',
+];
+
+export const BOSS_REROLL_HEAT = 15;
+export const NO_REPEATS_MULT = 0.5;
+
+export const BOSSES: Record<BossRuleId, { name: string; text: string }> = {
+  boss_loaded_house: {
     name: 'Loaded House',
-    text: 'One die is jammed on a low face every hand.',
+    text: 'The first roll of every hand jams one die on a low face.',
   },
-  tax_collector: {
+  boss_tax_collector: {
     name: 'Tax Collector',
     text: 'After the first reroll each hand, rerolls cost $1.',
   },
-  the_house: {
-    name: 'The House',
+  boss_croupier_curse: {
+    name: 'Skull Curse',
     text: 'Each hand curses a die. Its Skull hurts and joins no hand.',
+  },
+  boss_even_ban: {
+    name: 'Even Ban',
+    text: 'Faces 2, 4 and 6 add no Pips. They still make hands.',
+  },
+  boss_odd_ban: {
+    name: 'Odd Ban',
+    text: 'Faces 1, 3 and 5 add no Pips. They still make hands.',
+  },
+  boss_cold_start: {
+    name: 'Cold Start',
+    text: 'Relics do not trigger on the first hand.',
+  },
+  boss_short_leash: {
+    name: 'Short Leash',
+    text: 'One less reroll per hand, but never fewer than one.',
+  },
+  boss_hot_table: {
+    name: 'Hot Table',
+    text: 'Every reroll adds 15% Heat.',
+  },
+  boss_silenced_high: {
+    name: 'Silenced High',
+    text: 'Your highest numbered die makes hands but does not score.',
+  },
+  boss_no_repeats: {
+    name: 'No Repeats',
+    text: 'A hand you already played this round gets half its Mult.',
   },
 };
 
@@ -699,11 +810,11 @@ export function roundDef(round: number): RoundDef {
   }
   const def = ROUNDS[round - 1];
   if (def) return def;
-  return { goal: endlessGoal(round), act: 4, boss: endlessBoss(round) };
+  return { goal: endlessGoal(round), act: 4, boss: isEndlessBossRound(round) };
 }
 
-export function goalFor(round: number, stake: StakeId): number {
-  return Math.round(roundDef(round).goal * STAKES[stake].goalMult);
+export function goalFor(round: number, stake: StakeId, deck: DeckId = 'street_hustler'): number {
+  return Math.round(roundDef(round).goal * STAKES[stake].goalMult * DECKS[deck].goalMult);
 }
 
 /** Every special face counts as a 6. Only the ivory Star is also wild. */

@@ -1,14 +1,15 @@
 import { drawIdleAnim } from '../assets/spriteAnim';
-import { CHEATS, EDITIONS, MATERIALS, MAX_CHEATS, RELICS, pipValue } from '../engine/catalog';
+import { AUDITS, CHEATS, EDITIONS, MATERIALS, MAX_CHEATS, RELICS, pipValue } from '../engine/catalog';
 import { FACE_SLOTS, faceMaterial, isModifiedFace, slotMaterial } from '../engine/dice';
 import { maxRelics, relicCurrent } from '../engine/relics';
+import { relicsAsleep } from '../engine/runMachine';
 import { skullIsFriendly } from '../engine/scoring';
 import { relicRefund } from '../engine/shop';
 import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { C } from '../render/palette';
 import type { Tooltip } from '../render/tooltipRenderer';
 import type { Rect } from '../render/tooltipRenderer';
-import type { Response, Ui } from '../render/ui';
+import { DRIFT_PIXEL_MS, type Response, type Ui } from '../render/ui';
 import type {
   CheatId,
   Die,
@@ -23,6 +24,7 @@ import type {
   SkipTagId,
 } from '../types';
 import type { Game } from './game';
+import { hintRoom } from './hints';
 
 export type Tile =
   | 'bg_navy_diamond_tile'
@@ -40,7 +42,7 @@ export const ACT_TILES: Record<1 | 2 | 3 | 4, Tile> = {
 /** Slowly drifting 32x32 table pattern. */
 export function drawBackground(ui: Ui, tile: Tile): void {
   const image = ui.assets.sprite(tile);
-  const offset = Math.floor(ui.time / 160) % 32;
+  const offset = Math.floor(ui.drift / DRIFT_PIXEL_MS) % 32;
   for (let y = -offset; y < VIEW_H; y += 32) {
     for (let x = -offset; x < VIEW_W; x += 32) ui.g.drawImage(image, x, y);
   }
@@ -87,6 +89,12 @@ export function drawCheat(ui: Ui, id: CheatId, x: number, y: number): void {
 export const editionText = (edition: Edition): string =>
   `^g${EDITIONS[edition].name}:^0 ${EDITIONS[edition].text}`;
 
+/** Cold Start keeps the relics on the table out of the first hand. */
+const dozing = (run: RunState): boolean => run.phase === 'playing' && relicsAsleep(run);
+
+/** The relics that count on the hand on the table. */
+export const awakeRelics = (run: RunState): readonly RelicInstance[] => (dozing(run) ? [] : run.relics);
+
 /** Pass `owned` and `run` for a relic in the tray, to show what it is worth right now. */
 export function relicTip(
   relic: { id: RelicId; edition: Edition | null },
@@ -98,6 +106,7 @@ export function relicTip(
   const current = owned && run ? relicCurrent(owned, { gold: run.gold, heat: run.heat.value }) : null;
   if (current) lines.push(`^yCURRENT: ${current.toUpperCase()}^0`);
   if (relic.edition) lines.push(editionText(relic.edition));
+  if (run && dozing(run)) lines.push('^bAsleep:^0 wakes for the second hand.');
   if (owned?.confiscated) lines.push('^rConfiscated^0 until the round ends.');
   return { anchor, title: RELICS[relic.id].name, body: lines.join('\n'), tag };
 }
@@ -115,6 +124,7 @@ export function materialText(material: Material): string {
   return `${def.text}\n^y${def.specialName}:^0 ${def.specialText}`;
 }
 
+/** `relics` are the ones at work: under Cold Start a Skull Token does not help on the first hand. */
 export function dieTip(die: Die, relics: readonly RelicInstance[], anchor: Rect): Tooltip {
   const material = faceMaterial(die);
   const def = MATERIALS[material];
@@ -122,7 +132,7 @@ export function dieTip(die: Die, relics: readonly RelicInstance[], anchor: Rect)
   const lines = [special ? `^y${def.specialName}:^0 ${def.specialText}` : def.text];
   if (material === 'cursed' && special && skullIsFriendly(die, relics)) {
     lines[0] = '^ySkull:^0 ^b+50 Pips^0 and ^r×2 Mult^0.';
-  }
+  } else if (die.hexedFrom && !special) lines[0] = 'Its Skull hurts. High faces add no Mult.';
   if (die.hexedFrom) lines.push(`^vCursed this hand.^0 Really ${MATERIALS[die.hexedFrom.material].name}.`);
   if (die.jammed) lines.push('^rJammed:^0 cannot be unlocked this hand.');
   if (die.clamped) lines.push('^bClamped:^0 pips count double.');
@@ -247,6 +257,8 @@ const SLOT_PITCH = 28;
 /** The relic slots plus the popup for reordering and, in the shop, selling. */
 export class RelicTray {
   selected: number | null = null;
+  /** The slot the popup opened under. It stays there while the relic moves, so no button slips under a second tap. */
+  private popupSlot = 0;
   private readonly pulses = new Map<number, number>();
   /** Where each relic is drawn, so it slides to its slot instead of jumping. */
   private readonly drawnX = new Map<number, number>();
@@ -262,7 +274,7 @@ export class RelicTray {
   /** Where a slot is. Smuggled relics add slots, which then move closer together to fit. */
   slotRect(slot: number): Rect {
     const room = Math.floor((TRAY_RIGHT - TRAY_LEFT - 24) / Math.max(1, this.slots - 1));
-    return { x: TRAY_LEFT + slot * Math.min(SLOT_PITCH, room), y: 9, w: 24, h: 24 };
+    return { x: TRAY_LEFT + slot * Math.min(SLOT_PITCH, room), y: 9 + hintRoom(this.game), w: 24, h: 24 };
   }
 
   pulse(uid: number): void {
@@ -274,7 +286,7 @@ export class RelicTray {
     const { relics } = run;
     this.slots = maxRelics(relics);
     const from = interactive ? relics.findIndex((_, slot) => ui.drag(`relic${slot}`) !== null) : -1;
-    const to = from < 0 ? -1 : this.slotUnder(ui.input.x, relics.length);
+    const to = from < 0 ? -1 : this.slotUnder(ui.pointer.x, relics.length);
     if (from < 0) this.lastTarget = null;
     else if (to !== this.lastTarget) {
       if (this.lastTarget !== null) this.game.audio.play('hover');
@@ -282,6 +294,7 @@ export class RelicTray {
     }
     const ease = 0.5 ** ((ui.time - this.drawnAt) / 45);
     this.drawnAt = ui.time;
+    const asleep = dozing(run);
 
     for (let slot = 0; slot < this.slots; slot++) {
       const rect = this.slotRect(slot);
@@ -314,23 +327,46 @@ export class RelicTray {
       const lit = since < 320 || r.hot || this.selected === slot;
       const x = Math.round(drawn);
       if (from < 0) ui.sprite(lit ? 'panel_slot_active' : 'panel_slot_empty', x, rect.y - lift);
-      this.drawHeld(relic, x, rect.y - lift);
+      this.drawHeld(relic, x, rect.y - lift, asleep);
       ui.tip(r, relicTip(relic, rect, { owned: relic, run }));
-      if (r.clicked) this.selected = slot;
+      if (r.clicked) {
+        this.selected = this.popupSlot = slot;
+        // There is no pointer to go on with: start on something in the pop-up.
+        if (ui.pad) ui.focusId = this.sellable ? 'relic-sell' : slot === 0 ? 'relic-right' : 'relic-left';
+      }
     });
 
     const held = relics[from];
-    if (!held) return null;
-    const x = Math.round(ui.input.x - 12);
-    const y = Math.round(Math.max(3, Math.min(11, ui.input.y - 14)));
-    this.drawHeld(held, x, y);
+    if (!held) return interactive && from < 0 ? this.padMove(ui, relics.length) : null;
+    const x = Math.round(ui.pointer.x - 12);
+    const y = Math.round(Math.max(3, Math.min(11, ui.pointer.y - 14)));
+    this.drawHeld(held, x, y, asleep);
     this.drawnX.set(held.uid, x);
     return ui.drag(`relic${from}`) === 'dropped' && to !== from ? { type: 'move', slot: from, to } : null;
   }
 
-  private drawHeld(relic: RelicInstance, x: number, y: number): void {
-    if (relic.confiscated) this.game.ui.sprite('panel_slot_locked', x, y);
-    else drawRelic(this.game, relic.id, relic.edition, x, y);
+  /** LB and RB carry the relic in the pop-up, or the one the gamepad stands on, one place along. */
+  private padMove(ui: Ui, count: number): RelicAction | null {
+    if (!ui.pad) return null;
+    const focused = /^relic(\d+)$/.exec(ui.focusId ?? '');
+    const slot = this.selected ?? (focused ? Number(focused[1]) : null);
+    if (slot === null) return null;
+    const dir = ui.input.takePad('[') ? -1 : ui.input.takePad(']') ? 1 : 0;
+    const to = slot + dir;
+    if (dir === 0 || to < 0 || to >= count) return null;
+    if (this.selected !== null) this.selected = to;
+    else ui.focusId = `relic${to}`;
+    return { type: 'move', slot, to };
+  }
+
+  private drawHeld(relic: RelicInstance, x: number, y: number, asleep: boolean): void {
+    const { ui, editions } = this.game;
+    if (relic.confiscated) ui.sprite('panel_slot_locked', x, y);
+    if (asleep) {
+      // Still, not playing its idle.
+      editions.relic(ui.g, relic.id, relic.edition, x, y, 0);
+      ui.dimRect(x, y, 24, 24);
+    } else drawRelic(this.game, relic.id, relic.edition, x, y);
   }
 
   /** The filled slot closest to `x`. */
@@ -351,14 +387,14 @@ export class RelicTray {
     }
     let action: RelicAction | null = null;
     ui.modal(() => {
-      if (ui.region('relic-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
-        this.selected = null;
-      }
-      const rect = this.slotRect(slot);
+      const rect = this.slotRect(this.popupSlot);
       const w = this.sellable ? 100 : 42;
       const x = Math.max(89, Math.min(VIEW_W - 4 - w, rect.x + 12 - w / 2));
       const y = rect.y + 26;
-      ui.panel('panel_highlight_9s', x, y, w, 26);
+      if (ui.popup('relic', { x, y, w, h: 26 })) {
+        this.selected = null;
+        return;
+      }
       const left = ui.region('relic-left', { x: x + 6, y: y + 6, w: 14, h: 14 }, { disabled: slot === 0 });
       const right = ui.region(
         'relic-right',
@@ -393,7 +429,13 @@ export function drawCheatDock(
   cheats: readonly CheatId[],
   x: number,
   y: number,
-  options: { active: number | null; interactive: boolean; usable?: (id: CheatId) => boolean },
+  options: {
+    active: number | null;
+    interactive: boolean;
+    usable?: (id: CheatId) => boolean;
+    /** Watched Hands: the cheats stay in sight behind red frames. */
+    locked?: boolean;
+  },
 ): (Response & { slot: number }) | null {
   ui.panel('panel_dark_9s', x, y, 128, 32);
   let clicked: (Response & { slot: number }) | null = null;
@@ -401,7 +443,7 @@ export function drawCheatDock(
     const rect = { x: x + 7 + slot * 30, y: y + 4, w: 24, h: 24 };
     const id = cheats[slot];
     if (!id) {
-      ui.sprite('panel_slot_empty', rect.x, rect.y);
+      ui.sprite(options.locked ? 'panel_slot_locked' : 'panel_slot_empty', rect.x, rect.y);
       const empty = ui.region(`cheat${slot}`, rect, { disabled: true, nav: false });
       ui.tip(empty, {
         anchor: rect,
@@ -415,9 +457,12 @@ export function drawCheatDock(
     const r = ui.region(`cheat${slot}`, rect, { disabled: !options.interactive || !usable });
     const active = options.active === slot;
     const lift = active ? 2 : r.hot && usable ? 1 : 0;
-    ui.sprite(active || (r.hot && usable) ? 'panel_slot_active' : 'panel_slot_empty', rect.x, rect.y - lift);
+    const frame = active || (r.hot && usable) ? 'panel_slot_active' : 'panel_slot_empty';
+    ui.sprite(options.locked ? 'panel_slot_locked' : frame, rect.x, rect.y - lift);
     drawCheat(ui, id, rect.x, rect.y - lift);
-    ui.tip(r, cheatTip(id, rect));
+    const tip = cheatTip(id, rect);
+    if (options.locked) tip.body += `\n^r${AUDITS.watched_hands.name}:^0 ${AUDITS.watched_hands.text}`;
+    ui.tip(r, tip);
     if (r.clicked) clicked = { ...r, slot };
   }
   return clicked;

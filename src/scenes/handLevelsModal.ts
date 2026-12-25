@@ -1,6 +1,5 @@
 import { HANDS, HAND_ORDER, handBase } from '../engine/catalog';
 import { formatMult } from '../engine/scoring';
-import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -9,6 +8,8 @@ import type { Game } from './game';
 import type { Overlay } from './sceneManager';
 
 const DESCENDING: readonly HandRank[] = [...HAND_ORDER].reverse();
+/** Space between a hand's name and its level on the table. */
+export const LABEL_GAP = 5;
 
 /** Formats the bottom hint and next-level delta for a hand row, fitting within maxChars. */
 export function handNextLine(rank: HandRank, maxWidth: number, measure: (s: string) => number): string {
@@ -19,8 +20,26 @@ export function handNextLine(rank: HandRank, maxWidth: number, measure: (s: stri
   return `${def.hint.toUpperCase()}. NEXT: ${delta}`;
 }
 
+/** What the table says left of a hand's numbers. Growing numbers shorten the name, then drop the level, then the name: never the other way. */
+export function handLabel(
+  rank: HandRank,
+  level: number,
+  room: number,
+  measure: (s: string) => number,
+): { name: string; tag: string } {
+  const { name, shortNames = [] } = HANDS[rank];
+  const names = [name, ...shortNames];
+  const tag = `LV.${level}`;
+  const tagged = names.find((n) => measure(n) + LABEL_GAP + measure(tag) <= room);
+  if (tagged) return { name: tagged, tag };
+  // By now the shortest name was in use: a longer one again would look like a flicker.
+  const last = names.at(-1)!;
+  return { name: measure(last) <= room ? last : '', tag: '' };
+}
+
 /** The hand table, strongest first: level, upgraded base and times played. */
 export class HandLevelsOverlay implements Overlay {
+  readonly focus = 'hands-done';
   private selected: HandRank;
 
   constructor(
@@ -29,7 +48,6 @@ export class HandLevelsOverlay implements Overlay {
     private readonly current: HandRank | null = null,
   ) {
     this.selected = current ?? DESCENDING[0]!;
-    game.ui.focusId = 'hands-done';
   }
 
   back(): void {
@@ -41,12 +59,10 @@ export class HandLevelsOverlay implements Overlay {
       this.back();
       return;
     }
-    if (ui.region('hands-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
+    if (ui.popup('hands', { x: 14, y: 8, w: 292, h: 164 })) {
       this.back();
       return;
     }
-    ui.region('hands-panel', { x: 14, y: 8, w: 292, h: 164 }, { disabled: true, nav: false });
-    ui.panel('panel_highlight_9s', 14, 8, 292, 164);
     ui.text('HAND RANKS', 160, 12, { color: C.goldHi, align: 'center' });
 
     ui.text('HAND', 22, 21, { color: C.slate300 });

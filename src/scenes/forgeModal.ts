@@ -1,7 +1,6 @@
 import { EDITIONS, MATERIALS, MATERIAL_ORDER } from '../engine/catalog';
 import { FACE_SLOTS, faceMaterial, isModifiedFace } from '../engine/dice';
 import { FORGE_COST, MAX_WEIGHTED_FACES, applyForge, faceOdds, forgeBlocker } from '../engine/diceForge';
-import { VIEW_H, VIEW_W } from '../render/canvasHost';
 import { formatCompact } from '../render/numberFormat';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
@@ -73,6 +72,7 @@ export function forgeNextHint(
 
 /** Sculpts one die at a time: carve, clone, stamp or weight a side of its net. */
 export class ForgeOverlay implements Overlay {
+  readonly focus = 'tool-carve';
   private selectedDieId: number | null;
   private tool: ForgeKind = 'carve';
   private slot: FaceSlot | null = null;
@@ -95,7 +95,6 @@ export class ForgeOverlay implements Overlay {
       run.dice[0] ??
       null;
     this.selectedDieId = initial?.id ?? null;
-    game.ui.focusId = 'tool-carve';
   }
 
   back(): void {
@@ -103,7 +102,7 @@ export class ForgeOverlay implements Overlay {
       this.game.scenes.close();
       return;
     }
-    if (this.game.input.cancelled && this.hasChoice()) {
+    if (this.hasChoice()) {
       this.clearChoice();
       return;
     }
@@ -122,10 +121,10 @@ export class ForgeOverlay implements Overlay {
 
     ui.panel('panel_highlight_9s', 14, 8, 292, 164);
     ui.text('FORGE', 22, 14, { color: C.goldHi });
-    const counter = isFree
-      ? `${run.forge!.free} FREE`
-      : `$${run.gold > 9999 ? formatCompact(run.gold) : run.gold}`;
-    ui.text(counter, 298, 14, { color: isFree ? C.mintHi : C.goldHi, align: 'right' });
+    const free = isFree ? `^g${run.forge!.free} FREE^0` : '';
+    // Gold counts again after the free jobs, but there is nothing to pay for on the stage.
+    const gold = isFreeStage ? '' : `$${run.gold > 9999 ? formatCompact(run.gold) : run.gold}`;
+    ui.text([free, gold].filter(Boolean).join(' · '), 298, 14, { color: C.goldHi, align: 'right' });
 
     const die = this.resolveDie(run);
     this.drawDieSelector(ui, run, die);
@@ -293,13 +292,13 @@ export class ForgeOverlay implements Overlay {
     const applyLabel = isFree ? 'APPLY FREE' : `APPLY $${cost}`;
     const canApply = op !== null && blocker === null && this.autoCloseAt === null;
     if (ui.button('forge-apply', applyLabel, 146, 146, 86, 'mint', { disabled: !canApply }).clicked && op) {
-      const wasFree = isFree;
       if (this.host.act({ type: 'FORGE', op })) {
         this.game.audio.play('forge');
         const target = op.kind === 'clone' ? op.to : op.slot;
         this.flash = { slot: target, until: ui.time + 300 };
         this.clearChoice();
-        if (wasFree && this.host.run().forge === null) {
+        // In the shop the Forge stays open: from here on it takes gold.
+        if (isFreeStage && this.host.run().forge === null) {
           this.autoCloseAt = ui.time + 550;
         }
       }
@@ -360,6 +359,7 @@ export class ForgeOverlay implements Overlay {
 
 /** Read-only look at every die in the bag: its net and the live odds of each side. */
 export class BagOverlay implements Overlay {
+  readonly focus = 'bag-done';
   private index: number;
 
   constructor(
@@ -369,7 +369,6 @@ export class BagOverlay implements Overlay {
   ) {
     const found = dieId !== null ? run.dice.findIndex((d) => d.id === dieId) : -1;
     this.index = found >= 0 ? found : 0;
-    game.ui.focusId = 'bag-done';
   }
 
   back(): void {
@@ -381,12 +380,10 @@ export class BagOverlay implements Overlay {
       this.back();
       return;
     }
-    if (ui.region('bag-dismiss', { x: 0, y: 0, w: VIEW_W, h: VIEW_H }, { nav: false }).clicked) {
+    if (ui.popup('bag', { x: 14, y: 8, w: 292, h: 164 })) {
       this.back();
       return;
     }
-    ui.region('bag-panel', { x: 14, y: 8, w: 292, h: 164 }, { disabled: true, nav: false });
-    ui.panel('panel_highlight_9s', 14, 8, 292, 164);
     ui.text('BAG', 22, 14, { color: C.goldHi });
 
     const dice = this.run.dice;
@@ -474,19 +471,21 @@ export class BagOverlay implements Overlay {
 
     ui.rule(x, y, maxW, C.slate500);
     y += 4;
-    ui.text('ODDS', x, y, { color: C.slate300 });
-    y += 10;
 
     const summary = summarizeOdds(die, this.run.relics);
+    const bottom = y + Math.ceil(summary.length / 2) * 10;
+    // A die with every kind of note needs this line for its odds.
+    if (bottom + 10 <= 146) {
+      ui.text('ODDS', x, y, { color: C.slate300 });
+      y += 10;
+    }
     const colW = 74;
     summary.forEach((row, i) => {
       const col = i % 2;
       const rowIdx = Math.floor(i / 2);
       const rx = x + col * colW;
       const ry = y + rowIdx * 10;
-      if (ry <= 136) {
-        ui.text(`${row.label}: ${row.pct}%`, rx, ry, { color: C.bone100 });
-      }
+      ui.text(`${row.label}: ${row.pct}%`, rx, ry, { color: C.bone100 });
     });
   }
 }

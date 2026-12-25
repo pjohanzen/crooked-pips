@@ -1,7 +1,8 @@
+import { bossIndex } from '../src/engine/bosses';
 import { FACE_SLOTS, createDie } from '../src/engine/dice';
 import { createRelic } from '../src/engine/relics';
 import { createRun } from '../src/engine/runMachine';
-import type { Die, Edition, Face, Material, RelicId, RelicInstance, RunState } from '../src/types';
+import type { BossRuleId, Die, Edition, Face, Material, RelicId, RelicInstance, RunState } from '../src/types';
 
 const SPECIAL: Record<string, Face> = { S: 'special' };
 
@@ -43,6 +44,15 @@ export function run(patch: Partial<RunState> = {}): RunState {
     stage: null,
     ...patch,
   };
+}
+
+/** The same run with this rule for the boss of `round`. The rules it displaces swap places. */
+export function withBoss(state: RunState, rule: BossRuleId, round = state.round): RunState {
+  const bossOrder = [...state.bossOrder];
+  const at = bossIndex(round) % bossOrder.length;
+  bossOrder[bossOrder.indexOf(rule)] = bossOrder[at]!;
+  bossOrder[at] = rule;
+  return { ...state, bossOrder };
 }
 
 /** A run that has already made its opening roll with exactly these dice. */

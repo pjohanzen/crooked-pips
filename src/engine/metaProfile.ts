@@ -1,5 +1,5 @@
-import type { FeatId, GameEvent, MetaProfile, RelicId, RunState } from '../types';
-import { RELIC_ORDER } from './catalog';
+import type { DeckId, FeatId, GameEvent, MetaProfile, RelicId, RunState } from '../types';
+import { DECKS, DECK_ORDER, RELIC_ORDER, handsPerRound } from './catalog';
 import { identicalFaces } from './diceForge';
 import { maxRelics } from './relics';
 
@@ -86,6 +86,14 @@ export function unlockedRelics(meta: MetaProfile): RelicId[] {
   return RELIC_ORDER.filter((id) => unlocked.has(id));
 }
 
+/** Decks open from the start, plus those whose feat is done. */
+export function unlockedDecks(meta: MetaProfile): DeckId[] {
+  return DECK_ORDER.filter((id) => {
+    const { unlock } = DECKS[id];
+    return meta.unlockAll || unlock === null || unlock.feats.some((feat) => meta.feats.includes(feat));
+  });
+}
+
 function featMet(id: FeatId, run: RunState, events: readonly GameEvent[]): boolean {
   switch (id) {
     case 'big_hand':
@@ -102,7 +110,7 @@ function featMet(id: FeatId, run: RunState, events: readonly GameEvent[]): boole
       return events.some(
         (e) =>
           (e.type === 'round_cleared' && e.payout.sweep > 0) ||
-          (e.type === 'victory' && run.handsLeft === 3),
+          (e.type === 'victory' && run.handsLeft === handsPerRound(run.deck) - 1),
       );
     case 'win_mint':
       return run.won && run.stake === 'mint';
