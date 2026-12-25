@@ -1,25 +1,48 @@
 # Handoff — Crooked Pips itch.io Launch
 
-- active_lead: Opus 5.5 High. standby_lead: Gemini Neon High.
+- active_lead: Gemini Neon High. standby_lead: Opus 5.5 High.
 - worker_model: DeepSeek V4.1 Flash 1214 High via OpenCode (`opencode-go/deepseek-v4.1-flash`, variant `high`).
-- current_branch: `feat/crooked-pips-itch-launch`.
-- last_green_commit: `c868cc7` (all gates passed on `c868cc7`; this and later commits are docs only).
-- current_cycle: itch-launch complete.
+- current_branch: `main`.
+- canonical_path: `/Users/pjohanzen/Projects/crooked-pips` (migrated off iCloud Documents).
+- last_green_commit: `b473baa` (merged `feat/crooked-pips-itch-launch` into `main`; docs commit follows).
+- github_backup: https://github.com/pjohanzen/crooked-pips (private, origin).
+- current_cycle: itch-launch complete; Cycle 3 independent QA verified on `b473baa`.
 - status: READY_TO_SHIP.
 - locked_decisions:
   - (a) The five Frozen Contracts in [`docs/ITCH_LAUNCH_SWARM_STATE.md`](../docs/ITCH_LAUNCH_SWARM_STATE.md#frozen-contracts).
   - (b) V2.5 constraints from [`docs/V2_5_SPEC.md`](../docs/V2_5_SPEC.md): only existing sprites in `public/assets/crooked_pips/` and colours of `palette/ink_gambler_34.hex` (in `public/assets/crooked_pips/`), no DOM/Canvas/Audio imports in `src/engine/`, TypeScript strict with no `any`, `imageSmoothingEnabled = false`, zero console errors, save compatibility with schemaVersion 2 saves, no backend/multiplayer/Tauri/Steam.
-  - (c) Every heavy command (npm, tsc, vitest, vite, playwright) runs through `bash "/Users/pjohanzen/Documents/stuff/Crooked Pips/.git/heavy.sh" <command>` as a background command, one at a time (8 GB Mac that froze twice).
-  - (d) Never commit `dist/`, `dist-itch/`, `release-kit/` or `universal_multi_agent_orchestration_prompt.md`; never push.
-  - (e) The repository lives in iCloud Documents and iCloud has evicted files twice: `.git/heavy.sh` fetches evicted files first.
+  - (c) Every heavy command (npm, tsc, vitest, vite, playwright) runs through `bash "/Users/pjohanzen/Projects/crooked-pips/.git/heavy.sh" <command>`, one at a time (8 GB Mac that froze twice).
+  - (d) Never commit `dist/`, `dist-itch/`, `release-kit/` or `universal_multi_agent_orchestration_prompt.md`. Pushing `main` to the private `origin` backup is allowed; release artifacts stay gitignored and are uploaded manually.
+  - (e) The repository now lives on local disk at `~/Projects/crooked-pips`; `.git/heavy.sh` still downloads any dataless files first as a safeguard.
+- cleanup_and_migration:
+  - 25 clean/merged worktrees and 25 merged branches removed.
+  - 12 dirty/unmerged historical worktrees preserved in the old Documents repo.
+  - 217 Crooked Pips `/private/tmp` artifacts removed.
+  - `~/Projects/crooked-pips` has a single clean worktree.
+- qa_cycle_3:
+  - `npm run typecheck` — exit 0.
+  - `npm test` — initial run had a transient 30s timeout in `tests/engine/qaV25Engine.test.ts` fuzz test under parallel load (1 failed / 719 passed); isolated rerun 17/17 passed; full rerun 45 files / 720 tests passed, exit 0.
+  - `npx vitest run --config vitest.browser.config.ts tests/browser/itch.browser.ts` — initial run 13/14 (touch 412x915 iframe key-press timing flake); rerun 14/14 passed, exit 0.
+- artifacts_ready:
+  - `dist-itch/crooked-pips-web.zip` — 254298 bytes.
+  - `release-kit/itch/itch_banner_960x320.png` — 9844 bytes.
+  - `release-kit/itch/itch_cover_630x500.png` — 12427 bytes.
+  - `release-kit/itch/itch_icon_256x256.png` — 2242 bytes.
+  - `release-kit/itch/screenshots/01_main_menu.png` — 18456 bytes.
+  - `release-kit/itch/screenshots/02_active_combo_heat.png` — 20377 bytes.
+  - `release-kit/itch/screenshots/03_broker_shop_forge.png` — 18701 bytes.
+  - `release-kit/itch/screenshots/04_boss_encounter.png` — 20561 bytes.
 - in_flight_or_open_defects:
   - DONE: itch-launch M1 Worker A (web UX, iframe focus, save export/import), merged into `feat/crooked-pips-itch-launch` (`76e887a`, fixes `ed41035`, `fd978a5`, `fdcb140`, `c868cc7`).
   - DONE: Worker B storefront art kit, merged into `feat/crooked-pips-itch-launch` (`170ac7f`, fixes `8129b6f`).
   - DONE: independent QA gate on `c868cc7` — `npm run typecheck`, `npm test` (45 files / 720 tests), `npm run build`, `npm run build:itch`, `npm run build:itch-art`, `npm run capture:itch`, 11 browser suites 376/376, and WebKit 2359 on the final zip passed with zero console errors/failed requests/404s. Logs in `/private/tmp/cp-gate-*.log`.
+  - DONE: cleanup, merge of `feat/crooked-pips-itch-launch` into `main` (`b473baa`), migration to `/Users/pjohanzen/Projects/crooked-pips`, and private GitHub backup at `origin`.
+  - DONE: Cycle 3 independent QA verification on `b473baa` — typecheck exit 0, `npm test` 45/45 files and 720/720 tests exit 0 on rerun, `tests/browser/itch.browser.ts` 14/14 exit 0 on rerun; nested cross-origin iframe itch build confirmed.
   - DONE: `release-kit/` added to `.gitignore` in `8129b6f`.
   - OPEN, low: the pause gear icon (`icon_gear.png`) is a tiny 6x3 pixel mark; new art is not allowed, so it stays.
   - OPEN, low: not tested on real devices, real Safari, Firefox, live itch.io or with a real gamepad; touch and gamepad only emulated.
   - OPEN, low: sound never heard by a person.
-- next_exact_action: User uploads `dist-itch/crooked-pips-web.zip` to itch.io following `docs/ITCH_RELEASE.md` and `docs/ITCH_STORE_COPY.md`, with the art from `release-kit/itch/`. Nothing is pushed: the repository has no remote. Optional next pass only on the user's request.
+- next_exact_action: User points T3 Code at `/Users/pjohanzen/Projects/crooked-pips` as the canonical project, deletes the old `Documents/stuff/` copies once satisfied, then uploads `/Users/pjohanzen/Projects/crooked-pips/dist-itch/crooked-pips-web.zip` and the art in `/Users/pjohanzen/Projects/crooked-pips/release-kit/itch/` to itch.io following `docs/ITCH_RELEASE.md` and `docs/ITCH_STORE_COPY.md`. Optional next pass only on the user's request.
 - handoff_log: `2026-12-25 15:55 +0800 — Gemini Neon High → Opus 5.5 High — the user switched this thread to Opus 5.5 and pasted the bidirectional failover prompt.`
 - handoff_log: `2026-12-25 — Opus 5.5 High — itch-launch gate passed, READY_TO_SHIP`
+- handoff_log: `2026-12-25 21:41 +0800 — Opus 5.5 High → Gemini Neon High — cleanup, merge to main, migration to ~/Projects/crooked-pips, private GitHub backup, and independent QA complete`
