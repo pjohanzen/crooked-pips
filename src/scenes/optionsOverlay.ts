@@ -1,6 +1,9 @@
+import { encodeSave } from '../platform/saveCodec';
 import { C } from '../render/palette';
 import type { Ui } from '../render/ui';
+import { copyText } from './clipboard';
 import type { Game } from './game';
+import { ImportSaveOverlay } from './importSaveOverlay';
 import type { Overlay } from './sceneManager';
 
 type Tab = 'audio' | 'video' | 'game';
@@ -17,6 +20,8 @@ export class OptionsOverlay implements Overlay {
   private tab: Tab = 'audio';
   private testUntil = 0;
   private hintsResetUntil = 0;
+  /** The copy a tap has already made. The click that follows in the next frame reports it. */
+  private copying: Promise<boolean> | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -27,7 +32,7 @@ export class OptionsOverlay implements Overlay {
   draw(ui: Ui): void {
     const { settings, profile } = this.game;
     const before = JSON.stringify(settings);
-    if (ui.popup('options', { x: 67, y: 18, w: 186, h: 152 })) {
+    if (ui.popup('options', { x: 67, y: 16, w: 186, h: 161 })) {
       this.back();
       return;
     }
@@ -100,14 +105,51 @@ export class OptionsOverlay implements Overlay {
         profile.meta.unlockAll = !profile.meta.unlockAll;
         this.game.save.saveProfile(profile);
       }
-      if (ui.button('reset-hints', 'RESET HINTS', 115, 113, 90, 'slate').clicked) {
+      if (ui.button('reset-hints', 'RESET HINTS', 115, 111, 90, 'slate', { h: 16 }).clicked) {
         profile.onboardingDone = false;
         this.game.save.saveProfile(profile);
         settings.rotateHint = true;
         this.hintsResetUntil = ui.time + DONE_MS;
       }
+      const exportRect = { x: 76, y: 128, w: 82, h: 16 };
+      const exported = ui.button('export-save', 'EXPORT SAVE', exportRect.x, exportRect.y, exportRect.w, 'gold', {
+        h: exportRect.h,
+      });
+      if (this.game.scenes.isTop(this)) {
+        ui.input.tapNow = {
+          rect: exportRect,
+          run: () => {
+            this.copying = copyText(encodeSave(profile));
+          },
+        };
+      }
+      if (exported.clicked) {
+        const copying = this.copying ?? copyText(encodeSave(profile));
+        this.copying = null;
+        void copying.then(
+          (done) => {
+            this.game.toasts.push(
+              done
+                ? { title: 'SAVE COPIED', text: 'Backup code on clipboard', tone: 'unlock', icon: 'icon_check' }
+                : { title: 'COPY FAILED', text: 'Clipboard blocked by frame', tone: 'bad', icon: 'icon_cross' },
+            );
+          },
+          () => {
+            this.game.toasts.push({
+              title: 'COPY FAILED',
+              text: 'Clipboard blocked by frame',
+              tone: 'bad',
+              icon: 'icon_cross',
+            });
+          },
+        );
+      }
+      if (ui.button('import-save', 'IMPORT SAVE', 162, 128, 82, 'slate', { h: 16 }).clicked) {
+        this.copying = null;
+        this.game.scenes.open(new ImportSaveOverlay(this.game));
+      }
       const done = ui.time < this.hintsResetUntil;
-      ui.text(done ? 'HINTS WILL SHOW AGAIN' : 'Click to rush the scoring.', 160, 134, {
+      ui.text(done ? 'HINTS WILL SHOW AGAIN' : 'Click to rush the scoring.', 160, 165, {
         color: done ? C.mintHi : C.slate300,
         align: 'center',
         shadow: null,
@@ -115,7 +157,7 @@ export class OptionsOverlay implements Overlay {
     }
 
     if (JSON.stringify(settings) !== before) this.game.applySettings();
-    if (ui.button('done', 'DONE', 128, 146, 64, 'mint').clicked) this.back();
+    if (ui.button('done', 'DONE', 128, 145, 64, 'mint').clicked) this.back();
   }
 
   private label(ui: Ui, text: string, row: number): void {

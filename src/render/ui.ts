@@ -340,20 +340,22 @@ export class Ui {
     y: number,
     w: number,
     skin: Skin,
-    options: RegionOptions = {},
+    options: RegionOptions & { h?: number } = {},
   ): Response {
-    const r = this.region(id, { x, y, w, h: 18 }, options);
+    const { h = 18, ...regionOptions } = options;
+    const r = this.region(id, { x, y, w, h }, regionOptions);
     const wide = skin === 'dark' || w > 60;
     const prefix = wide ? 'menu_btn_blank' : 'btn';
+    const labelY = y + (h < 18 ? (r.held ? 5 : 4) : r.held ? 6 : 5);
     if (options.disabled) {
-      this.panel('menu_btn_blank_dark_pressed', x, y, w, 18);
-      this.text(label, x + w / 2, y + 6, { color: C.slate500, align: 'center', shadow: null });
+      this.panel('menu_btn_blank_dark_pressed', x, y, w, h);
+      this.text(label, x + w / 2, labelY, { color: C.slate500, align: 'center', shadow: null });
       return r;
     }
     const state = r.held ? 'pressed' : r.hot ? 'hover' : 'normal';
-    this.panel(`${prefix}_${skin}_${state}`, x, y, w, 18);
+    this.panel(`${prefix}_${skin}_${state}`, x, y, w, h);
     const color = r.hot && skin === 'slate' ? C.ink : r.hot && skin === 'dark' ? C.bone100 : LABEL_COLOR[skin];
-    this.text(label, x + w / 2, y + (r.held ? 6 : 5), {
+    this.text(label, x + w / 2, labelY, {
       color,
       align: 'center',
       shadow: color === C.ink ? null : C.ink,

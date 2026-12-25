@@ -259,9 +259,16 @@ describe.concurrent.each(DEVICES)('$name', (device) => {
       }
     });
 
-    scenario('QUIT closes the table without a browser warning', {}, async (p) => {
+    scenario('row 5 opens HOW TO PLAY on web without warnings; Esc and GOT IT close it', {}, async (p) => {
       await p.tap(MENU.quit, 500);
-      await p.shot('closed');
+      await p.shot('how_to_play');
+      await p.key('Escape', 500);
+      await p.tap(MENU.quit, 500);
+      // GOT IT closes the help overlay and returns to the Main Menu.
+      await p.tap([214, 157], 500);
+      await p.tap(MENU.options, 500);
+      await p.shot('menu_after_how_to_play');
+      await p.tap(OPTIONS.done, 500);
     });
   });
 });

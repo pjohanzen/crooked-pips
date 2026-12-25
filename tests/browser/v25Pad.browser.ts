@@ -399,7 +399,7 @@ describe.concurrent('gamepad alone', () => {
     expect([nine.phase, nine.round]).toEqual(['stage', 9]);
   });
 
-  scenario('the Collection and QUIT', { profile: { runs: 3 } }, async (p) => {
+  scenario('the Collection and HOW TO PLAY', { profile: { runs: 3 } }, async (p) => {
     await presses(p, 'DOWN');
     await press(p, 'A', 700);
     await presses(p, 'RIGHT A');
@@ -408,10 +408,13 @@ describe.concurrent('gamepad alone', () => {
     await press(p, 'B', 700);
     await presses(p, 'DOWN DOWN DOWN');
     await press(p, 'A', 500);
-    await p.shot('pad_quit');
+    await p.shot('pad_how_to_play');
+    // B backs out to the menu, where focus is still on row 5.
+    await press(p, 'B', 500);
     await press(p, 'A', 500);
+    // A on GOT IT closes the overlay cleanly as well.
     await press(p, 'A', 700);
-    await p.shot('pad_back_from_quit');
+    await p.shot('pad_back_from_how_to_play');
   });
 });
 
