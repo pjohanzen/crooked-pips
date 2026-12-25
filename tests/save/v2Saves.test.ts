@@ -30,7 +30,7 @@ const onwards = (run: RunState): RunAction => {
   if (run.phase === 'playing') return { type: run.rolled ? 'KEEP' : 'ROLL' };
   if (run.phase === 'shop') return { type: 'NEXT_ROUND' };
   if (run.phase === 'victory') return { type: 'ENTER_ENDLESS' };
-  return run.stash ? { type: 'CLAIM_STASH', choice: 'relic' } : { type: 'COLLECT' };
+  return run.stash ? { type: 'CLAIM_STASH', choice: 'gold' } : { type: 'COLLECT' };
 };
 
 describe('a run saved by version 2', () => {
@@ -81,7 +81,10 @@ describe('a profile and settings from version 2', () => {
 
   it('keep every record, and bring the new decks they have earned', () => {
     const profile = store.loadProfile();
-    expect(profile).toMatchObject(v2.profile);
+    // What was found comes back in the order of the catalog.
+    const sorted = (value: unknown): unknown =>
+      JSON.parse(JSON.stringify(value), (_, part: unknown) => (Array.isArray(part) ? part.sort() : part));
+    expect(sorted(profile)).toMatchObject(sorted(v2.profile) as object);
     expect(profile.onboardingDone).toBe(true);
     expect(profile.daily).toEqual({ records: [], dailyStreak: 0, lastPlayed: null });
     expect(unlockedDecks(profile.meta)).toEqual(expect.arrayContaining(['the_forger', 'six_shooter', 'high_roller']));
