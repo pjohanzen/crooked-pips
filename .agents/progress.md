@@ -43,3 +43,12 @@
   - Hygiene: zero `.env*`, zero `.map`, zero API keys/secrets, zero root-absolute `/assets/` paths in `dist-itch/`.
 - Browser QA total: 10 suites, 371/371 tests passed.
 - Updated `docs/V2_5_SWARM_STATE.md` to `ALL_GATES_PASSED`, marked M0–M3 `COMPLETED`, updated `.agents/roadmap.md` (all P0–P3 `[x]`), and committed with this log. `universal_multi_agent_orchestration_prompt.md` left untracked; `dist/` and `dist-itch/` ignored and uncommitted.
+
+## itch.io Launch Polish Pass — M0
+
+- Verified base branch `feat/crooked-pips-v2.5` at `341dafe` with only `universal_multi_agent_orchestration_prompt.md` untracked; left untouched.
+- Created and checked out `feat/crooked-pips-itch-launch` from `feat/crooked-pips-v2.5` (`git checkout -b feat/crooked-pips-itch-launch feat/crooked-pips-v2.5`).
+- Created `docs/ITCH_LAUNCH_SWARM_STATE.md` (`Status: IN_PROGRESS`) with model routing (Orchestrator / Lead Architect: Gemini Neon High, zero direct file edits; Builders & Independent Peer QA: DeepSeek V4.1 Flash 1214 High via OpenCode Go, fallback Gemini Neon Medium), milestone table (M0 COMPLETED upon this commit, M1 IN_PROGRESS, M2 PENDING), and all five frozen contracts (save codec, web Main Menu `HOW TO PLAY`, iframe focus/fullscreen/scroll prevention, Options GAME save backup UI coordinates, storefront art kit + M2 screenshots).
+- M1 split: Worker A Web UX/Save (`src/platform/saveCodec.ts`, Main Menu web row, iframe focus/fullscreen/scroll, Options GAME export/import + `ImportSaveOverlay`, update only `tests/browser/smoke.browser.ts` and `tests/browser/v25Pad.browser.ts`); Worker B Art/Copy (`scripts/buildItchArt.mjs` / `npm run build:itch-art` + storefront copy); then Independent Peer QA.
+- M2 pending: build, 4x `1280x720` Playwright screenshots into `release-kit/itch/screenshots/`, nested-iframe QA, final gate.
+- Guardrails: do not touch or commit `universal_multi_agent_orchestration_prompt.md`; do not commit `dist/`, `dist-itch/`, or `release-kit/` yet.
