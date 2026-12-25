@@ -50,7 +50,7 @@ function focused(p: Player, x: number, y: number, w: number, h: number): Promise
       const scale = Math.floor(Math.min(c.width / 320, c.height / 180));
       const left = (c.width - 320 * scale) >> 1;
       const top = (c.height - 180 * scale) >> 1;
-      const copy = new OffscreenCanvas(c.width, c.height).getContext('2d')!;
+      const copy = new OffscreenCanvas(c.width, c.height).getContext('2d', { willReadFrequently: true })!;
       copy.drawImage(c, 0, 0);
       return [[rx, ry], [rx + rw - 1, ry], [rx, ry + rh - 1], [rx + rw - 1, ry + rh - 1]].every(([px, py]) => {
         const { data } = copy.getImageData(left + px! * scale + (scale >> 1), top + py! * scale + (scale >> 1), 1, 1);
@@ -225,6 +225,7 @@ describe.concurrent('gamepad alone', () => {
     expect(await ids()).toEqual(['crown', 'scales', 'lucky_penny']);
     await press(p, 'B', 300);
     await p.reload({ run: states.shop() });
+    await plugPad(p);
     const { length } = await ids();
     const gold = (await p.run()).gold;
     await presses(p, 'UP RIGHT');
@@ -387,7 +388,14 @@ describe.concurrent('gamepad alone', () => {
     await p.wait(6500);
     await p.shot('pad_victory');
     await press(p, 'A', 900);
-    expect((await p.run()).round).toBe(9);
+    // The shop after round 8 comes first.
+    const shop = await p.run();
+    expect([shop.phase, shop.round, shop.won]).toEqual(['shop', 8, true]);
+    await presses(p, 'DOWN DOWN DOWN RIGHT RIGHT RIGHT');
+    await p.shot('pad_endless_shop');
+    await press(p, 'A', 900);
+    const nine = await p.run();
+    expect([nine.phase, nine.round]).toEqual(['stage', 9]);
   });
 
   scenario('the Collection and QUIT', { profile: { runs: 3 } }, async (p) => {
