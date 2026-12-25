@@ -378,7 +378,7 @@ describe.concurrent('gamepad alone', () => {
     await press(p, 'A', 200);
     await p.shot('pad_summary_copied');
     expect(await p.page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([seed]);
-    await presses(p, 'UP DOWN');
+    await presses(p, 'DOWN LEFT');
     await press(p, 'A', 900);
     expect((await p.run()).phase).toBe('stage');
   });
