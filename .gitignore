@@ -1,6 +1,30 @@
-node_modules
-dist
+# Dependencies & caches
+node_modules/
+
+# Secrets & keys (never commit; keep .env.example allowed)
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+*.p12
+service-account*.json
+
+# Build & test outputs
+.next/
+.turbo/
+dist/
 dist-itch/
+build/
+out/
+coverage/
+playwright-report/
+test-results/
 release-kit/
-.DS_Store
 src-tauri/target
+.dart_tool/
+
+# OS & logs
+.DS_Store
+*.log
