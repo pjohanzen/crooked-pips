@@ -3,15 +3,15 @@
 - active_lead: Gemini Neon High. standby_lead: Opus 5.5 High.
 - worker_model: DeepSeek V4.1 Flash 1214 High via OpenCode (`opencode-go/deepseek-v4.1-flash`, variant `high`).
 - current_branch: `main`.
-- canonical_path: `/Users/pjohanzen/Projects/crooked-pips` (migrated off iCloud Documents).
+- canonical_path: `~/Projects/crooked-pips` (migrated off iCloud Documents).
 - last_green_commit: `b473baa` (merged `feat/crooked-pips-itch-launch` into `main`; docs commit follows).
-- github_backup: https://github.com/pjohanzen/crooked-pips (private, origin).
+- github_backup: https://github.com/pjohanzen/crooked-pips (public, origin).
 - current_cycle: itch-launch complete; Cycle 3 independent QA verified on `b473baa`.
 - status: READY_TO_SHIP.
 - locked_decisions:
   - (a) The five Frozen Contracts in [`docs/ITCH_LAUNCH_SWARM_STATE.md`](../docs/ITCH_LAUNCH_SWARM_STATE.md#frozen-contracts).
   - (b) V2.5 constraints from [`docs/V2_5_SPEC.md`](../docs/V2_5_SPEC.md): only existing sprites in `public/assets/crooked_pips/` and colours of `palette/ink_gambler_34.hex` (in `public/assets/crooked_pips/`), no DOM/Canvas/Audio imports in `src/engine/`, TypeScript strict with no `any`, `imageSmoothingEnabled = false`, zero console errors, save compatibility with schemaVersion 2 saves, no backend/multiplayer/Tauri/Steam.
-  - (c) Every heavy command (npm, tsc, vitest, vite, playwright) runs through `bash "/Users/pjohanzen/Projects/crooked-pips/.git/heavy.sh" <command>`, one at a time (8 GB Mac that froze twice).
+  - (c) Every heavy command (npm, tsc, vitest, vite, playwright) runs through `bash "~/Projects/crooked-pips/.git/heavy.sh" <command>`, one at a time (8 GB Mac that froze twice).
   - (d) Never commit `dist/`, `dist-itch/`, `release-kit/` or `universal_multi_agent_orchestration_prompt.md`. Pushing `main` to the private `origin` backup is allowed; release artifacts stay gitignored and are uploaded manually.
   - (e) The repository now lives on local disk at `~/Projects/crooked-pips`; `.git/heavy.sh` still downloads any dataless files first as a safeguard.
 - cleanup_and_migration:
@@ -36,13 +36,13 @@
   - DONE: itch-launch M1 Worker A (web UX, iframe focus, save export/import), merged into `feat/crooked-pips-itch-launch` (`76e887a`, fixes `ed41035`, `fd978a5`, `fdcb140`, `c868cc7`).
   - DONE: Worker B storefront art kit, merged into `feat/crooked-pips-itch-launch` (`170ac7f`, fixes `8129b6f`).
   - DONE: independent QA gate on `c868cc7` — `npm run typecheck`, `npm test` (45 files / 720 tests), `npm run build`, `npm run build:itch`, `npm run build:itch-art`, `npm run capture:itch`, 11 browser suites 376/376, and WebKit 2359 on the final zip passed with zero console errors/failed requests/404s. Logs in `/private/tmp/cp-gate-*.log`.
-  - DONE: cleanup, merge of `feat/crooked-pips-itch-launch` into `main` (`b473baa`), migration to `/Users/pjohanzen/Projects/crooked-pips`, and private GitHub backup at `origin`.
+  - DONE: cleanup, merge of `feat/crooked-pips-itch-launch` into `main` (`b473baa`), migration to `~/Projects/crooked-pips`, and private GitHub backup at `origin`.
   - DONE: Cycle 3 independent QA verification on `b473baa` — typecheck exit 0, `npm test` 45/45 files and 720/720 tests exit 0 on rerun, `tests/browser/itch.browser.ts` 14/14 exit 0 on rerun; nested cross-origin iframe itch build confirmed.
   - DONE: `release-kit/` added to `.gitignore` in `8129b6f`.
   - OPEN, low: the pause gear icon (`icon_gear.png`) is a tiny 6x3 pixel mark; new art is not allowed, so it stays.
   - OPEN, low: not tested on real devices, real Safari, Firefox, live itch.io or with a real gamepad; touch and gamepad only emulated.
   - OPEN, low: sound never heard by a person.
-- next_exact_action: User points T3 Code at `/Users/pjohanzen/Projects/crooked-pips` as the canonical project, deletes the old `Documents/stuff/` copies once satisfied, then uploads `/Users/pjohanzen/Projects/crooked-pips/dist-itch/crooked-pips-web.zip` and the art in `/Users/pjohanzen/Projects/crooked-pips/release-kit/itch/` to itch.io following `docs/ITCH_RELEASE.md` and `docs/ITCH_STORE_COPY.md`. Optional next pass only on the user's request.
+- next_exact_action: User points T3 Code at `~/Projects/crooked-pips` as the canonical project, deletes the old `Documents/stuff/` copies once satisfied, then uploads `~/Projects/crooked-pips/dist-itch/crooked-pips-web.zip` and the art in `~/Projects/crooked-pips/release-kit/itch/` to itch.io following `docs/ITCH_RELEASE.md` and `docs/ITCH_STORE_COPY.md`. Optional next pass only on the user's request.
 - handoff_log: `2026-12-25 15:55 +0800 — Gemini Neon High → Opus 5.5 High — the user switched this thread to Opus 5.5 and pasted the bidirectional failover prompt.`
 - handoff_log: `2026-12-25 — Opus 5.5 High — itch-launch gate passed, READY_TO_SHIP`
 - handoff_log: `2026-12-25 21:41 +0800 — Opus 5.5 High → Gemini Neon High — cleanup, merge to main, migration to ~/Projects/crooked-pips, private GitHub backup, and independent QA complete`
